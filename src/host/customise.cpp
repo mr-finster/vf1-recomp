@@ -265,7 +265,9 @@ menu_page page(Host &h)
 		sent = l, sent_fighter = fighter(), sent_costume = costume;
 		if (h.show) h.show(fighter(), costume, l);
 	};
-	auto show = [look, send] { hover = -1; send(look()); };
+	// (the look as kept, nothing tried on; but in Moves, where nothing's tried on by resting, the row rested on still
+	// demonstrated: a row turned, Random, another fighter, and the picture goes on showing it with the new moves)
+	auto show = [look, send] { if (cat != C_MOVES) hover = -1; send(look()); };
 	auto put_on = [&h, look, with, send](int c, int t) {
 		look() = with(look(), c, t);
 		h.changed();

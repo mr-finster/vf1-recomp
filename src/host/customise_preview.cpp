@@ -587,8 +587,8 @@ void Preview::Impl::loop()
 				if (!first_move_logged && demo_t > 0 && mv != stance) {
 					first_move_logged = 1;
 					std::lock_guard<std::mutex> g(m);
-					fprintf(stderr, "(test) preview demo: the fighter's first move %.0f ms after the demonstration was asked for (frame %d of it)\n",
-					        std::chrono::duration<double, std::milli>(clk::now() - demo_asked).count(), demo_t);
+					fprintf(stderr, "(test) preview demo: the fighter's first move %.0f ms after the demonstration, or the look it's on, was asked for (frame %d of it)\n",
+					        std::chrono::duration<double, std::milli>(clk::now() - std::max(demo_asked, want_at)).count(), demo_t);
 				}
 			}
 			if (!steps.empty()) demo_t++;
