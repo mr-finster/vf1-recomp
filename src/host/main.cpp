@@ -648,6 +648,7 @@ struct settings
 	// seconds), update_tag and update_url the newer release it found (kept till a check finds this build up to date:
 	// the menu's line on the days not asked), update_seen the one its note was shown for (once)
 	bool update_check = true;
+	bool scale_saved = false;   // (settings.ini has a scale: the first run's own isn't 2x where the CPU draws every 3D picture)
 	int64_t update_checked = 0;
 	std::string update_tag, update_url, update_seen;
 
@@ -669,6 +670,7 @@ struct settings
 		};
 		auto flag = [&](const char *k, bool &v) { int i = v; num(k, i, 0, 1); v = i; };
 		num("scale", scale, 1, 6);
+		scale_saved = kv.count("scale") != 0;
 		if (auto it = kv.find("online_name"); it != kv.end()) online.name = online_menu::clean_name(it->second);
 		if (auto it = kv.find("online_address"); it != kv.end()) online.address = online_menu::clean_address(it->second);
 		if (auto it = kv.find("online_lobby"); it != kv.end() && (it->second.rfind("https://", 0) == 0 || it->second.rfind("http://", 0) == 0))
@@ -1619,6 +1621,11 @@ int main(int argc, char **argv)
 		if (cpu_why.empty() && !getenv("SDL_RENDER_DRIVER")) { cpu_why_line = why; cpu_todo = what_to_do; cpu_why = cpu_why_line.en(); cpu_why_new = true; }
 	};
 	auto cpu_notice = [&] { return tr::line(cpu_why_cut ? tr::CPU_NOTICE_CUT : tr::CPU_NOTICE, { { "why", cpu_why_line }, { "todo", cpu_todo } }); };
+	// No SDL_GPU here at all (SDL_GPU has Vulkan, Direct3D 12 and Metal, no OpenGL): an older board or a computer without a
+	// Vulkan driver (a Raspberry Pi 3, Mali-400, Mali Midgard; Linux on an old card). SDL's usual renderer (OpenGL or
+	// OpenGL ES there) shows the picture and the CPU draws the 3D, as before; said as it is, not "update the driver", the
+	// 3D renderer's row says so, and the first run's render scale is 1x (the CPU's 3D at 2x is 4 times the work). (VF3's)
+	bool no_gpu_here = false;
 #if VF_GPU3D_SDL
 	// The 3D on the GPU wanted (Auto or GPU): SDL's "gpu" renderer (Direct3D 12 on Windows, Vulkan on
 	// Linux and the Deck), whose device the 3D's compute shares, drawing straight into the renderer's
@@ -1676,7 +1683,15 @@ int main(int argc, char **argv)
 			SDL_ResetHint(SDL_HINT_GPU_DRIVER);
 		}
 		if (!ren) ren = SDL_CreateRenderer(win, "gpu");
-		if (!ren) fprintf(stderr, "SDL's gpu renderer: %s (SDL's usual renderer instead)\n", SDL_GetError());
+		if (!ren) {
+			fprintf(stderr, "SDL's gpu renderer: %s (SDL's usual renderer instead)\n", SDL_GetError());
+			// (any SDL_GPU backend here at all? None: no Vulkan driver (Direct3D 12 and Metal aside), so nothing to update or retry)
+			no_gpu_here = !SDL_GPUSupportsShaderFormats(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL, nullptr);
+			if (no_gpu_here) fprintf(stderr, "SDL_GPU: no backend here (no Vulkan driver): SDL's usual renderer shows the picture, the CPU draws the 3D\n");
+#if !defined(_WIN32) && !defined(__APPLE__)
+			if (no_gpu_here) on_cpu_because(tr::CPU_WHY_NO_VULKAN, tr::CPU_TODO_CHOOSE_CPU);   // (first: before the 2D's or the 3D's own reasons)
+#endif
+		}
 	}
 #endif
 	if (!ren) ren = SDL_CreateRenderer(win, nullptr);
@@ -1684,6 +1699,17 @@ int main(int argc, char **argv)
 	// one picture per refresh of the screen (smooth motion fills them); Display > V-Sync Off: none waited for (SDL sets it
 	// for whichever renderer this is; one without it says so)
 	if (!SDL_SetRenderVSync(ren, cfg.vsync ? 1 : 0)) fprintf(stderr, "vsync %s: not taken (%s)\n", cfg.vsync ? "on" : "off", SDL_GetError());
+	// (SDL's OpenGL renderers: which OpenGL, and whose: a board's driver, or Mesa's llvmpipe drawing it on the CPU)
+	if (const char *rn = SDL_GetRendererName(ren); rn && (!strcmp(rn, "opengl") || !strcmp(rn, "opengles2")))
+		if (auto get = reinterpret_cast<const unsigned char *(*)(unsigned)>(SDL_GL_GetProcAddress("glGetString")))
+			if (const unsigned char *v = get(0x1F02), *r = get(0x1F01); v && r)   // (GL_VERSION, GL_RENDERER)
+				fprintf(stderr, "OpenGL: %s, %s\n", reinterpret_cast<const char *>(v), reinterpret_cast<const char *>(r));
+	// (no SDL_GPU here: the CPU draws every picture's 3D, ~4 times the work at 2x: 1x until the player chooses a scale)
+	if (no_gpu_here && cfg.renderer3d != 0 && !cfg.scale_saved && cfg.scale == 2) {
+		cfg.scale = 1;
+		m.set_render_scale(cfg.scale * aa_fit(cfg.scale, cfg.aa));
+		fprintf(stderr, "render scale: 1x (no GPU for the 3D here; Display > Quality > Render scale chooses another)\n");
+	}
 	SDL_Texture *tex = nullptr;
 	// the antialiasing in use: 1 at least (the 3D on the CPU at 1x for a run, cpu_cut, has the render scale under cfg.scale)
 	auto aa_now = [&] { return std::max(1, m.render_scale() / std::max(1, cfg.scale)); };
@@ -1907,6 +1933,7 @@ int main(int argc, char **argv)
 		if (!g3 || a3.broken) return tr::D_R3D_NO_GPU;
 #elif VF_GPU3D_SDL
 		if (!g3 && g3_crashed) return tr::D_R3D_CRASHED;
+		if (!g3 && no_gpu_here && cfg.renderer3d) return tr::D_R3D_NO_GPU;   // (Auto or GPU: CPU all the same, no SDL_GPU here)
 		if (!g3 && g3_next_start && !cfg.renderer3d) return tr::R3D_CPU;   // (none made, the setting CPU: there may well be a GPU)
 		if (!g3 && g3_next_start && cfg.renderer3d) return tr::line(tr::D_R3D_NEXT_START, { { "what", setting } });
 		// (the setting first, then why it's the CPU now: the GPU won't start here, or it failed in this run)
