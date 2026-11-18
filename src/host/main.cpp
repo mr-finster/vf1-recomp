@@ -2835,6 +2835,7 @@ int main(int argc, char **argv)
 	std::unique_ptr<customise_preview::Preview> preview;
 	SDL_Texture *preview_tex = nullptr;
 	int preview_w = 0, preview_h = 0, preview_said = -1;
+	int preview_result = 0;   // (tests, VF_TEST_PREVIEW_QUIT: 2 the preview showed its first picture, 3 it couldn't)
 	uint64_t preview_seq = 0, preview_drawn = 0;
 	std::vector<uint32_t> preview_px;
 	float preview_zoom = 1, preview_pan = 0, preview_side = 0, preview_down = 0, preview_shape = 0, preview_hw = 0, preview_hh = 0;
@@ -2897,6 +2898,7 @@ int main(int argc, char **argv)
 	cu.picture = [&, draw_spinner](SDL_Renderer *r, const SDL_FRect &box) {
 		preview_drawn = SDL_GetTicks();
 		if (const int st = cu.status(); st != preview_said) { preview_said = st; menu.refresh(); }   // (its words: made again)
+		if (const int st = cu.status(); st == 2 || st == 3) preview_result = st;
 		if (!preview) return;
 		preview->hold(false);
 		if (static const bool rec_on = getenv("VF_RECORD") != nullptr; rec_on) {   // (a recording: the preview in step with its pictures; a change's
@@ -4680,6 +4682,12 @@ int main(int argc, char **argv)
 		const int64_t pass = frames_run++;   // counted in every run: VF_MENU_KEYS and VF_SHOT_AT work without VF_QUIT_AFTER
 		if (quit_after >= 0 && pass >= quit_after) {
 			write_png("build/host_last.png", saved_frame(), shown_w(), shown_h());
+			break;
+		}
+		// testing: VF_TEST_PREVIEW_QUIT=1 (with VF_TEST_CUSTOMIZE and VF_QUIT_AFTER, the most to wait): quits once
+		// Customize's preview has shown its first picture, or failed (tools/preview_layouts.sh: every place a ROM can be)
+		if (static const bool pq = getenv("VF_TEST_PREVIEW_QUIT") != nullptr; pq && preview_result) {
+			fprintf(stderr, "(test) customize preview: %s, pass %lld\n", preview_result == 2 ? "its first picture shown" : "failed (No preview)", (long long)pass);
 			break;
 		}
 		if (frames_run >= 30 && (frames_run - 30) % 6 == 0 && size_t((frames_run - 30) / 6) < test_keys.size()) {
