@@ -2095,12 +2095,12 @@ int main(int argc, char **argv)
 		};
 		static const char *const CAT[] = { "head", "upper", "lower", "colors", "moves", "voice" };
 		for (int c = 0; c < 6; c++)
-			for (int t = 0; t < (c == 1 || c == 2 ? 4 : 1); t++) {
+			for (int t = 0; t < (c == 1 || c == 2 ? 4 : c == 4 ? 2 : 1); t++) {
 				gm.close();
 				gm.open(root());
 				customise::test_show(2, c, t);
 				gm.push(customise::page(cu));
-				const std::string name = std::string("customize_") + CAT[c] + (c == 1 || c == 2 ? "_" + std::to_string(t) : "") + ".png";
+				const std::string name = std::string("customize_") + CAT[c] + (c == 1 || c == 2 || c == 4 ? "_" + std::to_string(t) : "") + ".png";
 				for (int i = 0; i < 4; i++) shot("", w, h);
 				shot(name.c_str(), w, h);
 				// (none over another's words; but the panel's shade and the bottom's, under everything, and a chip's
@@ -2113,6 +2113,38 @@ int main(int argc, char **argv)
 		const looks::Look &lau = book.profiles[0].worn(2);
 		key(SDL_SCANCODE_R);
 		check(!lau.as_made() && saves > 0, ("R: a random look for Lau, saved (" + looks::share_code(2, lau) + ")").c_str());
+		{   // (Random's moves: own one time in three, else one, two or three fighters as likely, none twice, dealt in turn;
+			// Options' lock: the looks only, or the moves only, the rest kept)
+			int counts[4] = {}, bad = 0;
+			for (int i = 0; i < 900; i++) {
+				key(SDL_SCANCODE_R);
+				counts[lau.count]++;
+				for (int a = 0; a < lau.count; a++)
+					for (int b = a + 1; b < lau.count; b++) bad += lau.src[size_t(a)] == lau.src[size_t(b)];
+				if (lau.count >= 2 && (lau.dealt != looks::DEALT_IN_TURN || lau.group != looks::in_turn(lau.count))) bad++;
+			}
+			char said[160];
+			snprintf(said, sizeof said, "R's moves: own %d, one %d, two %d, three %d of 900 (300, 200, 200, 200 expected), none twice, dealt in turn", counts[0], counts[1], counts[2], counts[3]);
+			check(!bad && counts[0] > 230 && counts[0] < 370 && counts[1] > 140 && counts[2] > 140 && counts[3] > 140, said);
+			book.profiles[0].random_lock = 2;   // (the moves only)
+			looks::Look before = lau;
+			bool kept = true;
+			for (int i = 0; i < 30; i++) {
+				key(SDL_SCANCODE_R);
+				looks::Look x = lau;
+				x.count = before.count, x.src = before.src, x.dealt = before.dealt, x.group = before.group;
+				kept = kept && x == before;
+			}
+			book.profiles[0].random_lock = 1;   // (the looks only)
+			before = lau;
+			bool moves_kept = true;
+			for (int i = 0; i < 30; i++) {
+				key(SDL_SCANCODE_R);
+				moves_kept = moves_kept && lau.count == before.count && lau.src == before.src && lau.dealt == before.dealt && lau.group == before.group;
+			}
+			book.profiles[0].random_lock = 0;
+			check(kept && moves_kept, "Random changes Moves only: the looks kept; Looks only: the moves kept");
+		}
 		gm.close();
 		gm.open(root());
 		customise::test_show(1, 1, 1);   // (Pai, Upper body, Torso)

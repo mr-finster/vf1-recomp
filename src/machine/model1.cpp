@@ -982,6 +982,7 @@ model1::random_cast &model1::random_fighter_cast()
 		}
 		if (none) { if (k > first) c.move_groups.push_back({ first, k }); first = k + 1; }
 	}
+
 	// each move's character's head lean (random_fighter_heads), from the moves tables and special
 	// commands each character's records have: NaN for a move characters of different leans share
 	for (uint32_t r : c.recs) {
@@ -1017,6 +1018,23 @@ uint32_t model1::random_next(uint32_t n)
 	return n ? x % n : 0;
 }
 
+int model1::move_group_count() { return int(random_fighter_cast().move_groups.size()); }
+
+bool model1::move_group_same(const std::string &a, const std::string &b, int group)
+{
+	random_cast &c = random_fighter_cast();
+	const auto ia = c.by_name.find(a), ib = c.by_name.find(b);
+	if (group < 0 || size_t(group) >= c.move_groups.size() || ia == c.by_name.end() || ib == c.by_name.end() || ia->second.empty() || ib->second.empty()) return false;
+	const auto &rom = m_regions.maincpu;
+	auto rd = [&](uint32_t x) { return uint32_t(rom[x] | rom[x + 1] << 8 | rom[x + 2] << 16 | uint32_t(rom[x + 3]) << 24); };
+	auto table = [&](uint32_t r) { const auto &o = c.orig.at(r); return uint32_t(o[4] | o[5] << 8 | o[6] << 16 | uint32_t(o[7]) << 24); };
+	const uint32_t ta = table(ia->second.front()), tb = table(ib->second.front());
+	if ((ta >> 16) != 0xfc || (tb >> 16) != 0xfc || ta + MOVE_COUNT * 4 > rom.size() || tb + MOVE_COUNT * 4 > rom.size()) return false;
+	for (uint32_t k = c.move_groups[size_t(group)].first; k < c.move_groups[size_t(group)].second; k++)
+		if (rd(ta + 4 * k) != rd(tb + 4 * k)) return false;
+	return true;
+}
+
 // One record made a random fighter: its dice (random_fighter_choose), then the fighter they make
 // (random_fighter_apply), which Customize's looks are made by too
 void model1::random_fighter_make(uint32_t rec)
@@ -1028,7 +1046,7 @@ void model1::random_fighter_make(uint32_t rec)
 bool model1::Look::operator==(const Look &o) const
 {
 	if (base != o.base || custom != o.custom || hands != o.hands || head != o.head || single_head != o.single_head || head_of != o.head_of || funny != o.funny
-		|| moves != o.moves || deal != o.deal || voice != o.voice || hue != o.hue || colour != o.colour || name != o.name)
+		|| moves != o.moves || groups != o.groups || deal != o.deal || voice != o.voice || hue != o.hue || colour != o.colour || name != o.name)
 		return false;
 	for (int i = 0; i < 3; i++) if (who[i] != o.who[i]) return false;
 	for (int g = 0; g < LOOK_GROUPS; g++) if (part[g] != o.part[g] || part_of[g] != o.part_of[g]) return false;
@@ -1041,6 +1059,7 @@ uint64_t model1::Look::key() const
 	auto mix = [&](uint64_t v) { for (int b = 0; b < 8; b++) h = (h ^ ((v >> (8 * b)) & 0xff)) * 1099511628211ull; };
 	auto str = [&](const std::string &s) { mix(s.size()); for (char ch : s) mix(uint8_t(ch)); };
 	mix(base); mix(custom); mix(hands); mix(head); mix(single_head); mix(uint64_t(int64_t(head_of))); mix(funny); mix(uint64_t(moves)); mix(deal);
+	if (moves == MOVES_GROUPS) for (int8_t g : groups) mix(uint8_t(g));   // (only then: every other look's key as before)
 	mix(uint64_t(int64_t(voice))); uint32_t hb; memcpy(&hb, &hue, 4); mix(hb);
 	for (uint32_t c : colour) mix(c);
 	for (int i = 0; i < 3; i++) str(who[i]);
@@ -1272,7 +1291,7 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		m_custom_base[rec] = base;
 		m_custom_id[rec] = id;
 		if (std::any_of(look.colour.begin(), look.colour.end(), [](uint32_t v) { return v != 0; })) m_custom_colour[rec] = look.colour;
-		if (look.moves != MOVES_MIXED) {
+		if (look.moves != MOVES_MIXED && look.moves != MOVES_GROUPS) {
 			wr(rec + 4, orig(from, 4));
 			m_stance_from[rec] = orig(from, 4);
 			m_special_list[rec] = rd32(SPECIALS + 4 * (id < 12 ? id : 9));
@@ -1290,28 +1309,36 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 	// fighter's: the stream where its dice left it, which goes on from there)
 	const uint32_t index = uint32_t(std::find(c.recs.begin(), c.recs.end(), rec) - c.recs.begin());
 	const uint32_t at = 0xf81000 + 0x300 * index, list = 0xf88000 + 0x160 * index;
-	if (look.moves == MOVES_MIXED && !c.move_groups.empty() && list + 0x160 <= 0xfc0000 && list + 0x160 <= rom.size()
-		&& c.by_name.count(three[0]) && c.by_name.count(three[1]) && c.by_name.count(three[2])) {
+	// (Customize's MOVES_GROUPS: two or three sources, each group the one `groups` names: the same way after that)
+	const bool by_groups = look.moves == MOVES_GROUPS;
+	const int n = by_groups ? (three[2].empty() ? 2 : 3) : 3;
+	const int n_src = n;   // (where a count of its own is n)
+	if ((look.moves == MOVES_MIXED || by_groups) && !c.move_groups.empty() && list + 0x160 <= 0xfc0000 && list + 0x160 <= rom.size()
+		&& c.by_name.count(three[0]) && c.by_name.count(three[1]) && (n < 3 || c.by_name.count(three[2]))) {
 		m_random_state = look.deal;
 		// the groups whose moves differ between characters (most are everyone's): dealt round the three
 		// in turn, in a random order, so each one's style comes through as much as the others'
 		std::vector<int> move_of(c.move_groups.size(), 0);
-		std::vector<size_t> differ;
-		for (size_t gi = 1; gi < c.move_groups.size(); gi++) {
-			bool d = false;
-			for (uint32_t k = c.move_groups[gi].first; k < c.move_groups[gi].second && !d; k++)
-				for (uint32_t t : c.tables) d = d || rd32(t + 4 * k) != rd32(c.tables[0] + 4 * k);
-			if (d) differ.push_back(gi); else move_of[gi] = int(random_next(3));
+		if (by_groups)
+			for (size_t gi = 1; gi < c.move_groups.size() && gi < size_t(MOVE_GROUPS_MAX); gi++) move_of[gi] = std::clamp(int(look.groups[gi]), 0, n - 1);
+		else {
+			std::vector<size_t> differ;
+			for (size_t gi = 1; gi < c.move_groups.size(); gi++) {
+				bool d = false;
+				for (uint32_t k = c.move_groups[gi].first; k < c.move_groups[gi].second && !d; k++)
+					for (uint32_t t : c.tables) d = d || rd32(t + 4 * k) != rd32(c.tables[0] + 4 * k);
+				if (d) differ.push_back(gi); else move_of[gi] = int(random_next(3));
+			}
+			for (size_t i = differ.size(); i > 1; i--) std::swap(differ[i - 1], differ[random_next(uint32_t(i))]);
+			const int first = int(random_next(3));
+			for (size_t i = 0; i < differ.size(); i++) move_of[differ[i]] = int((first + i) % 3);
 		}
-		for (size_t i = differ.size(); i > 1; i--) std::swap(differ[i - 1], differ[random_next(uint32_t(i))]);
-		const int first = int(random_next(3));
-		for (size_t i = 0; i < differ.size(); i++) move_of[differ[i]] = int((first + i) % 3);
 		// Every command filled (a gap: a command its giver hasn't, though another has; nothing came
 		// out): a group from one of the three whose version has no gaps (the one dealt it, if it's
 		// one of them), else the one with the fewest; its gaps from another of the three that has
 		// the command, else from anyone's (a throw's command always a throw)
-		uint32_t table[3];
-		for (int who = 0; who < 3; who++) table[who] = orig(costume(who), 4);
+		uint32_t table[3] = { 0, 0, 0 };
+		for (int who = 0; who < n; who++) table[who] = orig(costume(who), 4);
 		auto usable = [&](uint32_t t) { return (t >> 16) == 0xfc && t + MOVE_COUNT * 4 <= rom.size(); };
 		auto gaps = [&](uint32_t t, const std::pair<uint32_t, uint32_t> &g) {
 			int n = 0;
@@ -1324,7 +1351,7 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		std::array<uint8_t, MOVE_SITE_COUNT> ids;
 		ids.fill(0xff);
 		uint8_t table_id[3] = { 0x0b, 0x0b, 0x0b };
-		for (int who = 0; who < 3; who++)
+		for (int who = 0; who < n; who++)
 			for (const auto &[r, b] : c.orig)
 				if (uint32_t(b[4] | b[5] << 8 | b[6] << 16 | uint32_t(b[7]) << 24) == table[who]) { table_id[who] = b[0x0c]; break; }
 		auto put = [&](uint32_t k, uint32_t t) {
@@ -1332,7 +1359,7 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 			for (int i = 0; i < MOVE_SITE_COUNT; i++)
 				if (!MOVE_SITES[i].special && k == MOVE_SITES[i].command) {
 					ids[i] = 0xfe;   // (not the three's: the group's giver's, below)
-					for (int who = 0; who < 3; who++) if (t == table[who]) ids[i] = table_id[who];
+					for (int who = 0; who < n; who++) if (t == table[who]) ids[i] = table_id[who];
 				}
 			// (Siba's pounce, move 259, is a placeholder that flies its fighter across the ring:
 			// Lau's, 381, as set_akira_slot gives Siba himself)
@@ -1341,8 +1368,8 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		for (size_t gi = 0; gi < c.move_groups.size(); gi++) {
 			const auto &g = c.move_groups[gi];
 			int best = -1, best_gaps = 1 << 30;
-			for (int i = 0; i < 3; i++) {
-				const int who = (move_of[gi] + i) % 3;   // (the dealt one first)
+			for (int i = 0; i < n; i++) {
+				const int who = (move_of[gi] + i) % n;   // (the dealt one first)
 				if (!usable(table[who])) continue;
 				const int n = gaps(table[who], g);
 				if (n < best_gaps) { best = who; best_gaps = n; }
@@ -1362,14 +1389,14 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 			for (uint32_t k = g.first; k < g.second; k++) {
 				put(k, table[best]);
 				if (rd32(at + 4 * k) && stand_in(table[best], k))
-					for (int i = 1; i < 3; i++) {
-						const int who = (best + i) % 3;
+					for (int i = 1; i < n; i++) {
+						const int who = (best + i) % n;
 						if (usable(table[who]) && !stand_in(table[who], k)) { put(k, table[who]); break; }
 					}
 				if (rd32(at + 4 * k)) continue;
 				uint32_t have[32];
 				int n = 0;
-				for (int who = 0; who < 3; who++)
+				for (int who = 0; who < n_src; who++)
 					if (usable(table[who]) && rd32(table[who] + 4 * k)) have[n++] = table[who];
 				if (!n)
 					for (uint32_t t : c.tables)
@@ -1394,11 +1421,11 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		}
 		wr(rec + 4, at);
 		// (whose stance it is: command 0, the stance, from which of the three)
-		for (int who = 0; who < 3; who++)
+		for (int who = 0; who < n; who++)
 			if (usable(table[who]) && rd32(table[who]) == rd32(at)) { m_stance_from[rec] = table[who]; break; }
-		uint32_t lists[3];
-		uint8_t list_id[3];
-		for (int who = 0; who < 3; who++) {
+		uint32_t lists[3] = { 0, 0, 0 };
+		uint8_t list_id[3] = { 0, 0, 0 };
+		for (int who = 0; who < n; who++) {
 			// (Siba's list is empty, his moves Lau's; Jeff's and Takeru's Jacky's)
 			uint8_t id = c.orig.at(costume(who))[0x0c];
 			id = id == 3 ? 0 : id == 9 || id == 10 ? 1 : id;
@@ -1409,13 +1436,13 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		for (uint32_t k = 1; k < 50; k++) {
 			// (Dural's list, the Koskols' too, is everyone's moves, Akira's and Wolf's most: it made
 			// every fighter with one of them in it an Akira and a Wolf. Not taken from)
-			int have[3], n = 0;
-			for (int who = 0; who < 3; who++) {
+			int have[3], nh = 0;
+			for (int who = 0; who < n; who++) {
 				const uint32_t v = rd32(lists[who] + 7 * k);
-				if (v != 0 && v != 0xffffffff && lists[who] != rd32(SPECIALS + 4 * 5)) have[n++] = who;
+				if (v != 0 && v != 0xffffffff && lists[who] != rd32(SPECIALS + 4 * 5)) have[nh++] = who;
 			}
-			if (!n) continue;
-			const int who = have[random_next(uint32_t(n))];
+			if (!nh) continue;
+			const int who = have[random_next(uint32_t(nh))];
 			memcpy(&rom[list + 7 * k], &rom[lists[who] + 7 * k], 7);
 			for (int i = 0; i < MOVE_SITE_COUNT; i++)
 				if (MOVE_SITES[i].special && k == MOVE_SITES[i].command) ids[i] = list_id[who];
@@ -1800,7 +1827,10 @@ void model1::set_custom_looks(int pl, const std::array<Look, SELECT_FIGHTERS> &l
 {
 	if (pl < 0 || pl > 1) return;
 	m_player_looks[pl] = looks;
-	for (Look &l : m_player_looks[pl]) if (l.custom && l.moves == MOVES_MIXED && (l.who[0].empty() || l.who[1].empty() || l.who[2].empty())) l.moves = MOVES_OWN;
+	for (Look &l : m_player_looks[pl]) {
+		if (l.custom && l.moves == MOVES_MIXED && (l.who[0].empty() || l.who[1].empty() || l.who[2].empty())) l.moves = MOVES_OWN;
+		if (l.custom && l.moves == MOVES_GROUPS && (l.who[0].empty() || l.who[1].empty())) l.moves = MOVES_OWN;
+	}
 	const bool any = std::any_of(looks.begin(), looks.end(), [](const Look &l) { return l.custom; });
 	if (any && !m_player_mode[pl]) { m_player_mode[pl] = MODE_CUSTOM; m_player_seed[pl] = 0; }
 	else if (!any && m_player_mode[pl] == MODE_CUSTOM) m_player_mode[pl] = 0;

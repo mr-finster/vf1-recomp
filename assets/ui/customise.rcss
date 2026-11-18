@@ -178,3 +178,26 @@
 .cu-guard { color: #8a92bd; }
 .cu-chiprow.five { height: 58dp; }
 .cu-chiprow.five .cu-chiplabel { height: 50dp; top: 2dp; }
+
+/* VF1's moves (two tabs in the panel's head, as the body's): the fighters' (Moves from: own, one, two, three, as
+   tabs; each source's row, its fighter between arrows, the first the stance and base; the dealing; then what's on,
+   a line a source) and the groups' (a row each: its name, its fighter between arrows; dimmed: nothing to choose) */
+.cu-mv { margin: 6dp 4dp 0 14dp; }
+.cu-mvline { position: relative; height: 40dp; display: flex; align-items: center; }
+.cu-mvn { width: 22dp; font-size: 15dp; font-weight: 700; color: #6f79a8; }
+.cu-mvlab { width: 128dp; font-size: 15dp; font-weight: 700; color: #7f89b8; white-space: nowrap; }
+.cu-mvlab.src { font-size: 14dp; font-weight: 600; }
+.cu-mvchips { display: flex; align-items: center; gap: 2dp; }
+.cu-tab.mvchip { font-style: normal; font-size: 16dp; padding: 0 9dp; }
+.cu-tab.mvchip.locked { color: #4c5379; }
+.cu-tab.mvval { font-style: normal; font-size: 17dp; padding: 0 6dp; color: #d8ddf5; }
+.cu-mvsum { margin: 10dp 0 0 0; padding-top: 6dp; border-top: 1dp #ffffff14; }
+.cu-mvsline { display: block; font-size: 13dp; line-height: 17dp; font-weight: 500; color: #9aa4cf; margin-bottom: 4dp; }
+.cu-glist { margin: 2dp 4dp 0 10dp; }
+.cu-grow { box-sizing: border-box; display: block; position: relative; height: 22dp; border-left: 3dp #00000000; border-radius: 0 4dp 4dp 0; }
+.cu-gname { position: absolute; left: 8dp; top: 0; line-height: 22dp; font-size: 15dp; font-weight: 600; color: #d8ddf5; white-space: nowrap; }
+.cu-gsrc { position: absolute; right: 6dp; top: 0; line-height: 22dp; font-size: 14dp; font-weight: 600; color: #f2d14b; white-space: nowrap; }
+.cu-gsrc .tri { display: inline-block; width: 0.62em; height: 0.62em; margin: 0 0.3em; decorator: image(tri-right.png); image-color: #9aa4cf; }
+.cu-gsrc .tri.back { decorator: image(tri-left.png); }
+.cu-grow.locked .cu-gname, .cu-grow.locked .cu-gsrc { color: #4c5379; }
+.cu .cu-grow.selected .cu-gname { color: #ffffff; }

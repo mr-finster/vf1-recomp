@@ -634,11 +634,11 @@ std::string Online::me_json(const std::string &extra) const
 		};
 		cands.erase(std::remove_if(cands.begin(), cands.end(), lan), cands.end());
 	}
-	// (Customize's looks: this game's version with "+looks", in its own pool, the online version's (the lobby's terms:
+	// (Customize's looks: this game's version with "+looks2" (LOOKS_FLAG), in its own pool, the online version's (the lobby's terms:
 	// the same as a release's, which it meets as ever; the other told this one's version, "them", so it sends a look
 	// only to a game that knows them))
-	return "{\"game\":" + vfnet::json::quote(identity.game) + ",\"version\":" + vfnet::json::quote(identity.build + "+looks") + ",\"pool\":" + vfnet::json::quote(identity.build) +
-	       ",\"accepts\":[\"looks\"],\"content\":" +
+	return "{\"game\":" + vfnet::json::quote(identity.game) + ",\"version\":" + vfnet::json::quote(identity.build + "+" + vf1net::LOOKS_FLAG) + ",\"pool\":" + vfnet::json::quote(identity.build) +
+	       ",\"accepts\":[\"" + std::string(vf1net::LOOKS_FLAG) + "\"],\"content\":" +
 	       vfnet::json::quote(hex64(identity.content)) + ",\"name\":" + vfnet::json::quote(identity.name) + ",\"cands\":" + vfnet::json::list(cands) +
 	       ",\"relay\":" + vfnet::json::quote(room ? room->relay_address() : "") + ",\"watchable\":true" +
 	       (random ? std::string(",\"qm_listed\":") + (started_with.quick_listed ? "true" : "false") : std::string()) + extra + "}";
@@ -815,10 +815,10 @@ void Online::feed_begin()
 	vfnet::watch::Start s;
 	s.match = vfnet::watch::new_match_id();
 	s.meta.game = identity.game;
-	// (VF1 has no terms of its own: the online version both players have; a match with Customize's looks "+looks",
+	// (VF1 has no terms of its own: the online version both players have; a match with Customize's looks "+looks2",
 	// so a release's game, which can't play its start, says it's another version's: "The players have another version
 	// (CUSTOMIZE): update the game to watch them", its build as a name shows it)
-	s.meta.terms = identity.build + (adapter.looks_match ? "+looks" : "");
+	s.meta.terms = identity.build + (adapter.looks_match ? "+" + std::string(vf1net::LOOKS_FLAG) : std::string());
 	s.meta.content = hex64(identity.content);
 	s.meta.build = adapter.looks_match ? std::string("Customize") : identity.build;
 	for (int p = 0; p < 2; p++) {
@@ -1135,7 +1135,7 @@ bool Online::watch_start(const vfnet::watch::Start &st, tr::line &why)
 {
 	if (st.meta.game != identity.game) { why = tr::WATCH_OTHER_GAME; return false; }
 	if (st.meta.content != hex64(identity.content)) { why = tr::WATCH_OTHER_ROM; return false; }
-	if (st.meta.terms != identity.build && st.meta.terms != identity.build + "+looks") { why = tr::line(tr::WATCH_OTHER_VERSION, { { "version", online_menu::clean_name(st.meta.build) } }); return false; }
+	if (st.meta.terms != identity.build && st.meta.terms != identity.build + "+" + vf1net::LOOKS_FLAG) { why = tr::line(tr::WATCH_OTHER_VERSION, { { "version", online_menu::clean_name(st.meta.build) } }); return false; }
 	// (VF1: both players' fighters, the host's in its blob and the guest's after it, as the players' boards have them)
 	std::vector<uint8_t> blob;
 	if (!vf1net::watch_parts(st.blob, blob, watch_extra)) { why = tr::WATCH_START_BAD; return false; }

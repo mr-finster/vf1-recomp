@@ -861,7 +861,7 @@ T(CU_HELP_HEAD, "Move onto a head to try it on. A keeps it. Cut and secret chara
 T(CU_HELP_PART, "Move onto a fighter to try their parts on; the tabs choose which. A keeps them.")   // TODO translate
 T(CU_HELP_COLOUR, "A color for skin, hair, top, bottoms and shoes. The dash is the color as made.")   // TODO translate
 T(CU_HELP_CUSTOM, "A color of your own, typed as 6 hex digits. Kept with your looks, not in share codes.")   // TODO translate
-T(CU_HELP_MOVES, "Another fighter's moves, or three mixed as Random fighter deals them. A on Mixed deals again.")   // TODO translate
+T(CU_HELP_MOVES, "R: your own moves one time in three, else one, two or three fighters' (as likely), dealt in turn.")   // TODO translate
 T(CU_HELP_VOICE, "Whose voice the fighter shouts with.")   // TODO translate
 T(HINT_RANDOM, "rastgele")
 T(HINT_REMOVE, "çıkar")
@@ -911,3 +911,42 @@ T(CU_ONLINE, "Online look")   // TODO translate
 T(CU_ONLINE_HELP, "Online, one look goes with you, worn when you pick its fighter (Enter: this fighter's). Only players with Customize see it.")   // TODO translate
 T(CU_ONLINE_NONE, "None")   // TODO translate
 T(CU_LOOK_LOCAL_ONLY, "Your look shows only to players with Customize")   // TODO translate
+T(CU_MV_FIGHTERS, "Fighters")   // TODO translate
+T(CU_MV_GROUPS, "Groups")   // TODO translate
+T(CU_MV_FROM, "Moves from")   // TODO translate
+T(CU_MV_ONE, "One")   // TODO translate
+T(CU_MV_TWO, "Two")   // TODO translate
+T(CU_MV_THREE, "Three")   // TODO translate
+T(CU_MV_DEALT, "Dealt")   // TODO translate
+T(CU_MV_IN_TURN, "In turn")   // TODO translate
+T(CU_MV_SHUFFLED, "Shuffled")   // TODO translate
+T(CU_MV_STANCE, "Stance and base")   // TODO translate
+T(CU_G_KICKS, "Kicks")   // TODO translate
+T(CU_G_LOW, "Low attacks")   // TODO translate
+T(CU_G_EXTRAS, "Jeffry's and Kage's extras")   // TODO translate
+T(CU_G_JUMP_PUNCH, "Jumping punches")   // TODO translate
+T(CU_G_JUMP_KICK, "Jumping kicks")   // TODO translate
+T(CU_G_WALK, "Walk")   // TODO translate
+T(CU_G_DASH, "Dashes")   // TODO translate
+T(CU_G_RISING, "Rising kicks")   // TODO translate
+T(CU_G_DASH_ATTACK, "Dash attacks")   // TODO translate
+T(CU_G_POUNCE, "Pounces")   // TODO translate
+T(CU_G_LUNGE, "Lunges")   // TODO translate
+T(CU_G_FLIP, "Back flips")   // TODO translate
+T(CU_G_DOWN, "Down attacks")   // TODO translate
+T(CU_MV_OWN_ALL, "{fighter}'s own moves")   // TODO translate
+T(CU_MV_ONE_ALL, "All of {fighter}'s moves")   // TODO translate
+T(CU_MV_STANCE_OF, "{fighter}'s stance and base")   // TODO translate
+T(CU_MV_GROUPS_OF, "{fighter}'s {groups}")   // TODO translate
+T(CU_MV_SAME_TWO, "The same for {a} and {b}")   // TODO translate
+T(CU_MV_SAME_ALL, "The same for all three")   // TODO translate
+T(CU_MV_ONE_ONLY, "One fighter: every group theirs")   // TODO translate
+T(CU_MV_DEAL_AGAIN, "A deals again")   // TODO translate
+T(CU_HELP_MV_SOURCE, "Left and Right choose the fighter. The first gives the stance and base.")   // TODO translate
+T(CU_HELP_MV_DEALT, "In turn: the groups go round the fighters in order. Shuffled: a random order; A deals again.")   // TODO translate
+T(CU_HELP_MV_GROUPS, "Each group of moves from one of the fighters chosen: Left and Right change it.")   // TODO translate
+T(CU_RANDOM_LOCK, "Random changes")   // TODO translate
+T(CU_RANDOM_LOCK_HELP, "What R (Y on a pad) changes: everything, the looks only, or the moves only.")   // TODO translate
+T(CU_LOCK_ALL, "Everything")   // TODO translate
+T(CU_LOCK_LOOKS, "Looks only")   // TODO translate
+T(CU_LOCK_MOVES, "Moves only")   // TODO translate

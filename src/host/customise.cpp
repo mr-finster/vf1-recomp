@@ -1,7 +1,8 @@
 // Game > Customize's screen (customise.h): VF4 Recomp's customise.cpp, ported to VF1's looks (looks.h). The layout,
 // the look, the controls, the try-on by resting, the profiles and their looks, the options and Random are VF4's; the
 // categories are VF1's: the head, the upper body and the lower body (tabs over a list of the cast), the colours
-// (skin, hair, top, bottoms, shoes: chips of each row's palette, and a colour of one's own), the moves and the voice.
+// (skin, hair, top, bottoms, shoes: chips of each row's palette, and a colour of one's own), the moves (two tabs: the
+// fighters they come from, one to three, and how the groups are dealt; each group's fighter) and the voice.
 #include "customise.h"
 #include "looks_model.h"
 #include "online.h"
@@ -37,6 +38,13 @@ const std::vector<int> PLACES[2][TABS] = {
 
 int at = 0, costume = 0, cat = 0;   // (the fighter, the costume shown, the category shown)
 int tab[2] = { 0, 0 };              // (the upper body's tab, the lower body's)
+int mtab = 0;                       // (the moves' tab: 0 the fighters, 1 the groups)
+// The moves' panel's tiles: the fighters' tab, "Moves from" (own, one, two, three: chips), the sources' rows, the
+// dealing; the groups' tab, a row each
+enum : int { MV_FROM = 0, MV_SRC = 4, MV_DEALT = 7 };
+const tr::text GROUP_NAME[looks::MOVE_GROUPS] = { tr::CU_G_KICKS, tr::CU_G_LOW, tr::CU_G_EXTRAS, tr::CU_G_JUMP_PUNCH, tr::CU_G_JUMP_KICK, tr::CU_G_WALK,
+                                                  tr::CU_G_DASH, tr::CU_G_RISING, tr::CU_G_DASH_ATTACK, tr::CU_G_POUNCE, tr::CU_G_LUNGE, tr::CU_G_FLIP, tr::CU_G_DOWN };
+const tr::text FROM_NAME[4] = { tr::CU_OWN, tr::CU_MV_ONE, tr::CU_MV_TWO, tr::CU_MV_THREE };
 std::string test_clip;              // (the clipboard of a hidden test run: the user's left alone)
 void clip_set(const std::string &t) { if (getenv("VF_HIDDEN")) test_clip = t; else SDL_SetClipboardText(t.c_str()); }
 std::string clip_get()
@@ -58,9 +66,19 @@ std::string hex6(uint32_t c) { char b[8]; snprintf(b, sizeof b, "%06X", unsigned
 // The hints at the bottom: a pad's button or a keyboard's key, then what it does
 std::string hint(const char *key, tr::text what) { return "<div class=\"hint\"><div class=\"key\">" + E(key) + "</div><div>" + E(what) + "</div></div>"; }
 
-bool is_list(int c) { return c != C_COLOURS; }
+bool is_list(int c) { return c != C_COLOURS && c != C_MOVES; }
 bool is_body(int c) { return c == C_UPPER || c == C_LOWER; }
-int list_size(int c) { return c == C_MOVES ? looks::MOVES_MIXED + 1 : c == C_VOICE ? looks::FIGHTERS + 1 : LIST; }
+int list_size(int c) { return c == C_MOVES ? looks::MOVE_GROUPS + 1 : c == C_VOICE ? looks::FIGHTERS + 1 : LIST; }
+// (a moves tile there now: the fighters' tab's chips always, a source's row up to the count, the dealing with two or
+// more; the groups' tab's rows)
+bool moves_tile(const looks::Look &l, int t)
+{
+	if (mtab == 1) return t >= 0 && t < looks::MOVE_GROUPS;
+	if (t >= MV_FROM && t < MV_SRC) return true;
+	if (t >= MV_SRC && t < MV_DEALT) return t - MV_SRC < l.count;
+	return t == MV_DEALT && l.count >= 2;
+}
+bool moves_turns(int t) { return mtab == 1 || (t >= MV_SRC && t <= MV_DEALT); }   // (Left / Right change it)
 int list_cols(int n) { return n > 28 ? 3 : 2; }
 const std::vector<int> &places(int c) { return PLACES[c == C_LOWER][tab[c == C_LOWER]]; }
 
@@ -148,6 +166,27 @@ std::array<uint8_t, 3> mixed_three(const looks::Look &l, int f)
 	return out;
 }
 
+// A look's moves from `count` fighters: those it has kept, the rest the fighter and those it's most made of (Mixed's
+// three as before), dealt in turn
+looks::Look with_count(looks::Look l, int count, int f)
+{
+	if (count == l.count) return l;
+	const std::array<uint8_t, 3> m = mixed_three(l, f);
+	const int had = l.count;
+	if (had == 0) l.src = m;
+	for (int k = had; k < count && had > 0; k++) {
+		for (uint8_t c : m) {
+			bool used = false;
+			for (int j = 0; j < k; j++) used = used || l.src[size_t(j)] == c;
+			if (!used) { l.src[size_t(k)] = c; break; }
+		}
+	}
+	l.count = uint8_t(count);
+	looks::deal_in_turn(l);
+	looks::moves_tidy(l);
+	return l;
+}
+
 } // namespace
 
 void test_show(int f, int c, int t)
@@ -155,6 +194,7 @@ void test_show(int f, int c, int t)
 	at = wrap(f, looks::FIGHTERS);
 	cat = std::clamp(c, 0, CATS - 1);
 	if (is_body(cat)) tab[cat == C_LOWER] = std::clamp(t, 0, TABS - 1);
+	if (cat == C_MOVES) mtab = std::clamp(t, 0, 1);
 }
 
 menu_page page(Host &h)
@@ -163,8 +203,9 @@ menu_page page(Host &h)
 	auto profile = [&h]() -> looks::Profile & { return h.book.profiles[size_t(prof)]; };
 	auto look = [profile]() -> looks::Look & { return profile().worn(fighter()); };
 	auto slot = [profile]() -> looks::Slot & { looks::Profile &p = profile(); return p.slots[size_t(fighter())][p.active[size_t(fighter())]]; };
-	auto exists = [](int c, int t) {
+	auto exists = [look](int c, int t) {
 		if (c == C_COLOURS) return t >= 0 && t < TILES && t % ROW <= looks::VALUES;   // (16 values, then Custom)
+		if (c == C_MOVES) return moves_tile(look(), t);
 		return t >= 0 && t < list_size(c);
 	};
 	auto is_on = [look](int c, int t) {
@@ -173,7 +214,7 @@ menu_page page(Host &h)
 		case C_HEAD: return l.head == t;
 		case C_UPPER: case C_LOWER: return std::all_of(places(c).begin(), places(c).end(), [&](int p) { return l.part[size_t(p)] == t; });
 		case C_COLOURS: return t % ROW == looks::VALUES ? l.rgb[size_t(t / ROW)] != 0 : l.rgb[size_t(t / ROW)] == 0 && l.colour[size_t(t / ROW)] == t % ROW;
-		case C_MOVES: return l.moves == t;
+		case C_MOVES: return mtab == 0 && t < MV_SRC && l.count == t;
 		default: return l.voice == t;
 		}
 	};
@@ -183,10 +224,8 @@ menu_page page(Host &h)
 		case C_HEAD: l.head = uint8_t(t); break;
 		case C_UPPER: case C_LOWER: for (int p : places(c)) l.part[size_t(p)] = uint8_t(t); break;
 		case C_COLOURS: if (t % ROW != looks::VALUES) l.colour[size_t(t / ROW)] = uint8_t(t % ROW), l.rgb[size_t(t / ROW)] = 0; break;
-		case C_MOVES:
-			if (t == looks::MOVES_MIXED && l.moves != looks::MOVES_MIXED) { l.mix = mixed_three(l, fighter()); l.deal = uint16_t(0x5a17 + 977 * fighter()); }
-			if (t != looks::MOVES_MIXED) l.mix = {}, l.deal = 0;
-			l.moves = uint8_t(t);
+		case C_MOVES:   // (a count's chip: tried on with that many; the rows change it when they're turned)
+			if (mtab == 0 && t < MV_SRC) l = with_count(l, t, fighter());
 			break;
 		default: l.voice = uint8_t(t);
 		}
@@ -195,6 +234,7 @@ menu_page page(Host &h)
 	// the size guard: a tile that would put a torso on a frame it doesn't fit (looks_model.h), 0 none, 1 too big, 2 small
 	auto guard = [look, with](int c, int t) {
 		if (c != C_UPPER && c != C_MOVES) return 0;
+		if (c == C_MOVES && (mtab != 0 || t >= MV_SRC)) return 0;
 		if (c == C_UPPER && std::find(places(c).begin(), places(c).end(), looks::P_TORSO) == places(c).end()) return 0;
 		return looks::size_guard(with(look(), c, t), fighter());
 	};
@@ -212,19 +252,38 @@ menu_page page(Host &h)
 		h.changed();
 		send(look());
 	};
-	auto random = [&h, look, show] {
+	auto random = [&h, look, show, profile] {
 		static std::mt19937 rng{ std::random_device{}() };
 		looks::Look &l = look();
 		const int f = fighter();
-		// (the moves first, as they choose the frame: the fighter's own a third of the time, else any fighter's or Mixed)
-		l.moves = uint8_t(rng() % 3 == 0 ? 0 : 1 + rng() % looks::MOVES_MIXED);
-		l.mix = {}, l.deal = 0;
-		if (l.moves == looks::MOVES_MIXED) {
-			l.mix[0] = uint8_t(rng() % looks::FIGHTERS);
-			do l.mix[1] = uint8_t(rng() % looks::FIGHTERS); while (l.mix[1] == l.mix[0]);
-			do l.mix[2] = uint8_t(rng() % looks::FIGHTERS); while (l.mix[2] == l.mix[0] || l.mix[2] == l.mix[1]);
-			l.deal = uint16_t(rng());
+		const int lock = profile().random_lock;   // (Options: everything, the looks only, the moves only)
+		// (the moves first, as they choose the frame: the fighter's own a third of the time, else one, two or three
+		// fighters' as likely, none twice, dealt in turn)
+		auto deal_moves = [&] {
+			l.count = uint8_t(rng() % 3 == 0 ? 0 : 1 + rng() % 3);
+			l.src = {};
+			for (int k = 0; k < l.count; k++) {
+				uint8_t c;
+				bool used;
+				do {
+					c = uint8_t(rng() % looks::FIGHTERS);
+					used = false;
+					for (int j = 0; j < k; j++) used = used || l.src[size_t(j)] == c;
+				} while (used);
+				l.src[size_t(k)] = c;
+			}
+			looks::deal_in_turn(l);
+			looks::moves_tidy(l);
+		};
+		if (lock == 2) {   // (the moves only: another dealing till the frame takes the torso worn)
+			deal_moves();
+			for (int tries = 0; looks::size_guard(l, f) && tries < 50; tries++) deal_moves();
+			if (looks::size_guard(l, f)) l.count = 0, looks::moves_tidy(l);
+			h.changed();
+			show();
+			return;
 		}
+		if (lock == 0) deal_moves();
 		// (each place: the fighter's own a third of the time, else any of the cast's, all equally likely; the arms one
 		// place, the legs one)
 		auto pick = [&] { return uint8_t(rng() % 3 == 0 ? 0 : 1 + rng() % looks::CAST); };
@@ -235,7 +294,8 @@ menu_page page(Host &h)
 				for (int p : tabs[k]) l.part[size_t(p)] = src;
 			}
 		for (int tries = 0; looks::size_guard(l, f) && tries < 50; tries++) l.part[looks::P_TORSO] = pick();   // (a torso its frame takes)
-		if (looks::size_guard(l, f)) l.moves = 0, l.mix = {}, l.deal = 0, l.part[looks::P_TORSO] = 0;
+		if (looks::size_guard(l, f)) l.part[looks::P_TORSO] = 0;
+		if (looks::size_guard(l, f)) l.count = 0, looks::moves_tidy(l);
 		l.voice = uint8_t(rng() % 3 == 0 ? 0 : 1 + rng() % looks::FIGHTERS);
 		for (uint8_t &c : l.colour) c = uint8_t(rng() % looks::VALUES);
 		l.rgb = {};
@@ -305,6 +365,10 @@ menu_page page(Host &h)
 	auto options = [&h, rename_look, copy_next, clear_look, share, paste, online, profile] {
 		menu_page o{ tr::CU_OPTIONS, "", {} };
 		auto then = [&h](std::function<void()> f) { return [&h, f] { h.menu.pop(); f(); }; };
+		const tr::text LOCK[3] = { tr::CU_LOCK_ALL, tr::CU_LOCK_LOOKS, tr::CU_LOCK_MOVES };
+		o.items.push_back({ tr::CU_RANDOM_LOCK, tr::CU_RANDOM_LOCK_HELP, [profile, LOCK] { return std::string(LOCK[std::min<int>(profile().random_lock, 2)]); },
+		                    [&h, profile](int d) { profile().random_lock = uint8_t(wrap(profile().random_lock + d, 3)); h.changed(); },
+		                    [&h, profile] { profile().random_lock = uint8_t(wrap(profile().random_lock + 1, 3)); h.changed(); } });
 		o.items.push_back({ tr::CU_ONLINE, tr::CU_ONLINE_HELP,
 		                    [profile] { const int f = profile().online_fighter(); return f < 0 ? std::string(tr::CU_ONLINE_NONE) : std::string(NAMES[f]); },
 		                    [online](int d) { online(d); }, [online] { online(0); } });
@@ -349,13 +413,50 @@ menu_page page(Host &h)
 		if (cat == C_COLOURS) { look().rgb[size_t(t / ROW)] = 0; put_on(cat, t / ROW * ROW); }
 		else put_on(cat, 0);
 	};
+	// The moves' rows turned (Left / Right; A: a step on, the dealing dealt again): a source's fighter (none twice; the
+	// first, whose stance it is, only one whose frame takes the torso worn), the dealing (in turn, or shuffled: a random
+	// order, dealt again by A), a group's source (the dealing then Custom)
+	auto moves_turn = [&h, look, show](int t, int d) {
+		looks::Look &l = look();
+		if (mtab == 1) {
+			if (t < 0 || t >= looks::MOVE_GROUPS || l.count < 2) return;
+			l.group[size_t(t)] = uint8_t(wrap(l.group[size_t(t)] + (d ? d : 1), l.count));
+			l.dealt = looks::DEALT_CUSTOM;
+		} else if (t >= MV_SRC && t < MV_DEALT) {
+			const int k = t - MV_SRC;
+			if (k >= l.count) return;
+			int c = l.src[size_t(k)];
+			for (int n = 0; n < looks::FIGHTERS; n++) {
+				c = wrap(c + (d ? d : 1), looks::FIGHTERS);
+				bool used = false;
+				for (int j = 0; j < l.count; j++) used = used || (j != k && l.src[size_t(j)] == c);
+				looks::Look x = l;
+				x.src[size_t(k)] = uint8_t(c);
+				if (used || (k == 0 && looks::size_guard(x, fighter()))) continue;
+				l.src[size_t(k)] = uint8_t(c);
+				break;
+			}
+		} else if (t == MV_DEALT && l.count >= 2) {
+			static std::mt19937 rng{ std::random_device{}() };
+			if (d == 0 || l.dealt == looks::DEALT_IN_TURN) looks::deal_shuffled(l, uint32_t(rng()));
+			else looks::deal_in_turn(l);
+		} else return;
+		looks::moves_tidy(l);
+		h.changed();
+		show();
+	};
 
 	menu_page p{ tr::G_CUSTOMISE, "", {} };
 	p.items.resize(COUNT);
 	p.items[TYPE_A].activate = [&h, show] { costume = 0; show(); h.menu.refresh(); };
 	p.items[TYPE_B].activate = [&h, show] { costume = 1; show(); h.menu.refresh(); };
 	for (int c = 0; c < CATS; c++) p.items[CAT + c].activate = [&h, c] { cat = c; h.menu.refresh(); };
-	for (int k = 0; k < TABS; k++) p.items[TAB + k].activate = [&h, k] { if (is_body(cat)) tab[cat == C_LOWER] = k; h.menu.refresh(); };
+	for (int k = 0; k < TABS; k++)
+		p.items[TAB + k].activate = [&h, k] {
+			if (is_body(cat)) tab[cat == C_LOWER] = k;
+			if (cat == C_MOVES && k < 2) mtab = k;
+			h.menu.refresh();
+		};
 	p.items[PREV].activate = [step_fighter] { step_fighter(-1); };
 	p.items[NEXT].activate = [step_fighter] { step_fighter(+1); };
 	p.items[PROFILE].change = [&h, show](int d) { prof = wrap(prof + d, looks::PROFILES); show(); h.menu.refresh(); };
@@ -371,15 +472,10 @@ menu_page page(Host &h)
 	p.items[STAGE].change = [step_stage](int d) { step_stage(d); };
 	p.items[STAGE].activate = [step_stage] { step_stage(+1); };
 	for (int t = 0; t < TILES; t++) {
-		p.items[TILE + t].activate = [&h, put_on, custom, guard, guard_why, look, t] {
+		p.items[TILE + t].activate = [&h, put_on, custom, guard, guard_why, look, moves_turn, t] {
+			if (cat == C_MOVES && moves_turns(t)) { moves_turn(t, t == MV_DEALT && mtab == 0 ? 0 : +1); h.menu.refresh(); return; }
 			if (cat == C_COLOURS && t % ROW == looks::VALUES) { custom(t / ROW); return; }
 			if (const int g = guard(cat, t)) { h.menu.toast(guard_why(cat, t, g), 2); return; }
-			// (Mixed chosen again: dealt again)
-			if (cat == C_MOVES && t == looks::MOVES_MIXED && look().moves == looks::MOVES_MIXED) {
-				static std::mt19937 rng{ std::random_device{}() };
-				look().deal = uint16_t(rng());
-				h.changed();
-			}
 			put_on(cat, t);
 			h.menu.refresh();
 		};
@@ -399,7 +495,7 @@ menu_page page(Host &h)
 		}
 		h.menu.refresh();
 	};
-	p.on_event = [&h, random, step_fighter, step_stage, remove, exists, share, paste, profile](const SDL_Event &e) {
+	p.on_event = [&h, random, step_fighter, step_stage, remove, exists, share, paste, profile, moves_turn](const SDL_Event &e) {
 		{
 			const int sel = h.menu.selected();
 			const bool on_cat = sel >= CAT && sel < CAT + CATS;
@@ -407,6 +503,12 @@ menu_page page(Host &h)
 			if (e.type == SDL_EVENT_KEY_DOWN && (e.key.key == SDLK_LEFT || e.key.key == SDLK_RIGHT)) across = e.key.key == SDLK_LEFT ? -1 : 1;
 			if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (e.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_LEFT || e.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT))
 				across = e.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_LEFT ? -1 : 1;
+			// (the moves' rows: Left / Right turn them)
+			if (cat == C_MOVES && across && sel >= TILE && sel < TILE + TILES && exists(cat, sel - TILE) && moves_turns(sel - TILE)) {
+				moves_turn(sel - TILE, across);
+				h.menu.refresh();
+				return true;
+			}
 			// from a category, Right goes into its panel and Left stays
 			if (on_cat && across) {
 				if (across > 0 && exists(cat, 0)) h.menu.select_row(TILE);
@@ -429,6 +531,10 @@ menu_page page(Host &h)
 			if (along < 0 && is_body(cat) && sel >= TILE && sel < TILE + TILES) {
 				const int t = sel - TILE, rows = (LIST + 1) / 2;
 				if (t % rows == 0) { h.menu.select_row(TAB + tab[cat == C_LOWER]); return true; }
+			}
+			if (along < 0 && cat == C_MOVES && sel >= TILE && sel < TILE + TILES) {   // (the moves' top row: Up to its tabs)
+				const int t = sel - TILE;
+				if ((mtab == 0 && t < MV_SRC) || (mtab == 1 && t == 0)) { h.menu.select_row(TAB + mtab); return true; }
 			}
 			// (the looks' row: Up to the profile above it, and Down from the profile or costume back to the look worn)
 			if (along < 0 && sel >= SLOT && sel <= OPTIONS) { h.menu.select_row(PROFILE); return true; }
@@ -574,15 +680,74 @@ menu_page page(Host &h)
 				r += "<div " + menu_row(TAB + k, sel, "cu-tab ptab" + std::string(k == tab[cat == C_LOWER] ? " on" : "")) + ">" + E(TAB_NAME[cat == C_LOWER][k]) + "</div>";
 			r += "</div>";
 		}
+		else if (cat == C_MOVES) {
+			r += "<div class=\"cu-headtabs\">";
+			for (int k = 0; k < 2; k++)
+				r += "<div " + menu_row(TAB + k, sel, "cu-tab ptab" + std::string(k == mtab ? " on" : "")) + ">" + E(k ? tr::CU_MV_GROUPS : tr::CU_MV_FIGHTERS) + "</div>";
+			r += "</div>";
+		}
 		else r += "<div class=\"cu-headcount\">" + (cat == C_COLOURS ? std::to_string(looks::COLOURS) : std::to_string(list_size(cat) - 1)) + "</div>";
 		r += "</div>";
 		auto row_name = [](int c, int t) -> std::string {
 			if (t == 0) return tr::CU_OWN;
-			if (c == C_MOVES && t == looks::MOVES_MIXED) return tr::CU_MIXED;
 			if (c == C_MOVES || c == C_VOICE) return looks::fighter_name(t - 1);
 			return looks::cast_name(t);
 		};
-		if (is_list(cat)) {
+		const looks::Look &lm = look();
+		// (a group's row dimmed: one fighter (every group theirs), or its moves the same for every fighter chosen)
+		auto group_dim = [&h, &lm](int g) -> std::string {
+			if (lm.count < 2) return tr::CU_MV_ONE_ONLY;
+			if (!h.group_same) return "";
+			for (int a = 0; a < lm.count; a++)
+				for (int b = a + 1; b < lm.count; b++)
+					if (!h.group_same(lm.src[size_t(a)], lm.src[size_t(b)], g)) return "";
+			if (lm.count == 2) return tr::fill(tr::CU_MV_SAME_TWO, { { "a", looks::fighter_name(lm.src[0]) }, { "b", looks::fighter_name(lm.src[1]) } });
+			return tr::CU_MV_SAME_ALL;
+		};
+		// (a source's part of the moves, in words: the first's stance and base, then the groups it gives)
+		auto source_words = [&lm, f](int k) -> std::string {
+			if (lm.count == 0) return tr::fill(tr::CU_MV_OWN_ALL, { { "fighter", NAMES[f] } });
+			if (lm.count == 1) return tr::fill(tr::CU_MV_ONE_ALL, { { "fighter", looks::fighter_name(lm.src[0]) } });
+			std::string g;
+			if (k == 0) g = tr::CU_MV_STANCE;
+			for (int i = 0; i < looks::MOVE_GROUPS; i++)
+				if (lm.group[size_t(i)] == k) g += (g.empty() ? "" : ", ") + std::string(GROUP_NAME[i]);
+			return std::string(looks::fighter_name(lm.src[size_t(k)])) + ": " + g;
+		};
+		const tr::text DEALT_NAME[3] = { tr::CU_MV_IN_TURN, tr::CU_MV_SHUFFLED, tr::CU_CUSTOM };
+		if (cat == C_MOVES && mtab == 0) {
+			// the fighters: Moves from (own, one, two, three), each source's row (the first's the stance and base), the
+			// dealing, then what's on, a line a source
+			r += "<div class=\"cu-mv\"><div class=\"cu-mvline\"><div class=\"cu-mvn\"></div><div class=\"cu-mvlab\">" + E(tr::CU_MV_FROM) + "</div><div class=\"cu-mvchips\">";
+			for (int t = MV_FROM; t < MV_SRC; t++)
+				r += "<div " + menu_row(TILE + t, sel, "cu-tab ptab mvchip" + std::string(lm.count == t ? " on" : "") + (guard(cat, t) ? " locked" : "")) + ">" + E(FROM_NAME[t]) + "</div>";
+			r += "</div></div>";
+			for (int k = 0; k < lm.count; k++) {
+				r += "<div class=\"cu-mvline\"><div class=\"cu-mvn\">" + std::to_string(k + 1) + "</div><div class=\"cu-mvlab src\">" + (k == 0 ? E(tr::CU_MV_STANCE) : std::string()) + "</div>";
+				r += "<div " + menu_row(TILE + MV_SRC + k, sel, "cu-tab mvval") + "><span class=\"tri back\"></span>" + E(looks::fighter_name(lm.src[size_t(k)])) + "<span class=\"tri\"></span></div></div>";
+			}
+			if (lm.count >= 2) {
+				r += "<div class=\"cu-mvline\"><div class=\"cu-mvn\"></div><div class=\"cu-mvlab\">" + E(tr::CU_MV_DEALT) + "</div>";
+				r += "<div " + menu_row(TILE + MV_DEALT, sel, "cu-tab mvval") + "><span class=\"tri back\"></span>" + E(DEALT_NAME[std::min<int>(lm.dealt, 2)]) + "<span class=\"tri\"></span></div></div>";
+			}
+			r += "<div class=\"cu-mvsum\">";
+			for (int k = 0; k < std::max<int>(1, lm.count); k++) r += "<div class=\"cu-mvsline\">" + E(source_words(k)) + "</div>";
+			r += "</div></div>";
+		}
+		else if (cat == C_MOVES) {
+			// the groups: a row each, its name and its fighter (Left / Right to another of the chosen), dimmed with nothing
+			// to choose
+			r += "<div class=\"cu-glist\">";
+			for (int g = 0; g < looks::MOVE_GROUPS; g++) {
+				const bool dim = !group_dim(g).empty();
+				const int k = lm.count >= 2 ? lm.group[size_t(g)] : 0;
+				const std::string who = lm.count ? std::to_string(k + 1) + "  " + looks::fighter_name(lm.src[size_t(k)]) : std::string(NAMES[f]);
+				r += "<div " + menu_row(TILE + g, sel, "cu-grow" + std::string(dim ? " locked" : "")) + "><div class=\"cu-gname\">" + E(GROUP_NAME[g]) + "</div>";
+				r += "<div class=\"cu-gsrc\">" + (dim ? std::string() : "<span class=\"tri back\"></span>") + E(who) + (dim ? std::string() : "<span class=\"tri\"></span>") + "</div></div>";
+			}
+			r += "</div>";
+		}
+		else if (is_list(cat)) {
 			// a list by name in two columns (down the first, then the second): "03  Pai", the first row the fighter's own
 			const int n = list_size(cat), cols = list_cols(n), cw = cols == 3 ? 124 : 188;
 			const int rows = (n + cols - 1) / cols;
@@ -623,15 +788,35 @@ menu_page page(Host &h)
 		// the bar under it: what's selected, and where it is in its row (a guarded one: why it can't be worn)
 		std::string what, where;
 		const looks::Look &l = look();
-		if (sel >= TILE && sel < TILE + TILES && exists(cat, sel - TILE)) {
+		if (cat == C_MOVES && sel >= TILE && sel < TILE + TILES && exists(cat, sel - TILE)) {
+			const int t = sel - TILE;
+			if (mtab == 1) {   // (a group: its fighter, or why there's nothing to choose)
+				const std::string dim = group_dim(t);
+				const int k = l.count >= 2 ? l.group[size_t(t)] : 0;
+				what = E(GROUP_NAME[t]) + " · " + E(l.count ? looks::fighter_name(l.src[size_t(k)]) : NAMES[f]);
+				if (!dim.empty()) what += " <span class=\"cu-guard\">" + E(dim) + "</span>";
+				where = std::to_string(t + 1) + " / " + std::to_string(looks::MOVE_GROUPS);
+			}
+			else if (t < MV_SRC) {   // (Moves from: tried on, or on)
+				what = E(tr::CU_MV_FROM) + " · " + E(FROM_NAME[t]);
+				if (const int g = guard(cat, t)) what += " <span class=\"cu-guard\">" + E(guard_why(cat, t, g)) + "</span>";
+				else what += is_on(cat, t) ? " <span class=\"cu-onword\">" + E(tr::CU_ON) + "</span>" : " <span class=\"cu-trying\">" + E(tr::CU_TRYING) + "</span>";
+				where = std::to_string(t) + " / 3";
+			}
+			else if (t < MV_DEALT) {   // (a source: what it gives, in words)
+				what = std::to_string(t - MV_SRC + 1) + " · " + E(source_words(t - MV_SRC));
+				where = std::to_string(t - MV_SRC + 1) + " / " + std::to_string(l.count);
+			}
+			else {
+				what = E(tr::CU_MV_DEALT) + " · " + E(DEALT_NAME[std::min<int>(l.dealt, 2)]);
+				if (l.dealt != looks::DEALT_IN_TURN) what += " <span class=\"cu-trying\">" + E(tr::CU_MV_DEAL_AGAIN) + "</span>";
+			}
+		}
+		else if (sel >= TILE && sel < TILE + TILES && exists(cat, sel - TILE)) {
 			const int t = sel - TILE;
 			if (is_list(cat)) {
 				const std::string label = is_body(cat) ? std::string(TAB_NAME[cat == C_LOWER][tab[cat == C_LOWER]]) == std::string(tr::CU_TAB_ALL) ? std::string(CAT_NAME[cat]) : std::string(TAB_NAME[cat == C_LOWER][tab[cat == C_LOWER]]) : std::string(CAT_NAME[cat]);
 				std::string name = row_name(cat, t);
-				if (cat == C_MOVES && t == looks::MOVES_MIXED) {
-					const std::array<uint8_t, 3> m = l.moves == looks::MOVES_MIXED ? l.mix : mixed_three(l, f);
-					name = tr::fill(tr::CU_MIXED_OF, { { "a", looks::fighter_name(m[0]) }, { "b", looks::fighter_name(m[1]) }, { "c", looks::fighter_name(m[2]) } });
-				}
 				what = E(label) + " · " + (t == 0 ? E(name) : two(t) + "  " + E(name));
 				where = std::to_string(t) + " / " + std::to_string(list_size(cat) - 1);
 			}
@@ -646,6 +831,8 @@ menu_page page(Host &h)
 		}
 		else if (sel >= TAB && sel < TAB + TABS && is_body(cat))
 			what = E(CAT_NAME[cat]) + " · " + E(TAB_NAME[cat == C_LOWER][sel - TAB]);
+		else if (sel >= TAB && sel < TAB + 2 && cat == C_MOVES)
+			what = E(CAT_NAME[cat]) + " · " + E(sel > TAB ? tr::CU_MV_GROUPS : tr::CU_MV_FIGHTERS);
 		else if (sel == TYPE_A || sel == TYPE_B)
 			what = E(tr::CU_COSTUME) + " · " + E(sel == TYPE_A ? tr::CU_TYPE_A : tr::CU_TYPE_B);
 		else if (sel == STAGE && !h.stages.empty()) {
@@ -661,7 +848,7 @@ menu_page page(Host &h)
 			what = E(NAMES[f]) + " · " + E(slot_name(profile().active[size_t(f)])) + " · " + E(tr::CU_OPTIONS);
 		else {
 			what = E(NAMES[f]);
-			int set = (l.head != 0) + (l.moves != 0) + (l.voice != 0);
+			int set = (l.head != 0) + (l.count != 0) + (l.voice != 0);
 			for (uint8_t x : l.part) set += x != 0;
 			where = std::to_string(set) + " / " + std::to_string(looks::PARTS + 3);
 		}
@@ -674,7 +861,8 @@ menu_page page(Host &h)
 		                      : cat == C_HEAD ? tr::CU_HELP_HEAD
 		                      : is_body(cat) ? tr::CU_HELP_PART
 		                      : cat == C_COLOURS ? (sel >= TILE && sel < TILE + TILES && (sel - TILE) % ROW == looks::VALUES ? tr::CU_HELP_CUSTOM : tr::CU_HELP_COLOUR)
-		                      : cat == C_MOVES ? tr::CU_HELP_MOVES : tr::CU_HELP_VOICE;
+		                      : cat == C_MOVES ? (mtab == 1 ? tr::CU_HELP_MV_GROUPS : sel >= TILE + MV_SRC && sel < TILE + MV_DEALT ? tr::CU_HELP_MV_SOURCE
+		                                         : sel == TILE + MV_DEALT ? tr::CU_HELP_MV_DEALT : tr::CU_HELP_MOVES) : tr::CU_HELP_VOICE;
 		r += "<div class=\"cu-foot\"><div class=\"cu-help\">" + E(help) + "</div><div class=\"cu-hints\">";
 		if (pad) r += hint("Y", tr::HINT_RANDOM) + hint("X", tr::HINT_REMOVE) + hint("B", tr::HINT_BACK) + hint("A", tr::HINT_PUT_ON);
 		else r += hint("R", tr::HINT_RANDOM) + hint("Del", tr::HINT_REMOVE) + hint("Esc", tr::HINT_BACK) + hint("Enter", tr::HINT_PUT_ON);

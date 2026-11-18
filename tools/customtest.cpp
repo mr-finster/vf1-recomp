@@ -8,8 +8,10 @@
 //   look PL CODE                the player's worn look for the code's fighter (looks.h share code), as the game's
 //                               Customize sets it (model1::set_custom_looks): worn when that fighter's picked
 //   wear PL FIGHTER k=v ...     the same, the look by its fields (fighter 0-7, the select's order; head=, torso=,
-//                               uarms=, farms=, hands=, hips=, thighs=, shins=, feet= the cast's 1-26; moves= 0-9,
-//                               mix=a,b,c, deal=, voice=, colours=a,b,c,d,e), its share code said
+//                               uarms=, farms=, hands=, hips=, thighs=, shins=, feet= the cast's 1-26; src=a[,b[,c]]
+//                               the moves' fighters (0-7), dealt=0|1,SEED (in turn, or shuffled from the seed),
+//                               groups=g1,...,g13 (each group's source: custom; after src), voice=, colours=a,b,c,d,e),
+//                               its share code said
 //   fight N SEED [PL...]        N frames of a bot's play for those players (default both)
 //   hashes FILE | hashes off    each frame's state hash from now (m1::state_hash over the save state)
 //   hash                        this frame's
@@ -19,6 +21,8 @@
 //   shot NAME                   the picture (out dir/NAME.png)
 //   cam on|off | cam F R U YAW PITCH   the free camera, moved
 //   rec PL                      the player's record: its address, moves table, character number, name
+//   cpu CODE                    that look (its moves above all) made in every costume of the eight but player 1's own
+//                               and the players' Akira records, through Random fighter's path: the computer plays it
 // The board starts with Random fighter's machinery on (its code patches, as the game turns them on for looks) and
 // both players Normal; `look` lines make them Customize's.
 #include "../src/host/regions.h"
@@ -108,9 +112,9 @@ int main(int argc, char **argv)
 				for (std::istringstream vs(v); std::getline(vs, kv, ',');) n.push_back(atoi(kv.c_str()));
 				if (k == "head") l.head = uint8_t(n[0]);
 				for (int i = 0; i < looks::PARTS; i++) if (k == PART[i]) l.part[size_t(i)] = uint8_t(n[0]);
-				if (k == "moves") l.moves = uint8_t(n[0]);
-				if (k == "mix") for (size_t i = 0; i < 3 && i < n.size(); i++) l.mix[i] = uint8_t(n[i]);
-				if (k == "deal") l.deal = uint16_t(n[0]);
+				if (k == "src") { l.count = uint8_t(std::min<size_t>(n.size(), 3)); for (size_t i = 0; i < 3 && i < n.size(); i++) l.src[i] = uint8_t(n[i]); }
+				if (k == "dealt") { if (n[0] == 1) looks::deal_shuffled(l, uint32_t(n.size() > 1 ? n[1] : 1)); else looks::deal_in_turn(l); }
+				if (k == "groups") { l.dealt = looks::DEALT_CUSTOM; for (size_t i = 0; i < size_t(looks::MOVE_GROUPS) && i < n.size(); i++) l.group[i] = uint8_t(n[i]); }
 				if (k == "voice") l.voice = uint8_t(n[0]);
 				if (k == "colours") for (size_t i = 0; i < looks::COLOURS && i < n.size(); i++) l.colour[i] = uint8_t(n[i]);
 			}
@@ -163,6 +167,26 @@ int main(int argc, char **argv)
 		}
 		else if (cmd == "stage") { int k = 0; ss >> k; m.work_ram()[0x1160] = uint8_t(k); }   // stage K: the next fight's (vf1_netplay.h's NEXT_STAGE)
 		else if (cmd == "sky") printf("frame %d: sky %d (%s)\n", fno, m.sky_identity(), m.sky_identity() >= 0 ? model1::sky_names()[size_t(m.sky_identity())].c_str() : "-");
+		else if (cmd == "cpu") {   // cpu CODE: that look made, through the same path, in every costume of the eight but player 1's own
+			std::string code;
+			ss >> code;
+			int f = -1;
+			looks::Look l;
+			if (!looks::read_code(code, f, l)) { fprintf(stderr, "customtest: not a look's code: %s\n", code.c_str()); return 2; }
+			const uint32_t mine = uint32_t(m.nvram()[0x6b0] | m.nvram()[0x6b1] << 8 | m.nvram()[0x6b2] << 16 | uint32_t(m.nvram()[0x6b3]) << 24);
+			int made = 0;
+			for (int n = 1; n <= 2 * looks::FIGHTERS; n++) {
+				const uint32_t r = looks::cast_record(n);
+				if (r == mine || r == 0xfd4f99 || r == 0xfd3f6f) continue;   // (the players' Akira records: theirs)
+				model1::Look ml = looks::to_model(l, (n - 1) / 2);
+				ml.base = r;
+				m.random_fighter_apply(r, ml);
+				made++;
+			}
+			m.random_fighter_strands();
+			m.random_fighter_specials();
+			printf("the computer's fighters: %d records made with %s's look %s (moves from %d)\n", made, looks::fighter_name(f), code.c_str(), l.count);
+		}
 		else if (cmd == "rec") {
 			int pl = 0; ss >> pl;
 			const auto &rom = m.maincpu_rom();

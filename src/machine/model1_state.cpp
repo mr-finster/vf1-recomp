@@ -47,7 +47,7 @@ template <class IO> void field(IO &io, model1::Look &l)
 	io.pod(l.base); io.pod(l.custom);
 	for (std::string &w : l.who) field(io, w);
 	io.pod(l.part); io.pod(l.part_of); io.pod(l.hands); io.pod(l.head); io.pod(l.single_head); io.pod(l.head_of); io.pod(l.funny);
-	io.pod(l.moves); io.pod(l.deal); io.pod(l.voice); io.raw(l.hue);
+	io.pod(l.moves); io.pod(l.groups); io.pod(l.deal); io.pod(l.voice); io.raw(l.hue);
 	field(io, l.colour);
 	field(io, l.name);
 }
@@ -225,6 +225,11 @@ bool model1::state_sane() const
 	if (m_io_ack < -most || m_io_ack > most) return out_of_range(__LINE__);
 	if (m_mat_stack_pos < 0 || m_mat_stack_pos > MAT_STACK_SIZE) return out_of_range(__LINE__);
 	for (const int f : m_custom_fighter) if (f < 0 || f >= SELECT_FIGHTERS) return out_of_range(__LINE__);
+	for (const auto &looks : m_player_looks)
+		for (const Look &l : looks) {
+			if (l.moves < MOVES_OWN || l.moves > MOVES_GROUPS) return out_of_range(__LINE__);
+			for (int8_t g : l.groups) if (g < 0 || g > 2) return out_of_range(__LINE__);
+		}
 	return true;
 }
 

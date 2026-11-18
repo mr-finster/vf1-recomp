@@ -221,12 +221,17 @@ public:
 	// character number: Akira's for Random fighter, the base fighter's costume for Customize), then each group of parts
 	// and the hands from a record of the cast's (0: the base's own), a head (the head list, +72, of a record; or Dural's
 	// single model, +16), the moves (the base's own; one character's table whole, its special commands and stance; or
-	// three characters' dealt group by group as Random fighter deals them, from `deal`'s draws), a voice (a character's
+	// three characters' dealt group by group as Random fighter deals them, from `deal`'s draws; or Customize's two or
+	// three, each group from the one it chose), a voice (a character's
 	// number, as +0c), the colours (Random fighter's hair hue; Customize's per part, at draw time only) and its name on
 	// the energy bar ("": blended from the three it's most made of)
 	static constexpr int LOOK_GROUPS = 7;   // torso, hips, upper arms, forearms, thighs, shins, feet
 	static constexpr int LOOK_COLOURS = 5;  // Customize's: skin, hair, top, bottoms, shoes (custom_colour_row)
-	enum { MOVES_OWN, MOVES_ONE, MOVES_MIXED };
+	// (MOVES_GROUPS: Customize's two or three sources, each group of moves from the one `groups` says, by number: the
+	// moves table's groups, 0 the stance and base, always the first's; their gaps and special commands drawn from
+	// `deal` as MOVES_MIXED's)
+	enum { MOVES_OWN, MOVES_ONE, MOVES_MIXED, MOVES_GROUPS };
+	static constexpr int MOVE_GROUPS_MAX = 16;
 	struct Look {
 		uint32_t base = 0xfd4f99;                  // the record it's made on
 		bool custom = false;                       // Customize's: the base's own moves, specials, stance and number kept
@@ -239,7 +244,9 @@ public:
 		uint32_t single_head = 0;                  // a record whose single head model (+16) it wears instead: Dural's, a Koskol's
 		int8_t head_of = -1;                       // (whose the head counts as in the name, -1 none)
 		bool funny = false;                        // (Random fighter's mismatch: for its logs)
-		int moves = MOVES_OWN;                     // MOVES_ONE: who[0]'s; MOVES_MIXED: who's three, dealt from `deal`
+		int moves = MOVES_OWN;                     // MOVES_ONE: who[0]'s; MOVES_MIXED: who's three, dealt from `deal`;
+		                                           // MOVES_GROUPS: who's two or three, group by group as `groups` says
+		std::array<int8_t, MOVE_GROUPS_MAX> groups{};   // (MOVES_GROUPS: each moves group's source, 0-2)
 		uint32_t deal = 0;                         // (the dealing's draws: random_next's state as it starts)
 		int voice = -1;                            // a character's number (+0c); -1 the base's
 		float hue = -1;                            // Random fighter's hair hue (0-1; -1 none)
@@ -260,6 +267,10 @@ public:
 	static int size_guard(const std::string &torso, const std::string &frame) { const int a = size_class(torso), b = size_class(frame); return a && b && a != b ? (a > b ? 1 : 2) : 0; }
 	// The character whose stance (and so frame) a look has: its moves' first
 	std::string look_frame(const Look &look) const { return look.moves == MOVES_OWN ? std::string(record_name(look.base)) : look.who[0]; }
+	// (the moves tables' groups, as random_fighter_apply deals them: how many, and whether two characters' moves are
+	// the same in one (Customize's screen: a group whose sources' moves are alike has nothing to choose))
+	int move_group_count();
+	bool move_group_same(const std::string &a, const std::string &b, int group);
 	// Customize's looks for a player (Game > Customize: each fighter at the select, 0-8 in its order, Akira, Pai,
 	// Lau, Wolf, Jeffry, Kage, Sarah, Jacky, Dural): one not as made (custom) is worn when that fighter is picked, made
 	// in the player's Akira record (Random fighter's place, its state) from the costume they'd have had, the pick

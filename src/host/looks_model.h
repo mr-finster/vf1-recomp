@@ -24,12 +24,16 @@ inline model1::Look to_model(const Look &l, int fighter)
 		if (who == "DURAL" || who == "REKKA" || who == "SCORE" || who == "AEON") m.single_head = h;   // (no head list: their single model)
 		else m.head = h;
 	}
-	if (l.moves >= 1 && l.moves <= FIGHTERS) { m.moves = model1::MOVES_ONE; m.who[0] = fighter_character(l.moves - 1); }
-	else if (l.moves == MOVES_MIXED) {
-		m.moves = model1::MOVES_MIXED;
-		for (int i = 0; i < 3; i++) m.who[i] = fighter_character(l.mix[size_t(i)]);
-		m.deal = (uint32_t(l.deal) + 1) * 2654435761u ^ 0x5bd1e995u;   // (the dealing's draws: never 0, the clock's)
-		if (!m.deal) m.deal = 1;
+	// (the moves: one fighter's whole; two or three, each group (the board's 1-13) from its source, the stance and base
+	// (its group 0) the first's, the gaps and special commands drawn from the moves alone, the same wherever it's made)
+	Look t = l;
+	moves_tidy(t);
+	if (t.count == 1) { m.moves = model1::MOVES_ONE; m.who[0] = fighter_character(t.src[0]); }
+	else if (t.count >= 2) {
+		m.moves = model1::MOVES_GROUPS;
+		for (int i = 0; i < t.count; i++) m.who[i] = fighter_character(t.src[size_t(i)]);
+		for (int g = 0; g < MOVE_GROUPS && g + 1 < model1::MOVE_GROUPS_MAX; g++) m.groups[size_t(g + 1)] = int8_t(t.group[size_t(g)]);
+		m.deal = moves_seed(t);
 	}
 	if (l.voice >= 1 && l.voice <= FIGHTERS) m.voice = fighter_id(l.voice - 1);
 	for (int k = 0; k < COLOURS && k < model1::LOOK_COLOURS; k++) m.colour[size_t(k)] = colour_of(l, k);
@@ -49,13 +53,12 @@ inline std::array<model1::Look, model1::SELECT_FIGHTERS> to_model(const std::arr
 inline int size_guard(const Look &l, int fighter)
 {
 	const std::string torso = l.part[P_TORSO] ? cast_character(l.part[P_TORSO]) : fighter_character(fighter);
-	const std::string frame = l.moves >= 1 && l.moves <= FIGHTERS ? fighter_character(l.moves - 1)
-	                          : l.moves == MOVES_MIXED ? fighter_character(l.mix[0]) : fighter_character(fighter);
+	const std::string frame = l.count ? fighter_character(l.src[0]) : fighter_character(fighter);
 	return model1::size_guard(torso, frame);
 }
 inline std::string frame_of(const Look &l, int fighter)
 {
-	return l.moves >= 1 && l.moves <= FIGHTERS ? fighter_name(l.moves - 1) : l.moves == MOVES_MIXED ? fighter_name(l.mix[0]) : fighter_name(fighter);
+	return l.count ? fighter_name(l.src[0]) : fighter_name(fighter);
 }
 
 } // namespace looks

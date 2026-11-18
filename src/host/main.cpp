@@ -2870,6 +2870,7 @@ int main(int argc, char **argv)
 		}
 	};
 	for (int k = 0; k < 8; k++) cu.stages.push_back(k);
+	cu.group_same = [&](int a, int b, int g) { return m.move_group_same(looks::fighter_character(a), looks::fighter_character(b), g + 1); };   // (the board's groups 1-13)
 	cu.stage_name = [](int k) -> std::string {
 		static const tr::text NAMES[8] = { tr::CU_STAGE_CANYON, tr::CU_STAGE_CITY, tr::CU_STAGE_LAKE, tr::CU_STAGE_PEAKS, tr::CU_STAGE_SUNSET, tr::CU_STAGE_DESERT, tr::CU_STAGE_DUSK, tr::CU_STAGE_BEACH };
 		return k >= 0 && k < 8 ? std::string(NAMES[k]) : std::string(tr::CU_STAGE);

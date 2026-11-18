@@ -94,7 +94,34 @@ bool Book::load(const std::string &path)
 				q = e;
 			}
 		}
-		else if (k == "slot") {   // fighter, slot, head, 8 parts, moves, 3 mixed, deal, voice, 5 colours, then its name
+		else if (k == "random") profiles[size_t(at)].random_lock = uint8_t(std::clamp(atoi(v.c_str()), 0, 2));
+		else if (k == "look") {   // fighter, slot, head, 8 parts, the moves' count, 3 sources, dealing, 13 groups, voice, 5 colours, name
+			constexpr int N = 2 + 1 + PARTS + 1 + 3 + 1 + MOVE_GROUPS + 1 + COLOURS;
+			long x[N];
+			const char *q = v.c_str();
+			int n = 0;
+			for (; n < N; n++) {
+				char *e;
+				x[n] = strtol(q, &e, 10);
+				if (e == q) break;
+				q = e;
+			}
+			if (n < N || x[0] < 0 || x[0] >= FIGHTERS || x[1] < 0 || x[1] >= SLOTS) continue;
+			Slot &s = profiles[size_t(at)].slots[size_t(x[0])][size_t(x[1])];
+			Look &lk = s.look;
+			int i = 2;
+			lk.head = uint8_t(std::clamp<long>(x[i++], 0, CAST));
+			for (uint8_t &p : lk.part) p = uint8_t(std::clamp<long>(x[i++], 0, CAST));
+			lk.count = uint8_t(std::clamp<long>(x[i++], 0, 3));
+			for (uint8_t &m : lk.src) m = uint8_t(std::clamp<long>(x[i++], 0, FIGHTERS - 1));
+			lk.dealt = uint8_t(std::clamp<long>(x[i++], 0, DEALT_CUSTOM));
+			for (uint8_t &g : lk.group) g = uint8_t(std::clamp<long>(x[i++], 0, 2));
+			lk.voice = uint8_t(std::clamp<long>(x[i++], 0, FIGHTERS));
+			for (uint8_t &c : lk.colour) c = uint8_t(std::clamp<long>(x[i++], 0, VALUES - 1));
+			moves_tidy(lk);
+			s.name = trim(q).substr(0, MAX_NAME);
+		}
+		else if (k == "slot") {   // (the layout before moves by groups) fighter, slot, head, 8 parts, moves, 3 mixed, deal, voice, 5 colours, name
 			constexpr int N = 2 + 1 + PARTS + 1 + 3 + 1 + 1 + COLOURS;
 			long x[N];
 			const char *q = v.c_str();
@@ -111,12 +138,16 @@ bool Book::load(const std::string &path)
 			int i = 2;
 			lk.head = uint8_t(std::clamp<long>(x[i++], 0, CAST));
 			for (uint8_t &p : lk.part) p = uint8_t(std::clamp<long>(x[i++], 0, CAST));
-			lk.moves = uint8_t(std::clamp<long>(x[i++], 0, MOVES_MIXED));
-			for (uint8_t &m : lk.mix) m = uint8_t(std::clamp<long>(x[i++], 0, FIGHTERS - 1));
-			lk.deal = uint16_t(std::clamp<long>(x[i++], 0, 0xffff));
+			const long moves = std::clamp<long>(x[i++], 0, FIGHTERS + 1);
+			std::array<uint8_t, 3> mix{};
+			for (uint8_t &m : mix) m = uint8_t(std::clamp<long>(x[i++], 0, FIGHTERS - 1));
+			i++;   // (its deal: none now)
 			lk.voice = uint8_t(std::clamp<long>(x[i++], 0, FIGHTERS));
 			for (uint8_t &c : lk.colour) c = uint8_t(std::clamp<long>(x[i++], 0, VALUES - 1));
-			if (lk.moves != MOVES_MIXED) lk.mix = {}, lk.deal = 0;
+			// (one fighter's moves: one source; Mixed's three: three, dealt in turn)
+			if (moves >= 1 && moves <= FIGHTERS) lk.count = 1, lk.src[0] = uint8_t(moves - 1);
+			if (moves == FIGHTERS + 1 && mix[0] != mix[1] && mix[0] != mix[2] && mix[1] != mix[2]) lk.count = 3, lk.src = mix;
+			moves_tidy(lk);
 			s.name = trim(q).substr(0, MAX_NAME);
 		}
 		else if (k == "rgb") {   // fighter, slot, each colour of the player's own: RRGGBB, or - for none
@@ -144,21 +175,25 @@ void Book::save(const std::string &path) const
 	if (!f) return;
 	fprintf(f, "# Game > Customize's looks: each profile, its look worn by each fighter (active: Akira, Pai, Lau, Wolf, Jeffry,\n");
 	fprintf(f, "# Kage, Sarah, Jacky), and its looks (slot = fighter, slot, head, 8 parts (torso, upper arms, forearms, hands,\n");
-	fprintf(f, "# hips, thighs, shins, feet), moves, 3 mixed, deal, voice, 5 colours (skin, hair, top, bottoms, shoes), name;\n");
-	fprintf(f, "# rgb = fighter, slot, each colour's own: RRGGBB or -; online = the fighter whose look goes online)\n");
+	fprintf(f, "# hips, thighs, shins, feet), the moves (from 0 own or 1-3 fighters, those 3, dealt 0 in turn 1 shuffled 2 custom,\n");
+	fprintf(f, "# 13 groups' sources), voice, 5 colours (skin, hair, top, bottoms, shoes), name; rgb = fighter, slot, each colour's\n");
+	fprintf(f, "# own: RRGGBB or -; online = the fighter whose look goes online; random = 0 everything, 1 looks, 2 moves)\n");
 	fprintf(f, "player1 = %d\nplayer2 = %d\n", player[0], player[1]);
 	for (const Profile &p : profiles) {
 		fprintf(f, "\nprofile = %s\nactive =", p.name.c_str());
 		for (uint8_t a : p.active) fprintf(f, " %d", a);
 		fprintf(f, "\n");
 		if (p.online >= 0) fprintf(f, "online = %d\n", p.online);
+		if (p.random_lock) fprintf(f, "random = %d\n", p.random_lock);
 		for (int fi = 0; fi < FIGHTERS; fi++)
 			for (int si = 0; si < SLOTS; si++)
 				if (const Slot &s = p.slots[size_t(fi)][size_t(si)]; !(s == Slot{})) {
 					const Look &l = s.look;
-					fprintf(f, "slot = %d %d %d", fi, si, l.head);
+					fprintf(f, "look = %d %d %d", fi, si, l.head);
 					for (uint8_t x : l.part) fprintf(f, " %d", x);
-					fprintf(f, " %d %d %d %d %d %d", l.moves, l.mix[0], l.mix[1], l.mix[2], l.deal, l.voice);
+					fprintf(f, " %d %d %d %d %d", l.count, l.src[0], l.src[1], l.src[2], l.dealt);
+					for (uint8_t g : l.group) fprintf(f, " %d", g);
+					fprintf(f, " %d", l.voice);
 					for (uint8_t c : l.colour) fprintf(f, " %d", c);
 					fprintf(f, " %s\n", s.name.c_str());
 					if (std::any_of(l.rgb.begin(), l.rgb.end(), [](uint32_t c) { return c != 0; })) {
@@ -195,28 +230,100 @@ bool Book::any() const
 	return false;
 }
 
+// ---- the moves ----
+
+std::array<uint8_t, MOVE_GROUPS> in_turn(int count)
+{
+	std::array<uint8_t, MOVE_GROUPS> g{};
+	if (count >= 2)
+		for (int i = 0; i < MOVE_GROUPS; i++) g[size_t(i)] = uint8_t(i % count);
+	return g;
+}
+
+void deal_in_turn(Look &l)
+{
+	l.dealt = DEALT_IN_TURN;
+	l.group = in_turn(l.count);
+}
+
+void deal_shuffled(Look &l, uint32_t seed)
+{
+	// (in turn's groups to each source, in a random order: each one's style comes through as much as the others')
+	l.group = in_turn(l.count);
+	if (l.count >= 2) {
+		uint32_t x = seed * 2654435761u ^ 0x9e3779b9u;
+		auto next = [&](uint32_t n) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x % n; };
+		for (int i = MOVE_GROUPS - 1; i > 0; i--) std::swap(l.group[size_t(i)], l.group[next(uint32_t(i + 1))]);
+		l.dealt = DEALT_SHUFFLED;
+	}
+	else l.dealt = DEALT_IN_TURN;
+}
+
+void moves_tidy(Look &l)
+{
+	if (l.count > 3) l.count = 3;
+	for (int k = l.count; k < 3; k++) l.src[size_t(k)] = 0;
+	if (l.count < 2) { l.dealt = DEALT_IN_TURN; l.group = {}; return; }
+	if (l.dealt > DEALT_CUSTOM) l.dealt = DEALT_CUSTOM;
+	for (uint8_t &g : l.group) if (g >= l.count) g = 0;
+	if (l.dealt == DEALT_IN_TURN) l.group = in_turn(l.count);
+}
+
+uint32_t moves_seed(const Look &l)
+{
+	uint32_t h = 2166136261u;
+	auto mix = [&](uint32_t v) { h = (h ^ v) * 16777619u; };
+	mix(l.count);
+	for (uint8_t m : l.src) mix(m);
+	for (uint8_t g : l.group) mix(g);
+	return h ? h : 1;
+}
+
 // ---- share codes ----
 
 namespace {
 const char *const DIGITS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";   // (Crockford's: no I, L, O, U)
 constexpr uint32_t SEED = 0x1F1;   // (VF1's: VF2 0x2F2, VF3 0x3F3, VF4 0x2F3, so a code pasted into the wrong game fails)
-// Version 1, 24 letters: version (2 bits), head (5), the 8 parts (5 each), moves (4), the three mixed (3 each), the
-// deal (16), voice (4), the 5 colours (4 each): 100 bits; 10 spare (0); then the check (10). The most significant bit
-// first: the letters read from the top
+// 24 letters: 110 bits, then the check (10). The most significant bit first: the letters read from the top. Version 1
+// (the first build's): version (2 bits), head (5), the 8 parts (5 each), moves (4: 0 own, 1-8 a fighter's, 9 Mixed),
+// Mixed's three (3 each), its deal (16), voice (4), the 5 colours (4 each): 100 bits, 10 spare (0). Version 2: version
+// (2), head (5), the 8 parts (5 each), voice (4), the 5 colours (4 each), then the moves: the count (2), the 3 sources
+// (3 each), the dealing (2), the 13 groups' sources as one number in base 3 (21 bits: 3^13 is under 2^21): 105 bits,
+// 5 spare (0). C + tag + the 24 letters, 27, online
 constexpr int NBITS = 110;
 using u128 = unsigned __int128;
-u128 pack(const Look &l)
+u128 pack_v1(const Look &l, unsigned moves, const std::array<uint8_t, 3> &mix, uint16_t deal)
 {
-	u128 v = 1;   // (the version)
+	u128 v = 1;
 	auto put = [&](unsigned x, int bits) { v = v << bits | (x & ((1u << bits) - 1)); };
 	put(l.head, 5);
 	for (uint8_t p : l.part) put(p, 5);
-	put(l.moves, 4);
-	for (uint8_t m : l.mix) put(m, 3);
-	put(l.deal, 16);
+	put(moves, 4);
+	for (uint8_t m : mix) put(m, 3);
+	put(deal, 16);
 	put(l.voice, 4);
 	for (uint8_t c : l.colour) put(c, 4);
-	return v << 10;   // (spare)
+	return v << 10;
+}
+uint32_t groups_base3(const Look &l)
+{
+	uint32_t g = 0;
+	for (int i = MOVE_GROUPS - 1; i >= 0; i--) g = g * 3 + l.group[size_t(i)];
+	return g;
+}
+u128 pack(const Look &l)
+{
+	u128 v = 2;   // (the version)
+	auto put = [&](uint64_t x, int bits) { v = v << bits | (x & ((uint64_t(1) << bits) - 1)); };
+	put(l.head, 5);
+	for (uint8_t p : l.part) put(p, 5);
+	put(l.voice, 4);
+	for (uint8_t c : l.colour) put(c, 4);
+	put(l.count, 2);
+	for (uint8_t m : l.src) put(m, 3);
+	put(l.dealt, 2);
+	put(groups_base3(l), 21);
+	return v << 5;   // (spare)
 }
 // (a 10-bit check of the fighter and the look: a typo, a swapped pair, a code for another fighter or game caught)
 uint32_t check(int fighter, u128 bits, uint32_t seed)
@@ -227,10 +334,30 @@ uint32_t check(int fighter, u128 bits, uint32_t seed)
 }
 } // namespace
 
+namespace {
+std::string code_of(int fighter, u128 bits, uint32_t seed)
+{
+	const u128 all = bits << 10 | check(fighter, bits, seed);
+	std::string body;
+	for (int i = CODE_LETTERS - 1; i >= 0; i--) body += DIGITS[int(all >> (5 * i) & 31)];
+	std::string code = TAGS[fighter];
+	for (size_t i = 0; i < body.size(); i += 4) code += "-" + body.substr(i, 4);
+	return code;
+}
+} // namespace
+
+std::string share_code_v1(int fighter, const Look &look, unsigned moves, std::array<uint8_t, 3> mix, uint16_t deal)
+{
+	if (fighter < 0 || fighter >= FIGHTERS) return "";
+	return code_of(fighter, pack_v1(look, moves, mix, deal), SEED);
+}
+
 std::string share_code_seeded(int fighter, const Look &look, uint32_t seed)
 {
 	if (fighter < 0 || fighter >= FIGHTERS) return "";
-	const u128 bits = pack(look);
+	Look l = look;
+	moves_tidy(l);
+	const u128 bits = pack(l);
 	const u128 all = bits << 10 | check(fighter, bits, seed);
 	std::string body;
 	for (int i = CODE_LETTERS - 1; i >= 0; i--) body += DIGITS[int(all >> (5 * i) & 31)];
@@ -287,22 +414,49 @@ bool read_code(const std::string &code, int &fighter, Look &look)
 	}
 	const u128 bits = all >> 10;
 	if (uint32_t(all & 0x3FF) != check(f, bits, SEED)) return false;
-	if ((bits & 0x3FF) != 0 || uint32_t(bits >> (NBITS - 2)) != 1) return false;   // (spare bits, the version)
+	const unsigned version = unsigned(bits >> (NBITS - 2));
 	int at = NBITS - 2;
-	auto get = [&](int n) { at -= n; return unsigned(bits >> at & ((1u << n) - 1)); };
+	auto get = [&](int n) { at -= n; return uint64_t(bits >> at & ((u128(1) << n) - 1)); };
 	Look l;
-	l.head = uint8_t(get(5));
-	for (uint8_t &p : l.part) p = uint8_t(get(5));
-	l.moves = uint8_t(get(4));
-	for (uint8_t &m : l.mix) m = uint8_t(get(3));
-	l.deal = uint16_t(get(16));
-	l.voice = uint8_t(get(4));
-	for (uint8_t &c : l.colour) c = uint8_t(get(4));
-	// (only what a look can be: each look has exactly one code)
-	if (l.head > CAST || l.moves > MOVES_MIXED || l.voice > FIGHTERS) return false;
-	for (uint8_t p : l.part) if (p > CAST) return false;
-	if (l.moves != MOVES_MIXED && (l.deal || l.mix != std::array<uint8_t, 3>{})) return false;
-	if (l.moves == MOVES_MIXED && (l.mix[0] == l.mix[1] || l.mix[0] == l.mix[2] || l.mix[1] == l.mix[2])) return false;
+	if (version == 1) {   // (the first build's: its moves as one fighter's, or Mixed's three dealt in turn)
+		if ((bits & 0x3FF) != 0) return false;
+		l.head = uint8_t(get(5));
+		for (uint8_t &p : l.part) p = uint8_t(get(5));
+		const unsigned moves = unsigned(get(4));
+		std::array<uint8_t, 3> mix{};
+		for (uint8_t &m : mix) m = uint8_t(get(3));
+		const unsigned deal = unsigned(get(16));
+		l.voice = uint8_t(get(4));
+		for (uint8_t &c : l.colour) c = uint8_t(get(4));
+		// (only what a look could be then: each look had exactly one code)
+		if (l.head > CAST || moves > FIGHTERS + 1 || l.voice > FIGHTERS) return false;
+		for (uint8_t p : l.part) if (p > CAST) return false;
+		if (moves != FIGHTERS + 1 && (deal || mix != std::array<uint8_t, 3>{})) return false;
+		if (moves == FIGHTERS + 1 && (mix[0] == mix[1] || mix[0] == mix[2] || mix[1] == mix[2])) return false;
+		if (moves >= 1 && moves <= FIGHTERS) l.count = 1, l.src[0] = uint8_t(moves - 1);
+		if (moves == FIGHTERS + 1) l.count = 3, l.src = mix;
+		moves_tidy(l);
+	} else if (version == 2) {
+		if ((bits & 0x1F) != 0) return false;
+		l.head = uint8_t(get(5));
+		for (uint8_t &p : l.part) p = uint8_t(get(5));
+		l.voice = uint8_t(get(4));
+		for (uint8_t &c : l.colour) c = uint8_t(get(4));
+		l.count = uint8_t(get(2));
+		for (uint8_t &m : l.src) m = uint8_t(get(3));
+		l.dealt = uint8_t(get(2));
+		uint32_t g = uint32_t(get(21));
+		for (uint8_t &x : l.group) { x = uint8_t(g % 3); g /= 3; }
+		if (g) return false;   // (past 3^13)
+		if (l.head > CAST || l.voice > FIGHTERS || l.dealt > DEALT_CUSTOM) return false;
+		for (uint8_t p : l.part) if (p > CAST) return false;
+		// (only what a look can be: each look has exactly one code)
+		Look tidy = l;
+		moves_tidy(tidy);
+		if (!(tidy == l)) return false;
+		for (int a = 0; a < l.count; a++)
+			for (int b = a + 1; b < l.count; b++) if (l.src[size_t(a)] == l.src[size_t(b)]) return false;
+	} else return false;
 	fighter = f;
 	look = l;
 	return true;

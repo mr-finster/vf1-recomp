@@ -2,8 +2,9 @@
 // repo): profiles (one each for the players at this machine, more to choose from), each with 6 named looks per fighter,
 // one of them worn; and share codes, a look as a short code to type or paste. Kept in looks.ini in the data folder.
 // A VF1 look is a fighter (the base: whose look it is, worn when they're picked at the select) with parts taken from
-// the cast (the head, each part of the body, the hands), a moveset (their own, another's, or three dealt as Random
-// fighter deals them), a voice and colours. A look as made changes nothing: the fighter as the game has them.
+// the cast (the head, each part of the body, the hands), a moveset (their own; one fighter's whole; or two or three
+// fighters', the moves table's groups dealt among them, or chosen one by one), a voice and colours. A look as made
+// changes nothing: the fighter as the game has them.
 // Nothing here knows the game's board: looks_model.h makes a look a model1::Look, the build the board makes.
 #pragma once
 #include <array>
@@ -25,21 +26,35 @@ enum { P_TORSO, P_UPPER_ARMS, P_FOREARMS, P_HANDS, P_HIPS, P_THIGHS, P_SHINS, P_
 constexpr int COLOURS = 5;        // skin, hair, top, bottoms, shoes
 enum { C_SKIN, C_HAIR, C_TOP, C_BOTTOMS, C_SHOES };
 constexpr int VALUES = 16;        // a colour's values: 0 as made, 1-15 (palette)
-constexpr int MOVES_OWN = 0, MOVES_MIXED = FIGHTERS + 1;   // (1-8: the moves of the select's fighter n - 1)
+// The moves: from the fighter's own (0), one fighter's whole moveset (1), or two or three fighters' (2, 3): the first's
+// stance and base (the moves table's group 0), and each of the MOVE_GROUPS groups that differ between characters
+// (model1's move groups 1-13) from one of them: dealt in turn (in their order, round the sources), shuffled (in turn's
+// counts, in a random order), or custom (each chosen)
+constexpr int MOVE_GROUPS = 13;
+enum { DEALT_IN_TURN, DEALT_SHUFFLED, DEALT_CUSTOM };
 
 struct Look
 {
 	uint8_t head = 0;                          // 0 own, else the cast's 1-26
 	std::array<uint8_t, PARTS> part{};         // 0 own, else the cast's 1-26
-	uint8_t moves = MOVES_OWN;                 // 0 own, 1-8 a fighter's, 9 mixed
-	std::array<uint8_t, 3> mix{};              // mixed: the three fighters (0-7), the first's stance leading
-	uint16_t deal = 0;                         // mixed: its dealing (the groups of moves to each of the three)
+	uint8_t count = 0;                         // the moves from: 0 the fighter's own, 1-3 fighters
+	std::array<uint8_t, 3> src{};              // those fighters (0-7; past the count 0): the first's stance and base
+	uint8_t dealt = DEALT_IN_TURN;             // two or three: how the groups are dealt (else in turn)
+	std::array<uint8_t, MOVE_GROUPS> group{};  // each group's source (0 to count - 1; fewer than two: 0)
 	uint8_t voice = 0;                         // 0 own, 1-8 a fighter's
 	std::array<uint8_t, COLOURS> colour{};     // 0 as made, 1-15 the palette's
 	std::array<uint32_t, COLOURS> rgb{};       // a colour of the player's own (0x01RRGGBB, else 0): local only, as VF4's
 	bool operator==(const Look &) const = default;
 	bool as_made() const { return *this == Look{}; }
 };
+
+// (the moves: in turn's groups for a count; a look's groups made in turn, or shuffled from a seed (in turn's counts, a
+// random order), its dealing so; anything a count doesn't use cleared, as a code has it: each look one code)
+std::array<uint8_t, MOVE_GROUPS> in_turn(int count);
+void deal_in_turn(Look &l);
+void deal_shuffled(Look &l, uint32_t seed);
+void moves_tidy(Look &l);
+uint32_t moves_seed(const Look &l);   // (the board's draws for a look's gaps and special commands: from its moves alone)
 
 struct Slot
 {
@@ -56,6 +71,7 @@ struct Profile
 	// Online: one look a side (VF1's handshake holds one), the one this fighter wears (Customize's Options: Take
 	// online); -1 the first fighter, in the select's order, wearing one
 	int online = -1;
+	uint8_t random_lock = 0;   // Random (Y / R) changes: 0 everything, 1 the looks only, 2 the moves only (Options)
 	Look &worn(int fighter) { return slots[size_t(fighter)][active[size_t(fighter)]].look; }
 	const Look &worn(int fighter) const { return slots[size_t(fighter)][active[size_t(fighter)]].look; }
 	int online_fighter() const;   // (the fighter whose look goes online, -1 none: every one as made)
@@ -93,7 +109,10 @@ uint32_t colour_of(const Look &look, int row);
 // so a code for another game of the family fails here). Typed in any case; I and L read as 1, O as 0; dashes and
 // spaces ignored. Custom colours aren't carried (a part with one goes as its palette value)
 std::string share_code(int fighter, const Look &look);
-bool read_code(const std::string &code, int &fighter, Look &look);
+bool read_code(const std::string &code, int &fighter, Look &look);   // (version 2's, and version 1's as they were read)
+// (tests: a code of version 1's layout, as the build before moves by groups wrote it: moves 0 own, 1-8 a fighter's, 9
+// Mixed's three, its deal; read back as one fighter's, or three dealt in turn)
+std::string share_code_v1(int fighter, const Look &look, unsigned moves, std::array<uint8_t, 3> mix, uint16_t deal);
 // Online (vf1_netplay's extra, src/net's 32 letters at most): a look as "C" + tag + the code's 24 letters, 27 in all
 // ("C" alone: none, as made); read back, false for anything else (a release's extras, "", "R", "S..", "X..", too)
 std::string online_extra(int fighter, const Look &look);
