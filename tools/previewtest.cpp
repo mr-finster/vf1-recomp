@@ -3,6 +3,7 @@
 // took to show (from the ask to that picture), the camera turned round one; and the player's own board never there.
 //   previewtest <regions dir> <out dir> [code ...]   (looks' share codes: each shown in turn; default a few)
 #include "../src/host/customise_preview.h"
+#include "../src/host/customise_demo.h"
 #include "../src/host/regions.h"
 #include "../src/host/png.h"
 #include <chrono>
@@ -136,6 +137,48 @@ int main(int argc, char **argv)
 			}
 		}
 		return bad ? 1 : 0;
+	}
+	// VF_DEMO_TABLE=1: every row's demonstration on each of the eight as made, unpaced, its measured box (customise_demo.h's
+	// SAFE: the most of the eight's, a margin round it, printed as its table); VF_DEMO_COSTUME=1 player 2's side
+	if (getenv("VF_DEMO_TABLE")) {
+		static const std::vector<int> TH[8] = { { 34, 46, 47 }, { 10, 39, 42, 48 }, { 10, 34, 39 }, { 5, 16, 27, 39, 40, 41 }, { 5, 8, 15, 20, 26, 30, 34, 39, 40, 41 },
+		                                        { 10, 19, 34, 39, 40, 41, 49 }, { 9, 39, 40, 41 }, { 9, 39, 40 } };   // (model1::row_specials, the ROM's)
+		static const std::vector<int> SP[8] = { { 6, 7, 9, 22, 28, 31 }, { 2, 4, 6, 7, 18, 22 }, { 2, 4, 6, 7, 18 }, { 6, 7, 9, 10 }, { 6, 7, 9, 36, 38 },
+		                                        { 6, 7, 14, 18, 23, 24, 31, 32, 35 }, { 6, 7, 18, 31, 36, 37 }, { 2, 6, 7, 18, 31, 36 } };
+		pv.unpaced(true);
+		const int costume = getenv("VF_DEMO_COSTUME") ? atoi(getenv("VF_DEMO_COSTUME")) : 0;
+		float most[looks::MOVE_ROWS][6];
+		for (auto &m : most) for (int j = 0; j < 6; j++) m[j] = j < 3 ? 1e9f : -1e9f;
+		std::vector<uint32_t> px;
+		int w = 0, h = 0;
+		for (int f = 0; f < looks::FIGHTERS; f++) {
+			const uint64_t gen = pv.want(f, costume, looks::Look{});
+			if (!wait_for(gen, px, w, h)) { fprintf(stderr, "previewtest: fighter %d never showed\n", f); return 1; }
+			for (int r = 0; r < looks::MOVE_ROWS; r++) {
+				bool opp = false;
+				int prelude = 0;
+				const customise_demo::Steps st = customise_demo::row_demo(r, r == looks::R_THROWS ? TH[f] : r == looks::R_SPECIALS ? SP[f] : std::vector<int>{}, opp, prelude);
+				if (st.empty()) continue;
+				std::vector<customise_preview::Preview::Step> ps;
+				for (const auto &x : st) ps.push_back({ x.in, x.frames });
+				pv.demo(ps, opp, prelude, nullptr);
+				float b[6];
+				bool got = false;
+				const double at = ms();
+				for (int i = 0; i < 30000 && !(got = pv.demo_measured(b)); i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+				if (!got) { fprintf(stderr, "previewtest: row %d on fighter %d never measured\n", r, f); continue; }
+				printf("row %2d fighter %d: %6.2f..%5.2f forward, %5.2f..%5.2f up, %5.2f..%5.2f right (%.0f ms)\n", r, f, b[0], b[3], b[1], b[4], b[2], b[5], ms() - at);
+				for (int j = 0; j < 3; j++) most[r][j] = std::min(most[r][j], b[j]), most[r][3 + j] = std::max(most[r][3 + j], b[3 + j]);
+				pv.demo({}, false, 0, nullptr);
+			}
+		}
+		printf("SAFE (the most of the eight's, 0.15 round, the right side both ways):\n");
+		for (int r = 0; r < looks::MOVE_ROWS; r++) {
+			if (most[r][0] > most[r][3]) { printf("\t{ -1.2f, 0.0f, -0.8f, 1.2f, 2.3f, 0.8f },   // (row %d: no demonstration)\n", r); continue; }
+			const float side = std::max(-most[r][2], most[r][5]) + 0.15f;
+			printf("\t{ %.2ff, 0.0f, %.2ff, %.2ff, %.2ff, %.2ff },   // (row %d)\n", most[r][0] - 0.15f, -side, most[r][3] + 0.15f, most[r][4] + 0.15f, side, r);
+		}
+		return 0;
 	}
 	struct Ask { int fighter, costume; looks::Look look; std::string name; };
 	std::vector<Ask> asks;

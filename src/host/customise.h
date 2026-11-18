@@ -7,6 +7,7 @@
 #pragma once
 #include "menu.h"
 #include "looks.h"
+#include "customise_demo.h"
 
 #include <cstdint>
 #include <functional>
@@ -35,8 +36,8 @@ struct Host
 	// (the moves' row the cursor rests on: the picture shows its moves, these inputs given to the fighter shown, over and
 	// over (customise_preview.h's demo: 0x40 forward, 0x80 back, 0x20 up, 0x10 down, 1 P, 2 K, 4 G, each for its
 	// frames), the other fighter drawn for a throw; none: standing)
-	struct DemoStep { uint8_t in; int frames; };
-	std::function<void(const std::vector<DemoStep> &steps, bool opponent, int prelude)> demo;   // (prelude: frames run unseen first)
+	using DemoStep = customise_demo::Step;
+	std::function<void(const std::vector<DemoStep> &steps, bool opponent, int prelude, const float *safe)> demo;   // (prelude: the first run's alone; safe: customise_demo.h's SAFE)
 };
 
 // The screen (a page to push: menu.push(customise::page(host)))
@@ -47,5 +48,8 @@ const char *fighter_name(int fighter);
 
 // (tests: the category and tab shown, the fighter, so a screen can be pictured at each)
 void test_show(int fighter, int category, int tab);
+// (tests: a clipboard of the screen's own, set and read: Ctrl+C / Ctrl+V and Options' Copy / Paste use it)
+void test_clipboard(const std::string &text);
+std::string test_clipboard();
 
 } // namespace customise

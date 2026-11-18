@@ -2856,11 +2856,11 @@ int main(int argc, char **argv)
 		preview->hold(true);
 	};
 	cu.show = [&](int f, int c, const looks::Look &l) { if (preview) preview->want(f, c, l); };
-	cu.demo = [&](const std::vector<customise::Host::DemoStep> &steps, bool opponent, int prelude) {
+	cu.demo = [&](const std::vector<customise::Host::DemoStep> &steps, bool opponent, int prelude, const float *safe) {
 		if (!preview) return;
 		std::vector<customise_preview::Preview::Step> st;
 		for (const auto &x : steps) st.push_back({ x.in, x.frames });
-		preview->demo(st, opponent, prelude);
+		preview->demo(st, opponent, prelude, safe);
 	};
 	cu.camera = [&](float yaw, float d, float h) {   // (nearer than 1.6: the picture enlarged instead, moved up or down by the height)
 		preview_zoom = d < 1.6f ? 1.6f / d : 1;
@@ -2905,6 +2905,18 @@ int main(int argc, char **argv)
 		if (const int st = cu.status(); st != preview_said) { preview_said = st; menu.refresh(); }   // (its words: made again)
 		if (!preview) return;
 		preview->hold(false);
+		if (static const bool rec_on = getenv("VF_RECORD") != nullptr; rec_on) {   // (a recording: the preview in step with its pictures; a change's
+			// wait a short one, as a quick machine's, then the picture once it's there)
+			static int loading_for = 0;
+			preview->lockstep(true);
+			preview->tick();
+			using PS = customise_preview::Preview::State;
+			for (int i = 0; i < 12000 && !preview_seq && preview->state() != PS::showing && preview->state() != PS::failed; i++) SDL_Delay(10);   // (its boot: not in the recording)
+			if (cu.status() == 1 && ++loading_for > 24)
+				for (int i = 0; i < 3000 && cu.status() == 1; i++) SDL_Delay(10);
+			if (cu.status() != 1) loading_for = 0;
+			for (int i = 0; i < 200 && cu.status() == 2 && preview->latest_seq() == preview_seq; i++) SDL_Delay(1);   // (this tick's picture)
+		}
 		int w = 0, h = 0;
 		if (preview->picture(preview_px, w, h, preview_seq)) {
 			if (!preview_tex || w != preview_w || h != preview_h) {

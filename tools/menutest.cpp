@@ -324,8 +324,9 @@ void pages(game_menu &gm, int w, int h)
 		{ S_EFFECTS, S_EFFECTS_HELP, F(N_PERCENT, { { "n", "100" } }) } });
 	page_shots(gm, w, h, "pages_game.png", P_GAME, {
 		{ G_LANGUAGE, G_LANGUAGE_HELP, F(LANG_AUTO_IS, { { "lang", info(tr::current() == lang::en || tr::current() == lang::pseudo ? lang::pt_br : tr::current()).name } }) },
-		{ G_PLAY_STYLE, G_PLAY_STYLE_HELP, G_ARCADE }, { G_RESET, G_RESET_HELP, "" }, { G_LOG, G_LOG_HELP, on },
-		{ G_UPDATES, G_UPDATES_HELP, on } });
+		{ G_PLAY_STYLE, G_PLAY_STYLE_HELP, G_ARCADE }, { G_CUSTOMISE, G_CUSTOMISE_HELP, "" },
+		{ G_LOOKS_P1, G_LOOKS_HELP, "PLAYER 1" }, { G_LOOKS_P2, G_LOOKS_HELP, "PLAYER 2" },   // (Customize's rows, as main.cpp's)
+		{ G_RESET, G_RESET_HELP, "" }, { G_LOG, G_LOG_HELP, on }, { G_UPDATES, G_UPDATES_HELP, on } });
 	{   // (Game > Language: each of its choices, its name in its own letters)
 		std::vector<row> v;
 		for (int i = 0; i < CHOICES; i++) v.push_back({ G_LANGUAGE, G_LANGUAGE_HELP, choice_name(tr::choice{ i }) });
@@ -2207,6 +2208,31 @@ int main(int argc, char **argv)
 			for (int i = 0; i < 4; i++) shot("", w, h);
 			shot("customize_moves_stance_guard.png", w, h);
 			book.profiles[0].worn(2) = looks::Look{};
+			// (VF4's spec: a pasted code that isn't one: a clear message, nothing changed; a good one: worn, said)
+			{
+				auto ctrl = [](SDL_Scancode sc) {
+					SDL_Event e{};
+					e.type = SDL_EVENT_KEY_DOWN;
+					e.key.scancode = sc;
+					e.key.key = SDL_GetKeyFromScancode(sc, SDL_KMOD_NONE, false);
+					e.key.mod = SDL_KMOD_LCTRL;
+					e.key.down = true;
+					menu->handle_event(e);
+				};
+				looks::Look made;
+				made.part[looks::P_TORSO] = 5;
+				made.row[looks::R_KICKS] = 6;
+				book.profiles[0].worn(2) = made;
+				customise::test_clipboard("LA-NOTA-CODE-0000-0000-0000-0000");
+				ctrl(SDL_SCANCODE_V);
+				check(lau == made && gm.toast_text() == std::string(tr::CU_CODE_BAD), ("Ctrl+V of a code that isn't one: \"" + gm.toast_text() + "\", the look as it was").c_str());
+				ctrl(SDL_SCANCODE_C);
+				const std::string code = customise::test_clipboard();
+				book.profiles[0].worn(2) = looks::Look{};
+				ctrl(SDL_SCANCODE_V);
+				check(lau == made && code == looks::share_code(2, made), ("Ctrl+C then Ctrl+V: the look's code (" + code + ") copied and worn again: \"" + gm.toast_text() + "\"").c_str());
+				book.profiles[0].worn(2) = looks::Look{};
+			}
 			// (the longest words: Kage's specials; and a throw's input that's another's special, said under Throws)
 			gm.close();
 			gm.open(root());

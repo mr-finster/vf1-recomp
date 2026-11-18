@@ -574,9 +574,6 @@ public:
 	// (tests, finding where the fighter's drawn: 2 or 3, player 0 or 1 so and every fighter's own models too, their
 	// shadow still drawn)
 	int m_hide_pl = -1;
-	// (Customize's preview: a picture's free camera scan only, the players' models' places, nothing drawn: a demonstration
-	// measured unseen)
-	bool m_scan_only = false;
 	// (and the free camera's view as tall as this angle's, VF4's 45 degrees: the half-angle's tangent; 0 the game's zoom)
 	void set_free_cam_view(float tan_half) { m_fc_view_tan = tan_half; }
 	float free_cam_game_zoom(int i) const { return m_fc_game_zoom[i & 1]; }

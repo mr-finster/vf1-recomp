@@ -5,6 +5,7 @@
 // fighter's own, another's whole moveset, a random mix; then the moveset row by row, each from any fighter) and the
 // voice.
 #include "customise.h"
+#include "customise_demo.h"
 #include "looks_model.h"
 #include "online.h"
 #include "text.h"
@@ -59,68 +60,15 @@ const char *const SPECIAL_KEYS[50] = {
 	"↓P", "→→K", "→→P+K+G", "↓←P", "←P", "←←K", "↓K", "↘K", "→←P", "P+G",   // 30-39
 	"", "", "→↓P", "←P", "", "", "P+K", "", "→→P+K", "P+K+G" };   // 40-49
 constexpr int BEHIND[2] = { 40, 41 };   // (P+G behind the opponent)
-// The picture's demonstration of a row (Host::demo): the inputs that show its moves, given to the fighter shown from the
-// round's start (0x40 forward, 0x80 back, 0x20 up, 0x10 down, 1 P, 2 K, 4 G), each held its frames
-using Steps = std::vector<Host::DemoStep>;
-constexpr uint8_t F = 0x40, B = 0x80, U = 0x20, D = 0x10, P = 1, K = 2, G = 4;
-const Steps ROW_DEMO[looks::MOVE_ROWS] = {
-	{ { 0, 20 }, { F, 50 }, { 0, 12 }, { B, 50 } },                                                      // stance: a walk in, a walk back
-	{ { 0, 8 }, { P, 3 }, { 0, 34 }, { F, 4 }, { F | P, 3 }, { 0, 40 }, { P, 3 }, { 0, 5 }, { P, 3 }, { 0, 5 }, { P, 3 }, { 0, 30 } },   // P, f+P, P P P
-	{ { 0, 8 }, { K, 3 }, { 0, 40 }, { F, 4 }, { F | K, 3 }, { 0, 45 }, { B, 4 }, { B | K, 3 }, { 0, 30 } },   // K, f+K, b+K
-	{ { 0, 8 }, { D, 6 }, { D | P, 3 }, { D, 28 }, { D | K, 3 }, { D, 30 }, { 0, 10 } },                  // d+P, d+K
-	{},                                                                                                   // (throws: the fighter's)
-	{},                                                                                                   // (specials: the fighter's)
-	{ { 0, 8 }, { U, 3 }, { 0, 8 }, { P, 3 }, { 0, 50 }, { U, 3 }, { 0, 8 }, { K, 3 }, { 0, 50 } },       // u then P, u then K
-	{ { 0, 8 }, { F, 3 }, { 0, 3 }, { F, 3 }, { 0, 36 }, { B, 3 }, { 0, 3 }, { B, 3 }, { 0, 36 } },       // f,f, b,b
-	{ { 0, 8 }, { F, 3 }, { 0, 3 }, { F, 3 }, { F | P, 3 }, { 0, 55 }, { B, 30 }, { F, 3 }, { 0, 3 }, { F, 3 }, { F | K, 3 }, { 0, 45 } },   // f,f+P, f,f+K
-	{ { 0, 8 }, { D, 20 }, { K, 3 }, { 0, 45 }, { D, 20 }, { P, 3 }, { 0, 40 } },                         // rising K, rising P
-	{ { 0, 8 }, { B, 3 }, { 0, 2 }, { F, 3 }, { F | P, 3 }, { 0, 50 }, { B, 30 }, { B, 3 }, { 0, 2 }, { F, 3 }, { F | K, 3 }, { 0, 45 } },   // b,f+P, b,f+K
-	{ { 0, 8 }, { U | B, 3 }, { U | B | K, 3 }, { 0, 60 } },                                              // ub+K
-	{} };                                                                                                 // (pounces: no one down to pounce on)
-// (each special command's input as steps: the numbers SPECIAL_KEYS names)
-Steps special_steps(int c)
-{
-	switch (c) {
-	case 1: return { { F, 2 }, { F | P | G, 3 } };
-	case 2: return { { K | G, 3 } };
-	case 4: case 18: return { { D, 3 }, { D | K | G, 3 } };
-	case 5: return { { F, 4 }, { F | P, 3 } };
-	case 8: return { { D, 20 }, { F, 3 }, { F | K, 3 } };
-	case 9: return { { F, 3 }, { 0, 3 }, { F, 3 }, { F | P, 3 } };
-	case 10: return { { B, 3 }, { 0, 2 }, { F, 3 }, { F | P, 3 } };
-	case 11: return { { B, 3 }, { D, 3 }, { D | P, 3 } };
-	case 12: return { { B, 3 }, { 0, 3 }, { B, 3 }, { B | P | G, 3 } };
-	case 14: case 32: return { { F, 3 }, { 0, 3 }, { F, 3 }, { F | P | K | G, 3 } };
-	case 16: return { { B, 3 }, { D, 3 }, { D | F, 2 }, { F, 3 }, { F | P, 3 } };
-	case 17: return { { F, 2 }, { F | K | G, 3 } };
-	case 19: case 49: return { { P | K | G, 3 } };
-	case 20: return { { B, 3 }, { 0, 3 }, { B, 3 }, { B | P, 3 } };
-	case 21: return { { D, 4 }, { D | P | K, 3 } };
-	case 25: return { { F, 3 }, { 0, 3 }, { F, 3 }, { F | K | G, 3 } };
-	case 26: return { { D | F, 3 }, { D | F | P | K | G, 3 } };
-	case 27: return { { D | B, 3 }, { D | B | P | K | G, 3 } };
-	case 29: case 34: case 43: return { { B, 4 }, { B | P, 3 } };
-	case 30: return { { D, 4 }, { D | P, 3 } };
-	case 31: return { { F, 3 }, { 0, 3 }, { F, 3 }, { F | K, 3 } };
-	case 33: return { { D, 3 }, { D | B, 2 }, { B, 3 }, { B | P, 3 } };
-	case 35: return { { B, 3 }, { 0, 3 }, { B, 3 }, { B | K, 3 } };
-	case 36: return { { D, 4 }, { D | K, 3 } };
-	case 37: return { { D | F, 4 }, { D | F | K, 3 } };
-	case 38: return { { F, 3 }, { B, 3 }, { B | P, 3 } };
-	case 39: return { { P | G, 3 } };
-	case 42: return { { F, 3 }, { D, 3 }, { D | P, 3 } };
-	case 46: return { { P | K, 3 } };
-	case 48: return { { F, 3 }, { 0, 3 }, { F, 3 }, { F | P | K, 3 } };
-	default: return {};
-	}
-}
+using Steps = customise_demo::Steps;
 looks::Look random_mix_dealt;       // (the preset's last random mix: shown as Random mix while the rows are it)
 int demo_row = -1, demo_who = -1;   // (the picture's demonstration asked for: the row and its fighter, -1 none)
 std::string test_clip;              // (the clipboard of a hidden test run: the user's left alone)
-void clip_set(const std::string &t) { if (getenv("VF_HIDDEN")) test_clip = t; else SDL_SetClipboardText(t.c_str()); }
+bool test_clip_on = false;          // (tests: test_clipboard, the clipboard test_clip)
+void clip_set(const std::string &t) { if (getenv("VF_HIDDEN") || test_clip_on) test_clip = t; else SDL_SetClipboardText(t.c_str()); }
 std::string clip_get()
 {
-	if (getenv("VF_HIDDEN")) return test_clip;
+	if (getenv("VF_HIDDEN") || test_clip_on) return test_clip;
 	char *c = SDL_GetClipboardText();
 	std::string t = c ? c : "";
 	SDL_free(c);
@@ -219,28 +167,10 @@ std::string preset_words(const looks::Look &l, int f)
 	if (p < PRESETS - 1) return tr::fill(tr::CU_MV_ALL_OF, { { "fighter", looks::fighter_name(preset_fighter(p, f)) } });
 	return std::string(l.row == random_mix_dealt.row ? tr::CU_MV_RANDOM : tr::CU_MV_MIX);
 }
-// (a row's demonstration: the moves table's rows' own steps; the throws' (walked in close, the other fighter drawn) and the
-// specials' the first two of that fighter's commands whose inputs are known (P+G first), from the round's start)
+// (a row's demonstration: customise_demo.h's, the throws' and specials' by that fighter's commands, the board's)
 Steps row_demo(const Host &h, int row, int who, bool &opponent, int &prelude)
 {
-	opponent = row == looks::R_THROWS;
-	prelude = 0;
-	if (row != looks::R_THROWS && row != looks::R_SPECIALS) return ROW_DEMO[row];
-	if (!h.specials) return {};
-	std::vector<int> cs = h.specials(who, row == looks::R_THROWS);
-	std::stable_partition(cs.begin(), cs.end(), [](int c) { return c == 39; });
-	Steps out;
-	if (row == looks::R_THROWS) out = { { 0, 8 }, { F, 80 }, { 0, 2 } }, prelude = 90;   // (walked in unseen: each run starts close)
-	int n = 0;
-	for (int c : cs) {
-		Steps st = special_steps(c);
-		if (st.empty() || n >= (row == looks::R_THROWS ? 1 : 2)) continue;   // (a throw: the first, P+G if they have it)
-		if (row != looks::R_THROWS) out.push_back({ 0, 8 });
-		out.insert(out.end(), st.begin(), st.end());
-		out.push_back({ 0, row == looks::R_THROWS ? 130 : 110 });
-		n++;
-	}
-	return n ? out : Steps{};
+	return customise_demo::row_demo(row, h.specials ? h.specials(who, row == looks::R_THROWS) : std::vector<int>{}, opponent, prelude);
 }
 // (the throws' inputs the specials' fighter has a special on: the specials' wins, one command an input; "" none:
 // "→→P: Akira's special", HTML)
@@ -277,6 +207,9 @@ std::string row_keys(const Host &h, int row, int who, int most)
 }
 
 } // namespace
+
+void test_clipboard(const std::string &text) { test_clip_on = true; test_clip = text; }
+std::string test_clipboard() { return test_clip; }
 
 void test_show(int f, int c, int t)
 {
@@ -437,17 +370,18 @@ menu_page page(Host &h)
 		menu_page o{ tr::CU_OPTIONS, "", {} };
 		auto then = [&h](std::function<void()> f) { return [&h, f] { h.menu.pop(); f(); }; };
 		const tr::text LOCK[3] = { tr::CU_LOCK_ALL, tr::CU_LOCK_LOOKS, tr::CU_LOCK_MOVES };
+		o.items.push_back({ tr::CU_RENAME, tr::CU_RENAME_HELP, {}, {}, then(rename_look) });
+		o.items.push_back({ tr::CU_COPY_NEXT, tr::CU_COPY_HELP, {}, {}, then(copy_next) });
+		o.items.push_back({ tr::CU_SHARE, tr::CU_SHARE_HELP, {}, {}, then(share) });
+		o.items.push_back({ tr::CU_PASTE, tr::CU_PASTE_HELP, {}, {}, then(paste) });
+		o.items.push_back({ tr::CU_CLEAR, tr::CU_CLEAR_HELP, {}, {}, then(clear_look) });
+		// (VF1's own, after VF4's five: what Random changes, the look that goes online)
 		o.items.push_back({ tr::CU_RANDOM_LOCK, tr::CU_RANDOM_LOCK_HELP, [profile, LOCK] { return std::string(LOCK[std::min<int>(profile().random_lock, 2)]); },
 		                    [&h, profile](int d) { profile().random_lock = uint8_t(wrap(profile().random_lock + d, 3)); h.changed(); },
 		                    [&h, profile] { profile().random_lock = uint8_t(wrap(profile().random_lock + 1, 3)); h.changed(); } });
 		o.items.push_back({ tr::CU_ONLINE, tr::CU_ONLINE_HELP,
 		                    [profile] { const int f = profile().online_fighter(); return f < 0 ? std::string(tr::CU_ONLINE_NONE) : std::string(NAMES[f]); },
 		                    [online](int d) { online(d); }, [online] { online(0); } });
-		o.items.push_back({ tr::CU_RENAME, tr::CU_RENAME_HELP, {}, {}, then(rename_look) });
-		o.items.push_back({ tr::CU_COPY_NEXT, tr::CU_COPY_HELP, {}, {}, then(copy_next) });
-		o.items.push_back({ tr::CU_SHARE, tr::CU_SHARE_HELP, {}, {}, then(share) });
-		o.items.push_back({ tr::CU_PASTE, tr::CU_PASTE_HELP, {}, {}, then(paste) });
-		o.items.push_back({ tr::CU_CLEAR, tr::CU_CLEAR_HELP, {}, {}, then(clear_look) });
 		o.items.push_back({ tr::BACK, tr::BACK_HELP, {}, {}, [&h] { h.menu.pop(); } });
 		h.menu.push(o);
 	};
@@ -627,6 +561,8 @@ menu_page page(Host &h)
 			}
 			// (the moves: the preset in the panel's head, the rows under it, Up and Down between them)
 			if (cat == C_MOVES && along < 0 && sel == TILE + 1) { h.menu.select_row(TILE); return true; }
+			// (and Up from the preset back to the category shown: Left and Right turn the rows, so Left can't)
+			if (cat == C_MOVES && along < 0 && sel == TILE) { h.menu.select_row(CAT + cat); return true; }
 			if (cat == C_MOVES && along > 0 && sel == TILE) { h.menu.select_row(TILE + 1); return true; }
 			if (cat == C_MOVES && along > 0 && sel == TILE + looks::MOVE_ROWS) return true;
 			// (the looks' row: Up to the profile above it, and Down from the profile or costume back to the look worn)
@@ -718,7 +654,7 @@ menu_page page(Host &h)
 				bool opponent = false;
 				int prelude = 0;
 				const Steps steps = row >= 0 ? row_demo(h, row, who, opponent, prelude) : Steps{};
-				h.demo(steps, opponent, prelude);
+				h.demo(steps, opponent, prelude, row >= 0 ? customise_demo::SAFE[row] : nullptr);
 				demo_row = row, demo_who = who;
 			}
 		}
@@ -947,7 +883,7 @@ menu_page page(Host &h)
 	};
 	sent_fighter = -1;
 	show();
-	if (h.demo) h.demo({}, false, 0);
+	if (h.demo) h.demo({}, false, 0, nullptr);
 	demo_row = demo_who = -1;
 	cam_sent = Cam{ -1, -1, -1 };
 	cam_last = 0;

@@ -46,11 +46,21 @@ public:
 	// A demonstration, over and over: the fighter shown let go from the round's start and given these inputs (each held
 	// for its frames: 0x40 forward, 0x80 back, 0x20 up, 0x10 down, 1 P, 2 K, 4 G; the picture's side turned for player
 	// 2's), then a moment's rest, then the start again; `opponent`: the other fighter drawn meanwhile (a throw's); the
-	// first `prelude` frames of it run once unseen (a throw's walk in: each run starts close). The camera follows the
-	// fighter (a throw's, the two), as near as keeps everything the demonstration does in the picture's box (measured
-	// first, unseen). None: the round held at its start, as ever
+	// first `prelude` frames of it shown only the first time (a throw's walk in: each run after starts close). The camera
+	// follows the fighter (a throw's, the two), as near as keeps everything the demonstration does in the picture's box:
+	// shown at once, framed by `safe` (the row's box, customise_demo.h's SAFE: VF4's units, the fighter's frame), then
+	// eased to the look's own as its first run measures it. None: the round held at its start, as ever
 	struct Step { uint8_t in; int frames; };
-	void demo(const std::vector<Step> &steps, bool opponent, int prelude = 0);
+	void demo(const std::vector<Step> &steps, bool opponent, int prelude = 0, const float *safe = nullptr);
+	// (tests: the demonstration's measured box, VF4's units in the fighter's frame (lo forward, up, right, hi ...): false
+	// till its first run's done; run unpaced, as fast as it goes)
+	bool demo_measured(float out[6]);
+	void unpaced(bool on);
+	// (a recording, VF_RECORD: a picture each tick() of the host's, the host's pictures a recording's own time, not the
+	// clock's)
+	void lockstep(bool on);
+	void tick();
+	uint64_t latest_seq() const;   // (the newest picture's number, picture()'s seq)
 	// The newest picture, if newer than `seq` (which it updates): 0x00RRGGBB
 	bool picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq);
 	// Held, it stops between pictures (the screen closed)

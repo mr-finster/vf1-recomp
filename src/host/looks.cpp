@@ -16,6 +16,19 @@ Book::Book()
 
 namespace {
 
+// (how many numbers a line's value starts with: a slot line's layout by its length)
+int count_numbers(const std::string &v)
+{
+	int n = 0;
+	for (const char *q = v.c_str();; n++) {
+		char *e;
+		strtol(q, &e, 10);
+		if (e == q) break;
+		q = e;
+	}
+	return n;
+}
+
 std::string trim(const std::string &s)
 {
 	const size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
@@ -95,10 +108,11 @@ bool Book::load(const std::string &path)
 			}
 		}
 		else if (k == "random") profiles[size_t(at)].random_lock = uint8_t(std::clamp(atoi(v.c_str()), 0, 2));
-		else if (k == "build" || k == "look") {
-			// build: fighter, slot, head, 8 parts, 13 rows of moves, voice, 5 colours, name. (look, the layout before the
-			// rows: fighter, slot, head, 8 parts, the moves' count, 3 sources, dealing, 13 groups, voice, 5 colours, name)
-			const bool rows = k == "build";
+		else if (k == "build" || k == "look" || (k == "slot" && count_numbers(v) >= 2 + 1 + PARTS + MOVE_ROWS + 1 + COLOURS)) {
+			// slot (VF4's shape; build, 0010's): fighter, slot, head, 8 parts, 13 rows of moves, voice, 5 colours, name.
+			// (look, the layout before the rows: fighter, slot, head, 8 parts, the moves' count, 3 sources, dealing, 13
+			// groups, voice, 5 colours, name; a slot line of the first layout's has fewer numbers: below)
+			const bool rows = k != "look";
 			const int N = rows ? 2 + 1 + PARTS + MOVE_ROWS + 1 + COLOURS : 2 + 1 + PARTS + 1 + 3 + 1 + 13 + 1 + COLOURS;
 			long x[64];
 			const char *q = v.c_str();
@@ -130,7 +144,7 @@ bool Book::load(const std::string &path)
 			moves_tidy(lk, int(x[0]));
 			s.name = trim(q).substr(0, MAX_NAME);
 		}
-		else if (k == "slot") {   // (the layout before moves by groups) fighter, slot, head, 8 parts, moves, 3 mixed, deal, voice, 5 colours, name
+		else if (k == "slot") {   // (the first layout's, before moves by groups: 22 numbers) fighter, slot, head, 8 parts, moves, 3 mixed, deal, voice, 5 colours, name
 			constexpr int N = 2 + 1 + PARTS + 1 + 3 + 1 + 1 + COLOURS;
 			long x[N];
 			const char *q = v.c_str();
@@ -187,7 +201,7 @@ void Book::save(const std::string &path) const
 	FILE *f = fopen(tmp.c_str(), "w");
 	if (!f) return;
 	fprintf(f, "# Game > Customize's looks: each profile, its look worn by each fighter (active: Akira, Pai, Lau, Wolf, Jeffry,\n");
-	fprintf(f, "# Kage, Sarah, Jacky), and its looks (build = fighter, slot, head, 8 parts (torso, upper arms, forearms, hands,\n");
+	fprintf(f, "# Kage, Sarah, Jacky), and its looks (slot = fighter, slot, head, 8 parts (torso, upper arms, forearms, hands,\n");
 	fprintf(f, "# hips, thighs, shins, feet), 13 rows of moves (stance, punches, kicks, low attacks, throws, specials, jumping\n");
 	fprintf(f, "# attacks, dashes, dash attacks, rising attacks, lunges, back flips, pounces and down attacks: 0 own, 1-8 a\n");
 	fprintf(f, "# fighter's), voice, 5 colours (skin, hair, top, bottoms, shoes), name; rgb = fighter, slot, each colour's own:\n");
@@ -203,7 +217,7 @@ void Book::save(const std::string &path) const
 			for (int si = 0; si < SLOTS; si++)
 				if (const Slot &s = p.slots[size_t(fi)][size_t(si)]; !(s == Slot{})) {
 					const Look &l = s.look;
-					fprintf(f, "build = %d %d %d", fi, si, l.head);
+					fprintf(f, "slot = %d %d %d", fi, si, l.head);
 					for (uint8_t x : l.part) fprintf(f, " %d", x);
 					for (uint8_t r : l.row) fprintf(f, " %d", r);
 					fprintf(f, " %d", l.voice);

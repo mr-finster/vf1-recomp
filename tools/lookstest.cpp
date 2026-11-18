@@ -287,6 +287,7 @@ int main()
 			fprintf(o, "player1 = 0\nplayer2 = 1\n\nprofile = OLD\nactive = 0 0 1 0 0 0 0 0\n");
 			fprintf(o, "look = 2 1 3 11 11 11 11 0 0 0 0 3 1 5 7 2 1 0 2 1 0 2 1 0 2 1 0 2 1 2 1 1 9 3 0 AKIRA-LAU\n");
 			fprintf(o, "slot = 6 0 0 0 0 0 0 0 0 0 0 9 3 0 7 4321 0 0 0 0 0 0 MIXED\n");
+			fprintf(o, "build = 5 2 0 0 0 0 0 0 0 0 0 0 0 3 0 4 1 0 0 0 0 0 0 0 2 0 0 0 0 0 ROWS\n");   // (0010's lines)
 			fclose(o);
 			looks::Book e;
 			e.load(path);
@@ -301,8 +302,10 @@ int main()
 			looks::moves_from_groups(w2, 3, { 3, 0, 7 }, t3);
 			looks::moves_tidy(w2, 6);
 			const looks::Look &o1 = e.profiles[0].slots[2][1].look, &o2 = e.profiles[0].slots[6][0].look;
-			check(o1.row == w1.row && o1.head == 3 && o1.voice == 2 && e.profiles[0].slots[2][1].name == "AKIRA-LAU" && o2.row == w2.row && e.profiles[0].slots[6][0].name == "MIXED",
-			      "looks.ini's old lines read as rows: the last build's \"look\" (moves by groups) and the first's \"slot\" (Mixed)");
+			const looks::Look &o3 = e.profiles[0].slots[5][2].look;
+			check(o1.row == w1.row && o1.head == 3 && o1.voice == 2 && e.profiles[0].slots[2][1].name == "AKIRA-LAU" && o2.row == w2.row && e.profiles[0].slots[6][0].name == "MIXED" &&
+			      o3.row[looks::R_KICKS] == 3 && o3.row[looks::R_THROWS] == 4 && o3.row[looks::R_SPECIALS] == 1 && o3.voice == 2 && e.profiles[0].slots[5][2].name == "ROWS",
+			      "looks.ini's old lines read as rows: \"look\" (moves by groups), the first layout's \"slot\" (Mixed), 0010's \"build\"");
 		}
 		std::remove(path.c_str());
 		looks::Book none;
