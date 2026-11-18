@@ -896,3 +896,11 @@ T(CU_COPY_HELP, "このルックを次の空きにコピーして選びます。
 T(CU_CLEAR_HELP, "このルックをゲーム本来の姿に戻し、名前も消します。")
 T(CU_SHARE_HELP, "誰でも貼り付けられる短いコードとしてこのルックをコピーします。")
 T(CU_PASTE_HELP, "クリップボードのコードを、そのキャラクターの選択中のルックに入れます。")
+T(CU_STAGE_CANYON, "Canyon")   // TODO translate
+T(CU_STAGE_CITY, "City at Night")   // TODO translate
+T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
+T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
+T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
+T(CU_STAGE_DESERT, "Desert")   // TODO translate
+T(CU_STAGE_DUSK, "Dusk")   // TODO translate
+T(CU_STAGE_BEACH, "Beach")   // TODO translate

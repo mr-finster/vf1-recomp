@@ -896,3 +896,11 @@ T(CU_COPY_HELP, "Kopiert den Look in den nächsten freien und wählt ihn.")
 T(CU_CLEAR_HELP, "Der Look wird wie im Spiel, sein Name gelöscht.")
 T(CU_SHARE_HELP, "Kopiert den Look als kurzen Code zum Einfügen.")
 T(CU_PASTE_HELP, "Setzt den Code aus der Zwischenablage auf den gewählten Look seines Kämpfers.")
+T(CU_STAGE_CANYON, "Canyon")   // TODO translate
+T(CU_STAGE_CITY, "City at Night")   // TODO translate
+T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
+T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
+T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
+T(CU_STAGE_DESERT, "Desert")   // TODO translate
+T(CU_STAGE_DUSK, "Dusk")   // TODO translate
+T(CU_STAGE_BEACH, "Beach")   // TODO translate

@@ -895,3 +895,11 @@ T(CU_COPY_HELP, "Bu görünümü sonraki boş olana kopyalar ve onu seçer.")
 T(CU_CLEAR_HELP, "Bu görünüm oyunun orijinal hâline döner, adı silinir.")
 T(CU_SHARE_HELP, "Bu görünümü herkesin yapıştırabileceği kısa bir kod olarak kopyalar.")
 T(CU_PASTE_HELP, "Panodaki kodu ilgili dövüşçünün seçili görünümüne koyar.")
+T(CU_STAGE_CANYON, "Canyon")   // TODO translate
+T(CU_STAGE_CITY, "City at Night")   // TODO translate
+T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
+T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
+T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
+T(CU_STAGE_DESERT, "Desert")   // TODO translate
+T(CU_STAGE_DUSK, "Dusk")   // TODO translate
+T(CU_STAGE_BEACH, "Beach")   // TODO translate

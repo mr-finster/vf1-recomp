@@ -896,3 +896,11 @@ T(CU_COPY_HELP, "Copie cette tenue dans la suivante libre et la choisit.")
 T(CU_CLEAR_HELP, "Cette tenue revient à celle du jeu, son nom effacé.")
 T(CU_SHARE_HELP, "Copie cette tenue en un code court que chacun peut coller.")
 T(CU_PASTE_HELP, "Met le code du presse-papiers sur la tenue choisie de son combattant.")
+T(CU_STAGE_CANYON, "Canyon")   // TODO translate
+T(CU_STAGE_CITY, "City at Night")   // TODO translate
+T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
+T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
+T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
+T(CU_STAGE_DESERT, "Desert")   // TODO translate
+T(CU_STAGE_DUSK, "Dusk")   // TODO translate
+T(CU_STAGE_BEACH, "Beach")   // TODO translate

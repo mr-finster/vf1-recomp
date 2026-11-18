@@ -2083,6 +2083,16 @@ int main(int argc, char **argv)
 		int saves = 0;
 		cu.changed = [&] { saves++; };
 		cu.status = [] { return 3; };
+		// (the picture's place as the game fills it before its first picture: the screen's dark, not menutest's stand-in
+		// for a game (its bars and figures), which a player never sees under this screen)
+		cu.picture = [](SDL_Renderer *r, const SDL_FRect &) {
+			int ow = 0, oh = 0;
+			SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
+			const SDL_FRect all{ 0, 0, float(ow), float(oh) };
+			SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+			SDL_SetRenderDrawColor(r, 11, 16, 38, 255);
+			SDL_RenderFillRect(r, &all);
+		};
 		static const char *const CAT[] = { "head", "upper", "lower", "colors", "moves", "voice" };
 		for (int c = 0; c < 6; c++)
 			for (int t = 0; t < (c == 1 || c == 2 ? 4 : 1); t++) {

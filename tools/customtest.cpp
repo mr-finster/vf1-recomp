@@ -35,15 +35,16 @@ int main(int argc, char **argv)
 	model1 m(load_regions(dir));
 	m.hide_free_play_text();
 	m.set_strands_moved(true);   // (the machinery's code patches, before the native code's made: as the game's start)
-	rec::attach(m.cpu());
-	rec::hints map;
-	if (!map.read("assets/vf_map.txt")) { fprintf(stderr, "customtest: no assets/vf_map.txt (run from the tree)\n"); return 2; }
-	{
+	const bool interp = getenv("VF_INTERP") != nullptr;   // (the interpreter: as Customize's preview board runs)
+	if (!interp) {
+		rec::attach(m.cpu());
+		rec::hints map;
+		if (!map.read("assets/vf_map.txt")) { fprintf(stderr, "customtest: no assets/vf_map.txt (run from the tree)\n"); return 2; }
 		std::vector<uint8_t> mem = m.maincpu_rom();
 		mem.resize(0x2000000);
 		if (!rec::build_native(mem, map, nullptr)) { fprintf(stderr, "customtest: the native recompile failed\n"); return 2; }
+		m.run_cpu = [](int n) { rec::run(n); };
 	}
-	m.run_cpu = [](int n) { rec::run(n); };
 	if (const char *sc = getenv("VF_SCALE")) m.set_render_scale(atoi(sc));
 	m.set_random_player(0, "");
 	m.set_random_player(1, "");
@@ -51,7 +52,7 @@ int main(int argc, char **argv)
 	m.set_random_fighter(true, true, false);
 	for (int pass = 0; pass < 2; pass++) {   // (vf1soak's boot: free play, unseen)
 		m.reset();
-		rec::attach(m.cpu());
+		if (!interp) rec::attach(m.cpu());
 		std::fill_n(&m.work_ram()[0x17f0], 4, 0);
 		m.set_drawing(false);
 		for (int i = 0; i < 900 && !m.past_boot(); i++) m.run_frame();
@@ -128,11 +129,11 @@ int main(int argc, char **argv)
 		}
 		else if (cmd == "hash") printf("frame %d hash %016llx\n", fno, hash_now());
 		else if (cmd == "save") {
-			saved.clear(); m.save_state(saved); saved_board = saved.size(); rec::save_stack(saved);
+			saved.clear(); m.save_state(saved); saved_board = saved.size(); if (!interp) rec::save_stack(saved);
 			printf("saved at frame %d (%zu bytes)\n", fno, saved.size());
 		}
 		else if (cmd == "load") {
-			const bool ok = m.load_state(saved.data(), saved_board) && rec::load_stack(saved.data() + saved_board, saved.size() - saved_board);
+			const bool ok = m.load_state(saved.data(), saved_board) && (interp || rec::load_stack(saved.data() + saved_board, saved.size() - saved_board));
 			printf("loaded: %s, modes %d %d\n", ok ? "yes" : "NO", m.m_player_mode[0], m.m_player_mode[1]);
 			if (!ok) return 1;
 		}
@@ -150,6 +151,18 @@ int main(int argc, char **argv)
 			if (w == "on" || w == "off") m.set_free_cam(w == "on");
 			else { double f = atof(w.c_str()), r = 0, u = 0, y = 0, p = 0; ss >> r >> u >> y >> p; m.free_cam_move(f, r, u, y, p); }
 		}
+		else if (cmd == "probe") {   // probe N EVERY: the select's cursors, the scene, the round's clock, every EVERY frames
+			int n = 0, every = 10; ss >> n >> every;
+			for (int i = 0; i < n; i++) {
+				step();
+				if (i % every) continue;
+				const auto &w = m.work_ram(); const auto &a = m.nvram();
+				printf("frame %d: scene %d clock %d cursors %d %d words %02x%02x %02x%02x ch %d %d stage %d\n", fno, w[0x1138], int16_t(w[0x1285] | w[0x1286] << 8),
+				       a[0x749c], a[0x751c], a[0x7483], a[0x7482], a[0x7503], a[0x7502], a[0x6b5], a[0x6b5 + 0x1800], w[0x1160]);
+			}
+		}
+		else if (cmd == "stage") { int k = 0; ss >> k; m.work_ram()[0x1160] = uint8_t(k); }   // stage K: the next fight's (vf1_netplay.h's NEXT_STAGE)
+		else if (cmd == "sky") printf("frame %d: sky %d (%s)\n", fno, m.sky_identity(), m.sky_identity() >= 0 ? model1::sky_names()[size_t(m.sky_identity())].c_str() : "-");
 		else if (cmd == "rec") {
 			int pl = 0; ss >> pl;
 			const auto &rom = m.maincpu_rom();

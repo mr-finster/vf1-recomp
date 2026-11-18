@@ -1317,6 +1317,12 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 	if (fighters_only && stage_model(poly_adr)) return;
 	static const bool stage_only = getenv("VF_STAGE_ONLY") != nullptr;   // TESTONLY (the stage alone: a still's background)
 	if (stage_only && !stage_model(poly_adr)) return;
+	// (Customize's preview: a player's models and their shadow not drawn: what's nearer their middle than the other's)
+	if (m_hide_pl >= 0 && m_pl_seen[0] && m_pl_seen[1] && m_fc_obj && !stage_model(poly_adr)) {
+		const float *T = m_view->translation;
+		auto d2 = [&](const float *p) { float s = 0; for (int k = 0; k < 3; k++) s += (T[9 + k] - p[k]) * (T[9 + k] - p[k]); return s; };
+		if (d2(m_pl_view[m_hide_pl & 1]) < d2(m_pl_view[(m_hide_pl & 1) ^ 1])) return;
+	}
 	dump_part(tex_adr, poly_adr, size);
 	// Protect against bad data when attacking a super destroyer
 	if(tex_adr == 0xffffffff || size >= 0x1000000)
@@ -2340,17 +2346,20 @@ void model1::free_cam_frame()
 	float first_m[12];
 	// (the fighters' models' places in the view, for a path's "fighters' middle": every model in the fight's view that
 	// isn't the stage's, the fighters' and their shadows', drawn before the stage)
-	std::vector<std::array<float, 3>> bodies;
+	std::vector<std::array<float, 3>> bodies, own[2];   // (own: each player's models alone, for a path and Customize's preview)
+	m_pl_seen[0] = m_pl_seen[1] = false;
 	for (int n = 0; n < 0x8000; n++) {
 		const int type = readi(off);
 		if (type == 0) off += 2;
 		else if (type == 1 || type == 0x41) {
 			const uint32_t poly = readi(off + 4) & 0x7fffff;
-			if (type == 1 && full && !stage_model(poly) && m_fc_pilot) {
+			if (type == 1 && full && !stage_model(poly) && (m_fc_pilot || m_hide_pl >= 0)) {
 				float blended[12];
 				m_replay_slot = slot;
 				const float *use = m_replaying && smooth_matrix(poly, blended) ? blended : mat;
 				bodies.push_back({ use[9], use[10], use[11] });
+				for (int k = 0; k < 2; k++)
+					if (m_build_models[k].count(poly) && !m_build_models[k ^ 1].count(poly)) own[k].push_back({ use[9], use[10], use[11] });
 			}
 			if (type == 1 && full && stage_model(poly) && (!first || poly == m_fc_anchor)) {
 				float blended[12];
@@ -2379,6 +2388,10 @@ void model1::free_cam_frame()
 		m_fc_reset = true;   // (another model's place: the free camera's pose in its world starts again)
 	}
 	m_fc_anchor_lost = 0;
+	for (int k = 0; k < 2; k++)   // (each player's middle in the game's view: push_object's m_hide_pl)
+		if ((m_pl_seen[k] = own[k].size() >= 4)) {
+			for (int j = 0; j < 3; j++) { double s = 0; for (const auto &b : own[k]) s += b[size_t(j)]; m_pl_view[k][j] = float(s / double(own[k].size())); }
+		}
 	double R[3][3], t[3];
 	for (int j = 0; j < 3; j++) {
 		const double len = std::sqrt(double(found[3 * j]) * found[3 * j] + double(found[3 * j + 1]) * found[3 * j + 1] + double(found[3 * j + 2]) * found[3 * j + 2]);
@@ -2397,6 +2410,10 @@ void model1::free_cam_frame()
 	m_fc_have_game = true;
 	const bool was_reset = m_fc_reset;
 	if (m_fc_reset) { m_fc_reset = false; m_fc = m_fc_game; m_fc_zoom[0] = m_fc_game_zoom[0]; m_fc_zoom[1] = m_fc_game_zoom[1]; }
+	if (m_fc_view_tan > 0 && m_fc_game_zoom[1] > 0) {   // (Customize's preview: a view this tall, the game's own pixels' shape)
+		m_fc_zoom[1] = float(SCREEN_H / 2) / m_fc_view_tan;
+		m_fc_zoom[0] = m_fc_zoom[1] * m_fc_game_zoom[0] / m_fc_game_zoom[1];
+	}
 	// (tests: a path flies it, free_cam_path.h: the fighters' middle in the world, the mean of their models' places)
 	if (m_fc_pilot) {
 		free_cam_scene sc;
@@ -2408,6 +2425,15 @@ void model1::free_cam_frame()
 			for (int j = 0; j < 3; j++) sc.mid[j] = sum[j] / double(bodies.size());
 			sc.have_mid = true;
 		}
+		for (int k = 0; k < 2; k++)
+			if ((sc.have_pl[k] = m_pl_seen[k])) {
+				for (int j = 0; j < 3; j++) sc.pl[k][j] = R[0][j] * (m_pl_view[k][0] - t[0]) + R[1][j] * (m_pl_view[k][1] - t[1]) + R[2][j] * (m_pl_view[k][2] - t[2]);
+				sc.pl_lo[k] = 1e30, sc.pl_hi[k] = -1e30;
+				for (const auto &b : own[k]) {
+					const double y = R[0][1] * (b[0] - t[0]) + R[1][1] * (b[1] - t[1]) + R[2][1] * (b[2] - t[2]);
+					sc.pl_lo[k] = std::min(sc.pl_lo[k], y), sc.pl_hi[k] = std::max(sc.pl_hi[k], y);
+				}
+			}
 		sc.reset = was_reset;
 		m_fc_pilot(m_fc, sc);
 	}

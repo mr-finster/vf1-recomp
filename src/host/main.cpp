@@ -21,6 +21,7 @@
 #include "controls.h"
 #include "free_cam_path.h"
 #include "customise.h"
+#include "customise_preview.h"
 #include "looks_model.h"
 #include "../machine/parallel.h"
 #include "../rt/rec_rt.h"
@@ -597,6 +598,7 @@ struct settings
 	std::string random_player[2];   // Cheats: each player's fighter: "" the select as ever, "*" a random one each game, or a name's (model1::set_random_player)
 	std::string random_named[2];    // (each player's last name typed: Left / Right come back to it)
 	bool looks_on = false;          // (Game > Customize: a look worn by either player: Random fighter's machinery on for it)
+	int customize_stage = 7;        // Game > Customize: the stage behind the fighter (the fight's numbers, 0-7: 7 the beach)
 	void random_now() { random_fighter = !random_player[0].empty() || !random_player[1].empty() || random_cpu || looks_on; }
 	int infinite_energy = 0;   // Cheats: bit 0 player 1, bit 1 player 2
 	bool one_hit_ko = false, no_time_limit = false, kage_unmasked = false;   // Cheats
@@ -741,6 +743,7 @@ struct settings
 		flag("vs_rounds_set", vs_rounds_set);
 		flag("vs_rounds_3", vs_rounds_3);
 		num("ring_cheat", ring_cheat, 0, 2);
+		num("customize_stage", customize_stage, 0, 7);
 		if (auto it = kv.find("auto_3d"); it != kv.end()) auto_3d = it->second;
 		// (Auto's findings by another build (another version or commit) forgotten, so each new build looks
 		// again: a driver updated since, or a fix here; kept for ever, one slow measure kept a scale on the CPU)
@@ -836,6 +839,7 @@ struct settings
 		if (vs_rounds_3) fprintf(f, "vs_rounds_3 = 1\n");
 		fprintf(f, "crt_colours = %d\nbrightness = %d\ngamma = %d\n", crt_colours, brightness, gamma);
 		if (ring_cheat) fprintf(f, "ring_cheat = %d\n", ring_cheat);
+		if (customize_stage != 7) fprintf(f, "customize_stage = %d\n", customize_stage);
 		if (!auto_3d.empty()) fprintf(f, "auto_3d = %s\nauto_3d_build = %s\n", auto_3d.c_str(), BUILD);
 		if (!roms_folder.empty()) fprintf(f, "roms_folder = %s\n", roms_folder.c_str());
 		fprintf(f, "online_name = %s\nonline_delay = %d\nonline_connection = %d\nonline_port = %d\n", online.name.c_str(), online.delay,
@@ -2804,9 +2808,115 @@ int main(int argc, char **argv)
 		cfg.random_now();
 		if (cfg.random_fighter) apply_looks();   // (worn from the next pick; the machinery's turning on or off restarts the game as the menu closes)
 	};
-	cu.status = [&] { return 3; };
+	// (the picture: a second board of the game, customise_preview.h, started when the Game page first opens, so it's
+	// ready by the time Customize is, and held while the screen isn't shown)
+	std::unique_ptr<customise_preview::Preview> preview;
+	SDL_Texture *preview_tex = nullptr;
+	int preview_w = 0, preview_h = 0, preview_said = -1;
+	uint64_t preview_seq = 0, preview_drawn = 0;
+	std::vector<uint32_t> preview_px;
+	float preview_zoom = 1, preview_pan = 0, preview_side = 0;
+	auto start_preview = [&] {
+		if (preview || getenv("VF_TEST_NO_PREVIEW")) return;   // (tests: the screen without its picture)
+		preview = std::make_unique<customise_preview::Preview>();
+		preview->scale = getenv("VF_PREVIEW_SCALE") ? std::clamp(atoi(getenv("VF_PREVIEW_SCALE")), 1, 6) : 2;
+		int ww = 0, wh = 0;
+		SDL_GetWindowSizeInPixels(win, &ww, &wh);
+		preview->aspect = ww > 0 && wh > 0 ? std::clamp(float(ww) / wh, 4.0f / 3, 21.0f / 9) : 16.0f / 9;
+		preview->open(m.pristine_regions());
+		preview->stage(cfg.customize_stage);
+		preview->hold(true);
+	};
+	cu.show = [&](int f, int c, const looks::Look &l) { if (preview) preview->want(f, c, l); };
+	cu.camera = [&](float yaw, float d, float h) {   // (nearer than 1.6: the picture enlarged instead, moved up or down by the height)
+		preview_zoom = d < 1.6f ? 1.6f / d : 1;
+		preview_pan = h;
+		if (preview) preview->camera(yaw, std::max(d, 1.6f), 0);
+	};
+	cu.status = [&] {
+		if (!preview) return 3;
+		switch (preview->state()) {
+		case customise_preview::Preview::State::showing: return 2;
+		case customise_preview::Preview::State::failed: return 3;
+		default: return preview_seq ? 1 : 0;
+		}
+	};
+	for (int k = 0; k < 8; k++) cu.stages.push_back(k);
+	cu.stage_name = [](int k) -> std::string {
+		static const tr::text NAMES[8] = { tr::CU_STAGE_CANYON, tr::CU_STAGE_CITY, tr::CU_STAGE_LAKE, tr::CU_STAGE_PEAKS, tr::CU_STAGE_SUNSET, tr::CU_STAGE_DESERT, tr::CU_STAGE_DUSK, tr::CU_STAGE_BEACH };
+		return k >= 0 && k < 8 ? std::string(NAMES[k]) : std::string(tr::CU_STAGE);
+	};
+	cu.stage_changed = [&](int k) { cfg.customize_stage = k; cfg_dirty = true; if (preview) preview->stage(k); };
+	// A spinner over the picture while a change loads (VF4's: three quarters of a ring going round, the menu's yellow)
+	auto draw_spinner = [](SDL_Renderer *r, float cx, float cy, float radius, float width) {
+		const float start = float(SDL_GetTicks() % 1000) / 1000.0f * 6.2831853f, sweep = 6.2831853f * 0.75f, f = 0.75f;
+		const float radii[4] = { radius - width - f, radius - width + f, radius - f, radius + f }, alpha[4] = { 0, 1, 1, 0 };
+		constexpr int N = 96;
+		std::vector<SDL_Vertex> v;
+		std::vector<int> idx;
+		v.reserve((N + 1) * 4);
+		for (int i = 0; i <= N; i++) {
+			const float u = float(i) / N, a = start + sweep * u, end = std::min(1.0f, std::min(u, 1 - u) * 20);
+			for (int k = 0; k < 4; k++) v.push_back({ { cx + radii[k] * std::cos(a), cy + radii[k] * std::sin(a) }, { 0xf2 / 255.0f, 0xd1 / 255.0f, 0x4b / 255.0f, alpha[k] * end }, {} });
+		}
+		for (int i = 0; i < N; i++)
+			for (int k = 0; k < 3; k++) { const int a = i * 4 + k, b = a + 4; idx.insert(idx.end(), { a, b, b + 1, a, b + 1, a + 1 }); }
+		SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+		SDL_RenderGeometry(r, nullptr, v.data(), int(v.size()), idx.data(), int(idx.size()));
+	};
+	cu.picture = [&, draw_spinner](SDL_Renderer *r, const SDL_FRect &box) {
+		preview_drawn = SDL_GetTicks();
+		if (const int st = cu.status(); st != preview_said) { preview_said = st; menu.refresh(); }   // (its words: made again)
+		if (!preview) return;
+		preview->hold(false);
+		int w = 0, h = 0;
+		if (preview->picture(preview_px, w, h, preview_seq)) {
+			if (!preview_tex || w != preview_w || h != preview_h) {
+				if (preview_tex) SDL_DestroyTexture(preview_tex);
+				preview_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+				SDL_SetTextureScaleMode(preview_tex, SDL_SCALEMODE_LINEAR);
+				preview_w = w;
+				preview_h = h;
+			}
+			if (preview_tex) SDL_UpdateTexture(preview_tex, nullptr, preview_px.data(), w * 4);
+		}
+		const int st = cu.status();
+		int ow = 0, oh = 0;
+		SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
+		const SDL_FRect whole{ 0, 0, float(ow), float(oh) };
+		const float fx = box.x + box.w / 2, fy = box.y + box.h / 2;   // (where the fighter's shown)
+		const float spin_r = box.h * 0.045f, spin_w = std::max(3.0f, box.h * 0.008f);
+		if (!preview_tex) {   // (the first boot: a spinner over "Getting the fighter ready", on the screen's dark)
+			SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+			SDL_SetRenderDrawColor(r, 11, 16, 38, 255);
+			SDL_RenderFillRect(r, &whole);
+			if (st < 2) draw_spinner(r, fx, box.y + box.h * 0.43f, spin_r, spin_w);
+			return;
+		}
+		// the picture as large as covers the window, then nearer than 1.6 enlarged round the fighter, moved up or down
+		const float cover = std::max(whole.w / preview_w, whole.h / preview_h) * preview_zoom;
+		const float dw = preview_w * cover, dh = preview_h * cover;
+		const float px = preview_w / 2.0f * (1 + preview_side), py = preview_h / 2.0f;
+		float dx = fx - px * cover, dy = fy - py * cover + preview_pan * (dh - whole.h) / 2;
+		dx = std::clamp(dx, whole.w - dw, 0.0f);
+		dy = std::clamp(dy, whole.h - dh, 0.0f);
+		const SDL_FRect dst{ dx, dy, dw, dh };
+		SDL_RenderTexture(r, preview_tex, nullptr, &dst);
+		{   // (the fighter's place across the picture, for the camera: where fx falls in it at zoom 1)
+			const float c1 = std::max(whole.w / preview_w, whole.h / preview_h);
+			const float want = std::clamp((fx - (whole.w - preview_w * c1) / 2) / (preview_w * c1) * 2 - 1, -0.9f, 0.9f);
+			if (want != preview_side) { preview_side = want; preview->across(want); }
+		}
+		if (st < 2) {   // (a change on its way: the last picture dimmed lightly, a spinner over it, so it never looks stuck)
+			SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+			SDL_SetRenderDrawColor(r, 6, 10, 24, 70);
+			SDL_RenderFillRect(r, &whole);
+			draw_spinner(r, fx, fy, spin_r, spin_w);
+		}
+	};
 	std::function<void()> open_customise, note_restart;   // (below: with the arcade settings' restart)
 	auto game_page = [&] {
+		if (!g_match_board) start_preview();   // (its boot under way, so it's ready, or nearly, by the time Customize opens)
 		menu_page p{ tr::P_GAME, "", {} };
 		p.items.push_back({ tr::G_LANGUAGE, tr::G_LANGUAGE_HELP,
 			[&] {
@@ -2861,6 +2971,9 @@ int main(int argc, char **argv)
 	note_restart = [&] { if (!assign_before) assign_before = assignments_now(); };
 	open_customise = [&] {
 		if (!assign_before) assign_before = assignments_now();   // (looks worn at all, or none any more: a restart as it closes)
+		start_preview();
+		cu.stage = cfg.customize_stage;
+		preview_said = -1;
 		menu.push(customise::page(cu));
 	};
 	auto arcade_page = [&] {
@@ -4759,6 +4872,7 @@ int main(int argc, char **argv)
 			pstate[0].start_was = pstate[1].start_was = true;
 			for (pad_state &s : pstate) s.menu_was = s.touch_was = s.sticks_was = true;
 		}
+		if (preview && SDL_GetTicks() - preview_drawn > 500) preview->hold(true);   // (Customize's screen not shown: its board stops)
 		if (game_stopped()) restart_clock();   // (no catching up afterwards)
 		if (!game_stopped()) {
 			// Run the game by its clock (frame_clock): the frames it has passed, however often the

@@ -1,0 +1,58 @@
+// Game > Customize's preview (VF4 Recomp's vf4_preview.h, for VF1): a second board of the game, run unseen on a thread
+// of its own (the interpreter: the native code is the player's board's), taken to a versus fight's first round with the
+// fighter, costume and look being customised, both players standing in their stance, and drawn over and over through
+// a camera of its own round that fighter, the other fighter and its shadow not drawn, the HUD off. Every change loads a
+// save made at the select and picks again: the look made at the pick through the game's own way (Random fighter's
+// state path: model1::set_custom_looks, the pick, random_fighter_apply), the round then held at its start (its clock
+// kept from running: no one moves). The player's own board is never touched; this one is only ever looked at.
+#pragma once
+#include "looks.h"
+#include "../machine/model1.h"
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace customise_preview {
+
+class Preview
+{
+public:
+	Preview();
+	~Preview();
+	// Starts the board (from the ROM's regions, its own copy) on the preview's own thread and returns at once: state()
+	// booting meanwhile (a few seconds), failed if it can't be had
+	void open(model1::regions regions);
+	// What to show (the select's fighter 0-7, costume 0 A / 1 B, the look): returns the request's number
+	uint64_t want(int fighter, int costume, const looks::Look &look);
+	// The stage behind them (0-7: the fight's own numbers, NEXT_STAGE's); a change loads and picks again
+	uint64_t stage(int number);
+	// The camera, round the fighter: yaw in degrees (0 from their left side, 90 from in front; the other fighter left
+	// out of the picture), distance (2.8 shows them whole; VF4's units, scaled to VF1's), height (unused: the host's)
+	void camera(float yaw, float distance, float height);
+	// Where across the picture the fighter stands: -1 the left edge, 0 the middle, 1 the right
+	void across(float x);
+	// The newest picture, if newer than `seq` (which it updates): 0x00RRGGBB
+	bool picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq);
+	// Held, it stops between pictures (the screen closed)
+	void hold(bool on);
+	// The first picture of request `gen` (the same moment of the loop for every change), for comparing two looks and
+	// timing a change: false till it's made
+	bool first_picture_of(uint64_t gen, std::vector<uint32_t> &px, int &w, int &h);
+	enum class State { off, booting, loading, showing, failed };
+	State state() const { return state_.load(); }
+	// (tests: how long the last change took, from want to its first picture, and the frames it ran unseen)
+	double last_change_ms() const;
+	int last_change_frames() const;
+	int scale = 2;              // (drawing resolution, set before open)
+	float aspect = 16.0f / 9;   // (the picture's shape, the window's; set before open)
+
+private:
+	struct Impl;
+	std::unique_ptr<Impl> d;
+	std::atomic<State> state_{ State::off };
+};
+
+} // namespace customise_preview

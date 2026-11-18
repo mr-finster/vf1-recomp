@@ -896,3 +896,11 @@ T(CU_COPY_HELP, "Copia este visual para o próximo vazio e o escolhe.")
 T(CU_CLEAR_HELP, "Este visual volta a como o jogo veste o lutador, sem nome.")
 T(CU_SHARE_HELP, "Copia este visual como um código curto que qualquer um pode colar.")
 T(CU_PASTE_HELP, "Coloca o código da área de transferência no visual escolhido do lutador.")
+T(CU_STAGE_CANYON, "Canyon")   // TODO translate
+T(CU_STAGE_CITY, "City at Night")   // TODO translate
+T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
+T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
+T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
+T(CU_STAGE_DESERT, "Desert")   // TODO translate
+T(CU_STAGE_DUSK, "Dusk")   // TODO translate
+T(CU_STAGE_BEACH, "Beach")   // TODO translate

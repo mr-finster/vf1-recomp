@@ -29,7 +29,7 @@ NET = src/net/session.cpp src/net/link.cpp src/net/stun.cpp src/net/room_link.cp
 I18N = src/host/i18n.cpp src/host/text.cpp
 ONLINE = src/host/online.cpp src/host/online_room.cpp src/host/links.cpp src/host/vf1_netplay.cpp $(I18N) $(NET)
 # Game > Customize (src/host/customise.h): its screen, the looks and their codes, the preview's hidden board
-CUSTOMISE = src/host/customise.cpp src/host/looks.cpp
+CUSTOMISE = src/host/customise.cpp src/host/looks.cpp src/host/customise_preview.cpp
 SOUND = src/machine/m1audio.cpp src/machine/multipcm.cpp third_party/ymfm/ymfm_opn.cpp third_party/ymfm/ymfm_adpcm.cpp third_party/ymfm/ymfm_ssg.cpp
 MUSASHI_OBJ = $(OBJ)/musashi/m68kcpu.o $(OBJ)/musashi/m68kops.o $(OBJ)/musashi/m68kdasm.o $(OBJ)/musashi/softfloat.o
 MACHINE = src/machine/model1.cpp src/machine/model1_tgp.cpp src/machine/model1_tgp_lle.cpp src/machine/model1_video.cpp src/machine/model1_sky.cpp src/machine/model1_interp.cpp src/machine/model1_gpu.cpp src/machine/model1_edge_aa.cpp src/machine/model1io.cpp src/machine/model1_state.cpp
@@ -299,3 +299,8 @@ $(BIN)/seedtest: $(call objs,tools/seedtest.cpp src/rt/rec_table_none.cpp $(CORE
 $(BIN)/customtest: $(call objs,tools/customtest.cpp src/host/looks.cpp src/rt/rec_table_none.cpp $(CORE) $(MACHINE) $(SOUND) $(RT) $(NATIVE)) $(SLJIT_OBJ) $(MUSASHI_OBJ) $(Z80_OBJ) $(patsubst %.S,$(OBJ)/%.o,$(CORO_ASM))
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
+
+# previewtest: Game > Customize's preview (src/host/customise_preview.h) on its own: looks shown, each one's time to show
+$(BIN)/previewtest: $(call objs,tools/previewtest.cpp src/host/customise_preview.cpp src/host/looks.cpp src/rt/rec_table_none.cpp $(CORE) $(MACHINE) $(SOUND) $(RT) $(NATIVE)) $(SLJIT_OBJ) $(MUSASHI_OBJ) $(Z80_OBJ) $(patsubst %.S,$(OBJ)/%.o,$(CORO_ASM))
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS) -lpthread

@@ -896,3 +896,11 @@ T(CU_COPY_HELP, "Kopiuje wygląd do następnego wolnego i go wybiera.")
 T(CU_CLEAR_HELP, "Wygląd wraca do oryginału z gry, nazwa jest czyszczona.")
 T(CU_SHARE_HELP, "Kopiuje wygląd jako krótki kod do wklejenia.")
 T(CU_PASTE_HELP, "Wstawia kod ze schowka do wybranego wyglądu jego wojownika.")
+T(CU_STAGE_CANYON, "Canyon")   // TODO translate
+T(CU_STAGE_CITY, "City at Night")   // TODO translate
+T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
+T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
+T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
+T(CU_STAGE_DESERT, "Desert")   // TODO translate
+T(CU_STAGE_DUSK, "Dusk")   // TODO translate
+T(CU_STAGE_BEACH, "Beach")   // TODO translate

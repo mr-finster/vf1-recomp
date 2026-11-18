@@ -896,3 +896,11 @@ T(CU_COPY_HELP, "把这个造型复制到下一个空位并选中它。")
 T(CU_CLEAR_HELP, "此造型恢复为游戏原本的样子，名字也清除。")
 T(CU_SHARE_HELP, "把这个造型复制成任何人都能粘贴的短码。")
 T(CU_PASTE_HELP, "把剪贴板上的造型码放到对应角色当前选中的造型上。")
+T(CU_STAGE_CANYON, "Canyon")   // TODO translate
+T(CU_STAGE_CITY, "City at Night")   // TODO translate
+T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
+T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
+T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
+T(CU_STAGE_DESERT, "Desert")   // TODO translate
+T(CU_STAGE_DUSK, "Dusk")   // TODO translate
+T(CU_STAGE_BEACH, "Beach")   // TODO translate

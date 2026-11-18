@@ -49,6 +49,9 @@ public:
 	static uint64_t trace_ns();
 
 	explicit model1(regions &&r);
+	// The ROMs as loaded, for a board of its own (Game > Customize's preview): the program's part the cheats and Random
+	// fighter change as it was (m_rom_orig), no sound board's
+	regions pristine_regions() const;
 	void reset();
 	// One video frame: CPU time, the vblank IRQ, the display-list scan and the render.
 	void run_frame();
@@ -542,7 +545,20 @@ public:
 	bool free_cam_shown() const { return m_fc_on && m_fc_live; }   // (the last picture's 3D was the free camera's)
 	// (tests: the free camera flown by a path, free_cam_path.h: called for each picture it draws with the game's camera
 	// (its pose in the world) and the fighters' middle, to set the free camera's pose)
-	struct free_cam_scene { free_cam_pose game; double mid[3] = { 0, 0, 0 }; bool have_mid = false, reset = false; };
+	struct free_cam_scene { free_cam_pose game; double mid[3] = { 0, 0, 0 }; bool have_mid = false, reset = false;
+	                        double pl[2][3] = {}; bool have_pl[2] = { false, false };   // (each player's models' middle, theirs alone)
+	                        double pl_lo[2] = {}, pl_hi[2] = {}; };                     // (... their models' lowest and highest places, up)
+	// Game > Customize's preview (a board of its own, never the player's): this player's models, and the shadow at their
+	// feet, not drawn (-1 none): what's nearer their models' middle than the other's in this picture's game view (the
+	// stage's own models aside: free_cam_frame finds each player's middle, push_object leaves them out). The picture only
+	int m_hide_pl = -1;
+	// (and the free camera's view as tall as this angle's, VF4's 45 degrees: the half-angle's tangent; 0 the game's zoom)
+	void set_free_cam_view(float tan_half) { m_fc_view_tan = tan_half; }
+	float free_cam_game_zoom(int i) const { return m_fc_game_zoom[i & 1]; }
+	bool free_cam_mirrored() const { return m_fc_mirror; }   // (the world's right the game's left: free_cam_move's right is the other way)
+	float m_fc_view_tan = 0;
+	float m_pl_view[2][3] = {};
+	bool m_pl_seen[2] = { false, false };
 	std::function<void(free_cam_pose &, const free_cam_scene &)> m_fc_pilot;
 	uint8_t *eeprom() { return m_ioboard ? reinterpret_cast<uint8_t *>(m_ioboard->eeprom) : &m_dpram[0x100]; }
 	static constexpr size_t EEPROM_SIZE = 0x80;

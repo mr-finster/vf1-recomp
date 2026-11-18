@@ -896,3 +896,11 @@ T(CU_COPY_HELP, "이 룩을 다음 빈 룩에 복사하고 고릅니다.")
 T(CU_CLEAR_HELP, "이 룩을 게임 기본 차림으로 되돌리고 이름을 지웁니다.")
 T(CU_SHARE_HELP, "누구나 붙여넣을 수 있는 짧은 코드로 이 룩을 복사합니다.")
 T(CU_PASTE_HELP, "클립보드의 룩 코드를 해당 파이터의 선택된 룩에 넣습니다.")
+T(CU_STAGE_CANYON, "Canyon")   // TODO translate
+T(CU_STAGE_CITY, "City at Night")   // TODO translate
+T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
+T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
+T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
+T(CU_STAGE_DESERT, "Desert")   // TODO translate
+T(CU_STAGE_DUSK, "Dusk")   // TODO translate
+T(CU_STAGE_BEACH, "Beach")   // TODO translate

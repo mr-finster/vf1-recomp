@@ -2,6 +2,7 @@
 // Follows MAME's src/mame/sega/model1.cpp (BSD-3-Clause, copyright-holders: Olivier Galibert).
 #include <chrono>
 #include "model1.h"
+#include <mutex>
 #include <zlib.h>
 
 namespace {
@@ -41,6 +42,18 @@ model1::model1(regions &&r)
 	                                       &m_regions.pcm1, &m_regions.pcm2, &m_regions.tgp_program })
 		h = m1::state_hash(r->data(), r->size()) ^ (h * 0x100000001B3ull);
 	m_rom_hash = h;
+}
+
+model1::regions model1::pristine_regions() const
+{
+	regions r;
+	r.maincpu = m_regions.maincpu;
+	if (r.maincpu.size() >= RANDOM_ROM_END && m_rom_orig.size() == RANDOM_ROM_END - RANDOM_ROM_AT)
+		std::copy(m_rom_orig.begin(), m_rom_orig.end(), r.maincpu.begin() + RANDOM_ROM_AT);
+	r.copro_tables = m_regions.copro_tables;
+	r.polygons = m_regions.polygons;
+	r.tgp_program = m_regions.tgp_program;
+	return r;
 }
 
 void model1::power_on()
@@ -3804,6 +3817,14 @@ void model1::draw_tiles(bitmap_rgb32 &bitmap, const rectangle &cliprect, int lay
 
 void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 {
+	// (the CPU's rasterizer keeps a picture's state in statics, every board's (s_owner, s_depth_pass, s_checker...): two
+	// boards, Game > Customize's preview's beside the player's, draw one at a time, each with its own settings)
+	static std::recursive_mutex one_board;
+	std::lock_guard<std::recursive_mutex> drawing(one_board);
+	static const bool mame_raster = getenv("VF_MAME_RASTER") != nullptr;
+	s_moire_blend = m_scale > 1 && !m_arcade_shadows;
+	s_checker = m_arcade_shadows ? m_scale : 1;
+	s_hd_raster = m_scale > 1 && !mame_raster;
 	// netplay's names under the energy bars: in the tiles while this picture's drawn, then the game's put back
 	std::vector<std::pair<uint32_t, uint16_t>> undo;
 	struct put_back {

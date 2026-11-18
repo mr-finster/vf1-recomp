@@ -896,3 +896,11 @@ T(CU_COPY_HELP, "Копирует образ в следующий пустой 
 T(CU_CLEAR_HELP, "Образ возвращается к исходному, имя стирается.")
 T(CU_SHARE_HELP, "Копирует образ коротким кодом, который можно вставить.")
 T(CU_PASTE_HELP, "Ставит код из буфера на выбранный образ его бойца.")
+T(CU_STAGE_CANYON, "Canyon")   // TODO translate
+T(CU_STAGE_CITY, "City at Night")   // TODO translate
+T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
+T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
+T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
+T(CU_STAGE_DESERT, "Desert")   // TODO translate
+T(CU_STAGE_DUSK, "Dusk")   // TODO translate
+T(CU_STAGE_BEACH, "Beach")   // TODO translate
