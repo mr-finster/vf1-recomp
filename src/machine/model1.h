@@ -551,10 +551,17 @@ public:
 	// Game > Customize's preview (a board of its own, never the player's): this player's models, and the shadow at their
 	// feet, not drawn (-1 none): what's nearer their models' middle than the other's in this picture's game view (the
 	// stage's own models aside: free_cam_frame finds each player's middle, push_object leaves them out). The picture only
+	// (tests, finding where the fighter's drawn: 2 or 3, player 0 or 1 so and every fighter's own models too, their
+	// shadow still drawn)
 	int m_hide_pl = -1;
 	// (and the free camera's view as tall as this angle's, VF4's 45 degrees: the half-angle's tangent; 0 the game's zoom)
 	void set_free_cam_view(float tan_half) { m_fc_view_tan = tan_half; }
 	float free_cam_game_zoom(int i) const { return m_fc_game_zoom[i & 1]; }
+	float free_cam_zoom(int i) const { return m_fc_zoom[i & 1]; }   // (arcade pixels per unit at 1 away: across, up)
+	// (where the camera's axis falls on the screen, arcade pixels from its middle, right and down: the fight's viewport's
+	// centre and the game's view shift (VF1's isn't the middle); the last picture's)
+	float free_cam_axis(int i) const { return m_fc_axis[i & 1]; }
+	float m_fc_axis[2] = { 0, 0 };
 	bool free_cam_mirrored() const { return m_fc_mirror; }   // (the world's right the game's left: free_cam_move's right is the other way)
 	float m_fc_view_tan = 0;
 	float m_pl_view[2][3] = {};

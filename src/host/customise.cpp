@@ -115,7 +115,7 @@ void steer(float dt)
 			}
 		SDL_free(ids);
 	}
-	cam.yaw += turn * 120 * dt;
+	cam.yaw -= turn * 120 * dt;   // (VF1's yaw VF4's mirrored, customise_preview.h: turned the other way, so they turn on the screen as VF4's)
 	cam.dist += zoom * 1.6f * dt;
 	cam.height += rise * 0.9f * dt;
 	cam.clamp();
@@ -443,7 +443,7 @@ menu_page page(Host &h)
 			break;
 		case SDL_EVENT_MOUSE_MOTION:
 			if (dragging) {
-				cam.yaw += e.motion.xrel * 0.4f;
+				cam.yaw -= e.motion.xrel * 0.4f;
 				cam.height += e.motion.yrel * 0.006f;
 				cam.clamp();
 				return true;
@@ -519,6 +519,7 @@ menu_page page(Host &h)
 			r += "<div class=\"cu-stage\"><div class=\"key\">" + std::string(pad ? "View" : "Tab") + "</div><div class=\"cu-label\">" + E(tr::CU_STAGE) + "</div>";
 			r += "<div " + menu_row(STAGE, sel, "cu-tab stage") + "><span class=\"tri back\"></span>" + E(h.stage_name ? h.stage_name(it == h.stages.end() ? -1 : h.stage) : std::string(tr::CU_STAGE)) + "<span class=\"tri\"></span></div></div>";
 		}
+		r += "<div class=\"cu-shade\"></div><div class=\"cu-shade low\"></div>";
 		r += "<div class=\"cu-camhints\">" + (pad ? hint("RS", tr::HINT_ROTATE) + hint("LT/RT", tr::HINT_ZOOM) + hint("R3", tr::HINT_RESET)
 		                                       : hint("J/L", tr::HINT_ROTATE) + hint("I/K", tr::HINT_ZOOM) + hint("U/M", tr::HINT_PAN) + hint("Home", tr::HINT_RESET)) + "</div>";
 		r += "<div class=\"cu-title\">" + E(tr::G_CUSTOMISE) + "</div>";

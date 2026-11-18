@@ -21,6 +21,7 @@ constexpr int SELECT = 7, FIGHT = 9, ROUND_START = 900;
 constexpr int GAVE_UP = 900;          // (frames from the pick with no round: not this game's way)
 constexpr double FRAME_HZ = 57.524;   // (the board's: model1.h)
 constexpr float PI = 3.14159265f;
+constexpr double MIDDLE = 0.85;       // (the point looked at: a fighter's whole body's middle, up from their floor, VF4's units)
 } // namespace
 
 struct Preview::Impl
@@ -43,7 +44,9 @@ struct Preview::Impl
 	uint64_t pic_seq = 0, first_gen = 0;
 	double change_ms = 0;
 	int change_frames = 0;
-	std::atomic<float> yaw{ 135 }, dist{ 2.8f }, side{ 0 };
+	std::atomic<float> yaw{ 135 }, dist{ 2.8f }, side{ 0 }, down{ 0 }, want_aspect{ 0 };
+	std::atomic<bool> hide_all{ false };
+	int log_left = 0;         // (tests: the camera's numbers logged for a change's first pictures)
 	std::vector<uint8_t> s_select, s_ready;
 	int shown = 0;            // (the player shown: 0 costume A's, 1 B's)
 	float units = 1;          // (VF1's world units in VF4's: half the fighters' distance apart as a round starts)
@@ -74,27 +77,39 @@ struct Preview::Impl
 		if (apart < 1e-3) return;
 		fx /= apart, fz /= apart;
 		if (!units_known) { units = float(apart / 2); units_known = true; }   // (VF4's fighters start 2 apart)
-		if (getenv("VF_TEST_LOG")) { static int n = 0; if (n++ < 3) fprintf(stderr, "(test) preview: apart %.3f, middle %.3f %.3f %.3f, models from %.3f to %.3f up, the game's zoom %.1f %.1f; camera yaw %.0f distance %.2f across %.2f\n", apart, at[0], at[1], at[2], sc.pl_lo[a_pl], sc.pl_hi[a_pl], board->free_cam_game_zoom(0), board->free_cam_game_zoom(1), yaw.load(), dist.load(), side.load()); }
-		// (the player's frame: forward toward the other, (fx, fz); beside, (-fz, fx)); yaw 0 from beside, 90 from in front
+		// The fighter's own frame, measured: forward toward the other (every fighter faces them at a round's start), and
+		// beside it their right as the picture shows it ((fz, -fx) in the stage's world; the other way if the game drew
+		// that world mirrored, its axes left-handed: free_cam_mirrored, never so on its eight stages). VF1's fighters
+		// stand the other way round from VF4's, on either side of the stage (player 2 not mirrored): their chest turned
+		// to their left, so the arcade's camera shows player 1's back and player 2's chest. VF4's yaw is from their
+		// left (0), in front (90), their right (180); VF1's the mirror of it, from their right (0), so its 135 shows
+		// what VF4's does: the face and the chest, three-quarters from the front
+		const double sd = board->free_cam_mirrored() ? -1 : 1, bx = fz * sd, bz = -fx * sd;
 		const double a = yaw.load() * PI / 180, r = dist.load() * units;
-		auto wx = [&](double bx, double bz) { return at[0] + bx * fx - bz * fz; };
-		auto wz = [&](double bx, double bz) { return at[2] + bx * fz + bz * fx; };
-		// (the point looked at: 1 above their floor, as VF4's, whatever the look's parts make of their middle (the stage's
-		// world has its floor at 0: every fighter's lowest model, the feet, at 0.14 in it))
-		const double up = 1.0 * units;
-		double look[3] = { at[0], up, at[2] };
-		double eye[3] = { wx(r * std::sin(a), r * std::cos(a)), up, wz(r * std::sin(a), r * std::cos(a)) };
-		const double yw = std::atan2(look[0] - eye[0], look[2] - eye[2]);
-		// (the fighter off the middle, where the screen's picture box is: eye and aim moved together along the view's
-		// right (free_cam_move's, the world's other way when it's mirrored) by that much of the half-width seen at their
-		// distance (a 45 degree view, as wide as the picture))
-		const double sd = board->free_cam_mirrored() ? -1 : 1, shift = -side.load() * r * std::tan(22.5 * PI / 180) * p.aspect;
-		const double right[3] = { sd * std::cos(yw), 0, -sd * std::sin(yw) };
-		for (int k = 0; k < 3; k++) look[k] += shift * right[k], eye[k] += shift * right[k];
-		const double dx = look[0] - eye[0], dy = look[1] - eye[1], dz = look[2] - eye[2];
-		for (int k = 0; k < 3; k++) pose.pos[k] = eye[k];
-		pose.yaw = std::atan2(dx, dz);
-		pose.pitch = std::atan2(dy, std::sqrt(dx * dx + dz * dz));
+		const double ex = r * (std::sin(a) * fx + std::cos(a) * bx), ez = r * (std::sin(a) * fz + std::cos(a) * bz);
+		const double vx = -ex / r, vz = -ez / r;      // (the look, level: the eye at the height it looks at)
+		const double rx = sd * vz, rz = -sd * vx;     // (the picture's right in the world: free_cam_move's)
+		// Where they're put: the point looked at, their whole body's middle (their floor 0 in the stage's world, their
+		// head's top about 1.7 above: VF4's 1 above the floor is lower in VF1's smaller frame), placed where the screen
+		// wants it (across, down) as a lens is shifted: eye and point moved together across the picture and up or down,
+		// by where the game's axis falls on its screen (VF1's fight isn't drawn round the screen's middle) and where the
+		// fighter's wanted, in arcade pixels, at the fighter's distance
+		const double mid = MIDDLE * units;
+		const double zx = board->free_cam_zoom(0), zy = board->free_cam_zoom(1);
+		const double tx = side.load() * board->arcade_width() / 2.0, ty = down.load() * model1::SCREEN_H / 2.0;
+		const double s = zx > 0 ? (board->free_cam_axis(0) - tx) * r / zx : 0;
+		const double eye_y = mid - (zy > 0 ? (board->free_cam_axis(1) - ty) * r / zy : 0);
+		pose.pos[0] = at[0] + ex + s * rx;
+		pose.pos[1] = eye_y;
+		pose.pos[2] = at[2] + ez + s * rz;
+		pose.yaw = std::atan2(vx, vz);
+		pose.pitch = 0;
+		if (log_left > 0 && getenv("VF_TEST_LOG")) {
+			log_left--;
+			fprintf(stderr, "(test) preview: apart %.3f, middle %.3f %.3f %.3f, models from %.3f to %.3f up, the game's zoom %.1f %.1f, the axis %.1f %.1f px off the middle%s; camera yaw %.0f distance %.2f, the fighter at %.2f %.2f\n",
+			        apart, at[0], at[1], at[2], sc.pl_lo[a_pl], sc.pl_hi[a_pl], board->free_cam_game_zoom(0), board->free_cam_game_zoom(1),
+			        board->free_cam_axis(0), board->free_cam_axis(1), sd < 0 ? ", mirrored" : "", yaw.load(), dist.load(), side.load(), down.load());
+		}
 	}
 };
 
@@ -197,7 +212,9 @@ uint64_t Preview::stage(int number)
 }
 
 void Preview::camera(float yaw, float distance, float) { d->yaw = yaw; d->dist = distance; }
-void Preview::across(float x) { d->side = x; }
+void Preview::across(float x, float down) { d->side = x, d->down = down; }
+void Preview::shape(float aspect) { d->want_aspect = aspect; }
+void Preview::hide_both(bool on) { d->hide_all = on; }
 
 void Preview::hold(bool on)
 {
@@ -292,6 +309,7 @@ void Preview::Impl::loop()
 		// preview's own camera, the other fighter and its shadow not, the HUD off; over and over till something changes
 		b.set_drawing(true);
 		b.set_free_cam(true);
+		log_left = 3;
 		b.m_hide_pl = other;
 		int shown_frames = 0;
 		auto next = clk::now();
@@ -306,6 +324,8 @@ void Preview::Impl::loop()
 				if (want_gen != gen) break;
 			}
 			if (scene() != FIGHT) b.load_state(s_ready.data(), s_ready.size());   // (should the round go on after all)
+			if (const float wa = want_aspect.load(); wa > 0 && std::fabs(wa - b.aspect()) > 0.001f) b.set_aspect(wa);   // (the window's shape changed)
+			b.m_hide_pl = other | (hide_all ? 2 : 0);
 			work()[CLOCK] = uint8_t(ROUND_START & 0xff);
 			work()[CLOCK + 1] = uint8_t(ROUND_START >> 8);
 			frames(1);

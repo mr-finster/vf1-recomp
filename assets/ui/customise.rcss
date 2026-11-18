@@ -20,6 +20,10 @@
             display: flex; align-items: center; gap: 8dp; }
 .cu-stage .cu-label { width: auto; color: #aab3dc; }
 .cu-tab.stage { font-style: normal; font-size: 17dp; color: #e8ebf8; }
+/* (the camera's keys and the bottom line on a dark shade up from the bottom, as VF4's footer's, taller and darker: they
+   stand over the picture's floor, often bright: deepening to the keys' row, darker still under the bottom line) */
+.cu-shade { position: absolute; left: 0; right: 0; bottom: 92dp; height: 64dp; decorator: vertical-gradient(#070b1c00 #070b1cb0); }
+.cu-shade.low { bottom: 0; height: 92dp; decorator: vertical-gradient(#070b1cb0 #070b1ce8); }
 .cu-camhints { position: absolute; left: 640dp; right: 0; bottom: 48dp; height: 44dp; padding-right: 28dp; display: flex; justify-content: flex-end;
 	align-items: center; gap: 22dp; font-size: 16dp; font-weight: 500; color: #d8ddf5; }
 .cu-wait { position: absolute; left: 0; right: 0; top: 330dp; text-align: center; font-size: 22dp; font-weight: 500; color: #aeb7e0; }

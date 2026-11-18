@@ -29,11 +29,19 @@ public:
 	uint64_t want(int fighter, int costume, const looks::Look &look);
 	// The stage behind them (0-7: the fight's own numbers, NEXT_STAGE's); a change loads and picks again
 	uint64_t stage(int number);
-	// The camera, round the fighter: yaw in degrees (0 from their left side, 90 from in front; the other fighter left
-	// out of the picture), distance (2.8 shows them whole; VF4's units, scaled to VF1's), height (unused: the host's)
+	// The camera, round the fighter: yaw in degrees (0 from their right side, 90 from in front, 180 their left, VF4's
+	// mirrored, as VF1's fighters stand: 135, VF4's first view, their face and chest three-quarters from the front; the
+	// other fighter left out of the picture), distance (2.8 shows them whole; VF4's units, scaled to VF1's), height
+	// (unused: the host's)
 	void camera(float yaw, float distance, float height);
-	// Where across the picture the fighter stands: -1 the left edge, 0 the middle, 1 the right
-	void across(float x);
+	// Where in the picture the fighter stands, their whole body's middle: across, -1 the left edge, 0 the middle, 1 the
+	// right; down, -1 the top, 1 the bottom (the camera moved with them, as a lens is shifted: the picture's still full,
+	// the fighter seen from the same angle; Customize's screen puts them in its picture box, beside its panel)
+	void across(float x, float down = 0);
+	// The picture's shape (the window's, 4:3 to 21:9): a change draws the next picture so
+	void shape(float aspect);
+	// (tests: the fighter shown not drawn, their shadow still, to find where they were, comparing two pictures)
+	void hide_both(bool on);
 	// The newest picture, if newer than `seq` (which it updates): 0x00RRGGBB
 	bool picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq);
 	// Held, it stops between pictures (the screen closed)

@@ -1322,6 +1322,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 		const float *T = m_view->translation;
 		auto d2 = [&](const float *p) { float s = 0; for (int k = 0; k < 3; k++) s += (T[9 + k] - p[k]) * (T[9 + k] - p[k]); return s; };
 		if (d2(m_pl_view[m_hide_pl & 1]) < d2(m_pl_view[(m_hide_pl & 1) ^ 1])) return;
+		if (m_hide_pl > 1 && (m_build_models[0].count(poly_adr) || m_build_models[1].count(poly_adr))) return;
 	}
 	dump_part(tex_adr, poly_adr, size);
 	// Protect against bad data when attacking a super destroyer
@@ -2348,12 +2349,14 @@ void model1::free_cam_frame()
 	// isn't the stage's, the fighters' and their shadows', drawn before the stage)
 	std::vector<std::array<float, 3>> bodies, own[2];   // (own: each player's models alone, for a path and Customize's preview)
 	m_pl_seen[0] = m_pl_seen[1] = false;
+	float vp_c[2] = { SCREEN_W / 2.0f, SCREEN_H / 2.0f }, vp_t[2] = { m_view->viewx, m_view->viewy };   // (the axis's place: free_cam_axis)
 	for (int n = 0; n < 0x8000; n++) {
 		const int type = readi(off);
 		if (type == 0) off += 2;
 		else if (type == 1 || type == 0x41) {
 			const uint32_t poly = readi(off + 4) & 0x7fffff;
 			if (type == 1 && full && !stage_model(poly) && (m_fc_pilot || m_hide_pl >= 0)) {
+				m_fc_axis[0] = vp_c[0] + vp_t[0] - SCREEN_W / 2.0f, m_fc_axis[1] = vp_c[1] - vp_t[1] - SCREEN_H / 2.0f;
 				float blended[12];
 				m_replay_slot = slot;
 				const float *use = m_replaying && smooth_matrix(poly, blended) ? blended : mat;
@@ -2371,11 +2374,16 @@ void model1::free_cam_frame()
 			off += 8;
 		}
 		else if (type == 2) off = skip_direct(off);
-		else if (type == 3) { full = fc_full_view(readi16(off + 8), readi16(off + 12), 383 - (readi16(off + 14) - 39), 383 - (readi16(off + 10) - 39)); off += 16; }
+		else if (type == 3) {
+			full = fc_full_view(readi16(off + 8), readi16(off + 12), 383 - (readi16(off + 14) - 39), 383 - (readi16(off + 10) - 39));
+			vp_c[0] = readi16(off + 4), vp_c[1] = float(383 - (readi16(off + 6) - 39));
+			off += 16;
+		}
 		else if (type == 4) off += 6 + (readi(off + 4) + 1) * 2;
 		else if (type == 5 || type == 6) off += 6 + readi(off + 4) * 2;
 		else if (type == 7 || type == 8) off += 4;
-		else if (type == 9 || type == 0xc) off += 6;
+		else if (type == 0xc) { vp_t[0] = readf(off + 2), vp_t[1] = readf(off + 4); off += 6; }
+		else if (type == 9) off += 6;
 		else if (type == 0xa) off += 8;
 		else if (type == 0xb) { for (int i = 0; i < 12; i++) mat[i] = readf(off + 2 + 2 * i); slot++; off += 26; }
 		else break;   // (0xf: the end)

@@ -2103,11 +2103,11 @@ int main(int argc, char **argv)
 				const std::string name = std::string("customize_") + CAT[c] + (c == 1 || c == 2 ? "_" + std::to_string(t) : "") + ".png";
 				for (int i = 0; i < 4; i++) shot("", w, h);
 				shot(name.c_str(), w, h);
-				// (none over another's words; but the panel's shade, under everything, and a chip's number on its own
-				// colour in its corner, as VF4's, are meant)
+				// (none over another's words; but the panel's shade and the bottom's, under everything, and a chip's
+				// number on its own colour in its corner, as VF4's, are meant)
 				int n = 0;
 				for (const std::string &x : gm.clashes())
-					if (x.rfind("#.cu-fade over", 0) && x.rfind("#.cu-swatch over", 0)) { check(false, (name + ": " + x).c_str()); n++; }
+					if (x.rfind("#.cu-fade over", 0) && x.rfind("#.cu-swatch over", 0) && x.rfind("#.cu-shade", 0)) { check(false, (name + ": " + x).c_str()); n++; }
 				if (!n) printf("ok   %s: no words over others\n", name.c_str());
 			}
 		const looks::Look &lau = book.profiles[0].worn(2);

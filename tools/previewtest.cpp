@@ -21,7 +21,7 @@ int main(int argc, char **argv)
 	if (const char *s = getenv("VF_SCALE")) pv.scale = atoi(s);
 	const auto t0 = std::chrono::steady_clock::now();
 	pv.open(load_regions(argv[1]));
-	if (const char *a = getenv("VF_ACROSS")) pv.across(float(atof(a)));   // (the fighter where the screen's box puts them: 0.5)
+	if (const char *a = getenv("VF_ACROSS")) pv.across(float(atof(a)), getenv("VF_DOWN") ? float(atof(getenv("VF_DOWN"))) : 0);   // (where the screen's box puts them at 16:9: 0.5, -0.128)
 	auto ms = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
 	auto wait_for = [&](uint64_t gen, std::vector<uint32_t> &px, int &w, int &h) {
 		for (int i = 0; i < 6000; i++) {
@@ -31,6 +31,112 @@ int main(int argc, char **argv)
 		}
 		return false;
 	};
+	// VF_CAMCHECK=fighter:costume:stage,... : each one shown as made, at the yaws VF_YAWS (135 if none), its picture
+	// kept and where the fighter is in it (the picture without them compared, their shadow drawn in both)
+	if (const char *cc = getenv("VF_CAMCHECK")) {
+		std::vector<float> yaws;
+		for (const char *y = getenv("VF_YAWS") ? getenv("VF_YAWS") : "135"; *y;) {
+			char *e = nullptr;
+			yaws.push_back(strtof(y, &e));
+			y = *e ? e + 1 : e;
+		}
+		const float dist = getenv("VF_DIST") ? float(atof(getenv("VF_DIST"))) : 2.8f;
+		auto fresh = [&](std::vector<uint32_t> &px, int &w, int &h) {
+			uint64_t seq = 0;
+			std::this_thread::sleep_for(std::chrono::milliseconds(200));
+			for (int i = 0; i < 500; i++) {
+				if (pv.picture(px, w, h, seq)) { std::this_thread::sleep_for(std::chrono::milliseconds(60)); pv.picture(px, w, h, seq); return true; }
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			}
+			return false;
+		};
+		int bad = 0;
+		for (const char *q = cc; *q;) {
+			int f = 0, c = 0, st = 7, used = 0;
+			if (sscanf(q, "%d:%d:%d%n", &f, &c, &st, &used) < 3) break;
+			q += used;
+			if (*q == ',') q++;
+			pv.stage(st);
+			pv.camera(yaws[0], dist, 0);
+			std::vector<uint32_t> a, b;
+			int w = 0, h = 0;
+			if (!wait_for(pv.want(f, c, looks::Look{}), a, w, h)) { fprintf(stderr, "previewtest: %d:%d:%d never showed\n", f, c, st); bad++; continue; }
+			for (float yaw : yaws) {
+				pv.camera(yaw, dist, 0);
+				// (four pictures in a row each way: the stage's dither and its rows' changes, frame by frame, in both)
+				auto run_of = [&](std::vector<std::vector<uint32_t>> &v) {
+					v.assign(4, {});
+					if (!fresh(v[0], w, h)) return false;
+					uint64_t seq = 0;
+					pv.picture(v[0], w, h, seq);
+					for (size_t k = 1; k < v.size(); k++)
+						for (int i = 0; !pv.picture(v[k], w, h, seq); i++) {
+							if (i > 1000) return false;
+							std::this_thread::sleep_for(std::chrono::milliseconds(1));
+						}
+					return true;
+				};
+				std::vector<std::vector<uint32_t>> as, bs;
+				if (!run_of(as)) { bad++; continue; }
+				pv.hide_both(true);
+				if (!run_of(bs)) { bad++; continue; }
+				pv.hide_both(false);
+				a = as[0], b = bs[0];
+				const std::vector<uint32_t> &b2 = bs[1];
+				// (the fighter's pixels: in every picture with them different from every one without, the whole round
+				// them too (an edge's dither); then the largest piece)
+				auto in = [&](size_t j) {
+					for (const auto &x : as)
+						for (const auto &y : bs)
+							if (x[j] == y[j]) return false;
+					return true;
+				};
+				std::vector<int> part(a.size(), 0);
+				for (int y = 1; y + 1 < h; y++)
+					for (int x = 1; x + 1 < w; x++) {
+						const size_t i = size_t(y) * w + x;
+						if (in(i) && in(i - 1) && in(i + 1) && in(i - size_t(w)) && in(i + size_t(w))) part[i] = -1;
+					}
+				int x0 = w, x1 = -1, y0 = h, y1 = -1;
+				size_t best = 0;
+				std::vector<size_t> todo;
+				for (size_t i0 = 0; i0 < part.size(); i0++) {
+					if (part[i0] != -1) continue;
+					int bx0 = w, bx1 = -1, by0 = h, by1 = -1;
+					size_t n = 0;
+					todo.assign(1, i0);
+					part[i0] = 1;
+					while (!todo.empty()) {
+						const size_t i = todo.back();
+						todo.pop_back();
+						n++;
+						const int x = int(i % size_t(w)), y = int(i / size_t(w));
+						bx0 = std::min(bx0, x), bx1 = std::max(bx1, x), by0 = std::min(by0, y), by1 = std::max(by1, y);
+						for (int dy = -2; dy <= 2; dy++)   // (pieces 2 apart one: a thin wrist's or a weapon's gap)
+							for (int dx = -2; dx <= 2; dx++) {
+								const int xx = x + dx, yy = y + dy;
+								if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+								const size_t j = size_t(yy) * w + xx;
+								if (part[j] == -1) { part[j] = 1; todo.push_back(j); }
+							}
+					}
+					if (n > best) best = n, x0 = bx0, x1 = bx1, y0 = by0, y1 = by1;
+				}
+				char name[64];
+				snprintf(name, sizeof name, "f%d_c%d_s%d_y%03d", f, c, st, int(yaw));
+				write_png((out + "/" + name + ".png").c_str(), a.data(), w, h);
+				if (getenv("VF_MASKS")) {   // (the pixels counted as the fighter's, white)
+					std::vector<uint32_t> mk(a.size());
+					for (size_t i = 0; i < a.size(); i++) mk[i] = a[i] != b[i] && b[i] == b2[i] ? 0xffffff : a[i] != b[i] ? 0xff0000 : 0;
+					write_png((out + "/" + name + "_mask.png").c_str(), mk.data(), w, h);
+				}
+				if (x1 < 0) { printf("%s: no fighter seen\n", name); bad++; continue; }
+				printf("%s: %d x %d, the fighter from %.3f to %.3f across, %.3f to %.3f down (middle %.3f, %.3f)\n", name, w, h, double(x0) / w, double(x1 + 1) / w,
+				       double(y0) / h, double(y1 + 1) / h, (x0 + x1 + 1) / 2.0 / w, (y0 + y1 + 1) / 2.0 / h);
+			}
+		}
+		return bad ? 1 : 0;
+	}
 	struct Ask { int fighter, costume; looks::Look look; std::string name; };
 	std::vector<Ask> asks;
 	if (codes.empty()) {

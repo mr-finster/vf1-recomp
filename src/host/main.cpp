@@ -2815,7 +2815,7 @@ int main(int argc, char **argv)
 	int preview_w = 0, preview_h = 0, preview_said = -1;
 	uint64_t preview_seq = 0, preview_drawn = 0;
 	std::vector<uint32_t> preview_px;
-	float preview_zoom = 1, preview_pan = 0, preview_side = 0;
+	float preview_zoom = 1, preview_pan = 0, preview_side = 0, preview_down = 0, preview_shape = 0;
 	auto start_preview = [&] {
 		if (preview || getenv("VF_TEST_NO_PREVIEW")) return;   // (tests: the screen without its picture)
 		preview = std::make_unique<customise_preview::Preview>();
@@ -2896,16 +2896,20 @@ int main(int argc, char **argv)
 		// the picture as large as covers the window, then nearer than 1.6 enlarged round the fighter, moved up or down
 		const float cover = std::max(whole.w / preview_w, whole.h / preview_h) * preview_zoom;
 		const float dw = preview_w * cover, dh = preview_h * cover;
-		const float px = preview_w / 2.0f * (1 + preview_side), py = preview_h / 2.0f;
+		const float px = preview_w / 2.0f * (1 + preview_side), py = preview_h / 2.0f * (1 + preview_down);
 		float dx = fx - px * cover, dy = fy - py * cover + preview_pan * (dh - whole.h) / 2;
 		dx = std::clamp(dx, whole.w - dw, 0.0f);
 		dy = std::clamp(dy, whole.h - dh, 0.0f);
 		const SDL_FRect dst{ dx, dy, dw, dh };
 		SDL_RenderTexture(r, preview_tex, nullptr, &dst);
-		{   // (the fighter's place across the picture, for the camera: where fx falls in it at zoom 1)
+		{   // (the fighter's place in the picture, for the camera: where the box's middle falls in it at zoom 1; the
+			// picture's shape the window's, should it be made another)
 			const float c1 = std::max(whole.w / preview_w, whole.h / preview_h);
-			const float want = std::clamp((fx - (whole.w - preview_w * c1) / 2) / (preview_w * c1) * 2 - 1, -0.9f, 0.9f);
-			if (want != preview_side) { preview_side = want; preview->across(want); }
+			const float x = std::clamp((fx - (whole.w - preview_w * c1) / 2) / (preview_w * c1) * 2 - 1, -0.9f, 0.9f);
+			const float y = std::clamp((fy - (whole.h - preview_h * c1) / 2) / (preview_h * c1) * 2 - 1, -0.9f, 0.9f);
+			if (x != preview_side || y != preview_down) { preview_side = x, preview_down = y; preview->across(x, y); }
+			const float shape = std::clamp(whole.w / std::max(1.0f, whole.h), 4.0f / 3, 21.0f / 9);
+			if (std::fabs(shape - preview_shape) > 0.01f) { preview_shape = shape; preview->shape(shape); }
 		}
 		if (st < 2) {   // (a change on its way: the last picture dimmed lightly, a spinner over it, so it never looks stuck)
 			SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
