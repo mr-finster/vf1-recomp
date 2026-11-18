@@ -903,3 +903,7 @@ T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
 T(CU_STAGE_DESERT, "Desert")   // TODO translate
 T(CU_STAGE_DUSK, "Dusk")   // TODO translate
 T(CU_STAGE_BEACH, "Beach")   // TODO translate
+T(CU_RESTART_ON_NOW, "The game restarts to put your looks on, as the menu closes")   // TODO translate
+T(CU_RESTART_OFF_NOW, "The game restarts to take your looks off, as the menu closes")   // TODO translate
+T(CU_RESTART_ON_LATER, "The game restarts to put your looks on when it's back at its title")   // TODO translate
+T(CU_RESTART_OFF_LATER, "The game restarts to take your looks off when it's back at its title")   // TODO translate

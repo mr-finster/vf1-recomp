@@ -145,6 +145,7 @@ enum class hotkey { none, menu, scale, aspect };
 // is 3 in its test menu but also for a few frames of attract, so the test menu counts as up only
 // when the test button was pressed in the last 3 s and the mode has stayed 3 for half a second.
 int g_test_frames = 0;
+bool g_test_menu_up = false;   // (the game's test menu up, as below)
 bool g_test_pending = false;   // the menu's Service menu: pressed once the game is past its boot (a restart first)
 
 // Testing: VF_TEST_RAM_LOG=file: the work RAM hashed every 30 game frames, and the game's mode (a display setting
@@ -355,6 +356,7 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 	mode3_frames = mode3 ? mode3_frames + 1 : 0;
 	if (!in_test && test_ago < 180 && mode3_frames >= 30) in_test = true;
 	if (in_test && !mode3) { in_test = false; g_left_test_menu = true; }
+	g_test_menu_up = in_test;
 	if (in_test) {
 		const bool down = (in[1] | in[2]) & PL_DOWN, start = in[0] & (IN0_START1 | IN0_START2);
 		if (down && !down_was) service_frames = 6;
@@ -2398,12 +2400,22 @@ int main(int argc, char **argv)
 	// Reset (the menu, F3): the menu closes, a paused game unpauses, and the screen goes black at
 	// once while the boot runs unseen (a few seconds on a slow machine), not the last picture held.
 	// the arcade settings as their page opened (and the ring): see arcade_page
-	std::optional<std::array<int, 12>> assign_before;
+	std::optional<std::array<int, 13>> assign_before;
+	// Game > Customize's looks need Random fighter's machinery (its code patches: the native code made again, which only
+	// a restart can take on, its stack the old code's): the first look worn, or the last taken off, restarts the game,
+	// but only at its title (the attract, its demo fights too: the scene 3, a game's 6 to 9); in a game, once it's
+	// back there, the game over. Never in the test menu
+	bool looks_pending = false;
+	auto in_a_game = [&] { return m.work_ram()[0x1138] != 3 || g_test_menu_up; };
+	static const bool log_playing = getenv("VF_TEST_LOOKS_LOG") != nullptr;   // (tests: the scene and the game's mode as they change)
+	bool looks_told = false;   // (Customize's notice of that restart up)
 	auto reset_game = [&](bool keep_coins = true) {
 		// (never on a match's board: the host's backup booted, the same on both sides; end_match gives this player's
 		// back first)
 		if (g_match_board) { fprintf(stderr, "(no restart: an online match's board)\n"); return; }
 		assign_before.reset();   // a restart applies them
+		looks_pending = false;   // (and the looks' machinery: its notice done with)
+		if (std::exchange(looks_told, false)) menu.toast("");
 		if (keep_coins) keep_arcade_coins();     // (Arcade: as the service menu may have left them)
 		menu.close();
 		paused = false;
@@ -2806,7 +2818,14 @@ int main(int argc, char **argv)
 		book.save(looks_path);   // (every change kept at once, as VF4's)
 		cfg.looks_on = book.any();
 		cfg.random_now();
-		if (cfg.random_fighter) apply_looks();   // (worn from the next pick; the machinery's turning on or off restarts the game as the menu closes)
+		if (m.m_random_fighter) apply_looks();   // (worn from the next pick, as made when the last's taken off; the machinery not on yet, at its restart)
+		// (the machinery to be turned on or off: the restart said at once, when it'll come; said again if it changes)
+		const bool want = cfg.random_fighter > 0, later = in_a_game();
+		if (want != m.m_random_fighter) {
+			menu.toast(std::string(want ? (later ? tr::CU_RESTART_ON_LATER : tr::CU_RESTART_ON_NOW) : (later ? tr::CU_RESTART_OFF_LATER : tr::CU_RESTART_OFF_NOW)), 6);
+			looks_told = true;
+		}
+		else if (std::exchange(looks_told, false)) menu.toast("");
 	};
 	// (the picture: a second board of the game, customise_preview.h, started when the Game page first opens, so it's
 	// ready by the time Customize is, and held while the screen isn't shown)
@@ -2960,16 +2979,17 @@ int main(int argc, char **argv)
 	// so closing the menu after changing one restarts it (only if something is different) ----
 	using ga = model1::game_assignment;
 	constexpr int N_ASSIGN = 6;
-	static_assert(std::tuple_size_v<decltype(assign_before)::value_type> == N_ASSIGN + 6);
+	static_assert(std::tuple_size_v<decltype(assign_before)::value_type> == N_ASSIGN + 7);
 	auto assignments_now = [&] {
-		std::array<int, N_ASSIGN + 6> v;
+		std::array<int, N_ASSIGN + 7> v;
 		for (int i = 0; i < N_ASSIGN; i++) v[i] = m.assignment(ga(i));
 		v[N_ASSIGN] = cfg.ring;
 		v[N_ASSIGN + 1] = cfg.akira_slot;   // (Cheats: read as a fight loads, so it restarts too)
 		v[N_ASSIGN + 2] = cfg.ring_cheat;
 		v[N_ASSIGN + 3] = cfg.no_time_limit;   // (an instruction of the game's: a restart recompiles it)
-		v[N_ASSIGN + 4] = (cfg.random_fighter != 0) * 2 + cfg.random_cpu;
+		v[N_ASSIGN + 4] = (!cfg.random_player[0].empty() || !cfg.random_player[1].empty() || cfg.random_cpu) * 2 + cfg.random_cpu;
 		v[N_ASSIGN + 5] = int(std::hash<std::string>{}(cfg.random_player[0] + "/" + cfg.random_player[1]));   // (each player's fighter)
+		v[N_ASSIGN + 6] = cfg.random_fighter != 0;   // (the last: the looks' machinery, which waits for no one playing)
 		return v;
 	};
 	note_restart = [&] { if (!assign_before) assign_before = assignments_now(); };
@@ -4865,9 +4885,21 @@ int main(int argc, char **argv)
 			}
 			// the arcade settings are read as the game starts: restart it if one is different
 			if (assign_before) {
-				const bool changed = *assign_before != assignments_now();
+				const auto now = assignments_now();
+				const bool changed = !std::equal(now.begin(), now.end() - 1, assign_before->begin());
+				const bool machinery = now.back() != assign_before->back() && (cfg.random_fighter > 0) != m.m_random_fighter;
 				assign_before.reset();
-				if (changed) reset_game();   // (the cheats' code patches with it)
+				if (changed || (machinery && !in_a_game())) {   // (the cheats' code patches with it)
+					const uint64_t t0 = SDL_GetTicksNS();
+					reset_game();
+					if (!changed) fprintf(stderr, "Customize: the game restarted for the looks (at its title), in %.0f ms\n", double(SDL_GetTicksNS() - t0) / 1e6);
+				}
+				else if (machinery) {   // (below; said again over the game)
+					looks_pending = true;
+					menu.toast(std::string(cfg.random_fighter > 0 ? tr::CU_RESTART_ON_LATER : tr::CU_RESTART_OFF_LATER), 5);
+					looks_told = true;
+					fprintf(stderr, "Customize: the looks' restart held till the game's back at its title\n");
+				}
 			}
 			if (fc_menu != fc_on) set_free_cam(fc_menu, false);   // (Display > Free camera: as the menu closes)
 			pstate[0] = pstate[1] = pad_state{};   // the button that closed it isn't a move
@@ -4877,6 +4909,22 @@ int main(int argc, char **argv)
 			for (pad_state &s : pstate) s.menu_was = s.touch_was = s.sticks_was = true;
 		}
 		if (preview && SDL_GetTicks() - preview_drawn > 500) preview->hold(true);   // (Customize's screen not shown: its board stops)
+		// (the looks' machinery put on or taken off in a game: the restart once it's back at its title, the game over;
+		// not on an online match's board, nor while one's being made)
+		if (log_playing) {
+			static int was = -1;
+			const int now = m.work_ram()[0x1138] | m.game_mode() << 8;
+			if (now != was) fprintf(stderr, "(test) scene %d, mode %d, in a game %d, pending %d, frame %llu\n", m.work_ram()[0x1138], m.game_mode(), in_a_game(), looks_pending, (unsigned long long)m.frame_number());
+			was = now;
+		}
+		if (looks_pending && !menu.is_open() && !g_match_board && online.phase() == Online::Phase::off && !in_a_game()) {
+			looks_pending = false;
+			if ((cfg.random_fighter > 0) != m.m_random_fighter) {
+				const uint64_t t0 = SDL_GetTicksNS();
+				reset_game();
+				fprintf(stderr, "Customize: the game restarted for the looks, back at its title, in %.0f ms\n", double(SDL_GetTicksNS() - t0) / 1e6);
+			}
+		}
 		if (game_stopped()) restart_clock();   // (no catching up afterwards)
 		if (!game_stopped()) {
 			// Run the game by its clock (frame_clock): the frames it has passed, however often the
