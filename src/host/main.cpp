@@ -10,6 +10,7 @@
 #include "online.h"
 #include "present_rate.h"
 #include "links.h"
+#include "data_folder.h"
 #include "text.h"
 #include "chime.h"
 #include "coin_sound.h"
@@ -178,6 +179,9 @@ bool g_test_pending = false;   // the menu's Service menu: pressed once the game
 // Testing: VF_TEST_FREECAM="on@N,yaw@N=deg,pitch@N=deg,move@N=fwd,right,up,reset@N,pause@N,shot@N,off@N": the free
 // camera at those passes (N): on, turned (degrees, right and up), moved (the game's units, along its look, across,
 // up), back to the game's camera, P (the pause, on or off), the picture as shown to build/freecam_N.png, off.
+// Testing: VF_DATA=dir: the data folder (no copy of the zips kept: VF_KEEP=dir a folder for it); VF1_SYSTEM_DATA=dir:
+// the user data folder, in SDL_GetPrefPath's place; VF_DATA_OS=windows|mac: the data folder chosen by that system's
+// rules (data_folder.h: the program's by default, the user data folder's brought over the first time).
 // Testing: VF_SCRIPT=file plays a vfscript-style script of inputs (wait, press, hold, release, mash,
 // pokenv; rec and stop mark what VF_CAPTURE=dir saves: every picture shown, as the player sees it),
 // one step per game frame, so the real game loop can be checked at a point deep in a play.
@@ -885,8 +889,8 @@ struct settings
 // beside it (the real I/O board's program) comes along too; without it the stand-in board runs.
 // Only those two zips are ever read, so a roms folder shared with other games, or a wrong pick,
 // can't get in the way. Returns false if they cancel (or there's no way to pick a file).
-// A folder of its own (a "roms" folder next to the program: the Steam Deck's, a portable Windows
-// one) is new with each update unpacked somewhere new, so the zips are kept in the player's data
+// A folder of its own (a "roms" folder next to the program on Linux: the Steam Deck's package's)
+// is new with each update unpacked somewhere new, so the zips are kept in the player's data
 // folder too (`keep`: SDL's pref path) and looked for there when the folder's own roms/ has none:
 // an update no longer asks for the game again.
 // A file copied whole: to a temporary name, then renamed (std::filesystem::copy_file left an empty
@@ -915,7 +919,8 @@ static bool copy_whole(const std::filesystem::path &from, const std::filesystem:
 // first and only read: nothing is copied out of it or kept elsewhere. Without the set there, the
 // usual places are tried next; a set chosen with the picker then is copied into that folder (where
 // the next start looks), not into the data folder.
-bool first_launch(const std::string &data, const std::string &keep, const std::string &folder, model1::regions &out, std::string &first_link)
+bool first_launch(const std::string &data, const std::string &keep, const std::string &folder, model1::regions &out, std::string &first_link,
+                  const std::string &also = std::string())
 {
 	namespace fs = std::filesystem;
 	const fs::path own = fs::path(data) / "roms";
@@ -972,6 +977,16 @@ bool first_launch(const std::string &data, const std::string &keep, const std::s
 			romset::result r = romset::load(before);
 			if (r.ok) { fprintf(stderr, "the game from %s\n", kept.string().c_str()); out = std::move(r.regions); return true; }
 			fprintf(stderr, "the game kept in %s: %s\n", kept.string().c_str(), r.error.c_str());
+		}
+	}
+	// the program's folder the data folder by default (data_folder.h): an earlier version's set in the user data folder's
+	// roms (`also`), read there, never copied
+	if (!also.empty() && fs::path(also) != roms && fs::path(also) != own) {
+		std::vector<std::string> before = zips_in(also);
+		if (!before.empty()) {
+			romset::result r = romset::load(before);
+			if (r.ok) { fprintf(stderr, "the game from %s (the user data folder's: read there, not copied)\n", also.c_str()); out = std::move(r.regions); return true; }
+			fprintf(stderr, "the game in %s: %s\n", also.c_str(), r.error.c_str());
 		}
 	}
 	if (getenv("VF_HIDDEN")) { fprintf(stderr, "%sno game found in %s (hidden: no picker)\n", problem.c_str(), roms.string().c_str()); return false; }   // testing
@@ -1059,32 +1074,18 @@ std::string program_folder()
 	}
 	return b;
 }
-// Portable mode, as the player asks for it: a file named portable.txt beside the program, or in the
-// folder above it (its name as found, else null). Any contents; "portable" and Windows' portable.txt.txt (a New Text Document
-// renamed with its extension hidden) count too.
-const char *portable_marker(const std::string &folder)
+// The data folder's note on screen (data_folder.h): the user data folder, as the program's couldn't be used; or what
+// was brought from it
+tr::line data_notice(const data_folder::Choice &c)
 {
-	if (folder.empty()) return nullptr;
-	// beside the program, or the folder above it: the download unzips into a folder of its own,
-	// and a portable.txt put in the folder it was unzipped to ("the main folder") went unseen
-	// (2026-10-16, a player's report). Looked for with SDL (UTF-8 names, as on a drive whose
-	// folders have accents), not std::filesystem (Windows' code page there).
-	std::string up = folder;
-	while (!up.empty() && (up.back() == '/' || up.back() == '\\')) up.pop_back();
-	const size_t cut = up.find_last_of("/\\");
-	up = cut == std::string::npos ? std::string() : up.substr(0, cut + 1);
-	static const char *const NAMES[] = { "portable.txt", "portable", "portable.txt.txt" };
-	static const char *const BESIDE[] = { "portable.txt beside the program", "portable beside the program", "portable.txt.txt beside the program" };
-	static const char *const ABOVE[] = { "portable.txt in the folder above", "portable in the folder above", "portable.txt.txt in the folder above" };
-	for (int above = 0; above < 2; above++) {
-		const std::string &dir = above ? up : folder;
-		if (dir.empty()) continue;
-		for (int k = 0; k < 3; k++) {
-			SDL_PathInfo info;
-			if (SDL_GetPathInfo((dir + NAMES[k]).c_str(), &info) && info.type == SDL_PATHTYPE_FILE) return above ? ABOVE[k] : BESIDE[k];
-		}
+	switch (c.why) {
+	case data_folder::Reason::hidden_copy: return tr::DATA_USER_HIDDEN_COPY;
+	case data_folder::Reason::system_folder: return tr::DATA_USER_SYSTEM;
+	case data_folder::Reason::not_writable: return tr::DATA_USER_LOCKED;
+	case data_folder::Reason::no_room: return tr::DATA_USER_NO_ROOM;
+	case data_folder::Reason::copy_failed: return tr::DATA_USER_COPY_FAILED;
+	default: return c.copied.empty() ? tr::line() : tr::line(tr::DATA_COPIED);
 	}
-	return nullptr;
 }
 
 // The menu's files: next to the program in a package, else the source tree's assets/.
@@ -1182,32 +1183,30 @@ int main(int argc, char **argv)
 	// saves and backgrounds/.
 	if (const char *sc = getenv("VF_SCRIPT")) load_script(sc);
 	model1::regions game;
-	const char *portable = nullptr;   // (portable mode: the marker's name)
+	data_folder::Choice where;   // (the data folder: which, and why: data_folder.h)
 	{
 		std::error_code ec;
 		if (std::filesystem::exists(dir + "/maincpu.bin", ec)) {
 			game = load_regions(dir);
 		} else {
-			// portable mode (a file named portable.txt beside the program, or beside a Mac's .app)
-			// keeps everything in the program's folder and nothing anywhere else: not even the
-			// user data folder made (SDL_GetPrefPath makes it), nor a copy of the zips kept there.
-			// Else a "roms" folder next to the program (the Steam Deck package) keeps the rest
-			// there, the zips also kept in the player's data folder; else the player's data folder.
-			const char *base = SDL_GetBasePath();
-			const std::string here = base ? std::string(base) : std::string();
-			const std::string home = program_folder();
-			portable = portable_marker(home);
-			char *pref = portable ? nullptr : SDL_GetPrefPath(nullptr, "Virtua Fighter Recomp");
-			std::string keep = pref ? pref : "";                                 // (the zips kept across updates)
-			if (getenv("VF_DATA")) keep.clear();                                 // (testing: the player's own left alone)
-			if (const char *k = getenv("VF_KEEP"); k && !portable) keep = k;     // testing: another user's data folder
-			if (getenv("VF_DATA")) dir = getenv("VF_DATA");                     // testing
-			else if (portable) dir = home;
-			else if (!here.empty() && std::filesystem::is_directory(here + "roms", ec)) dir = here;
-			else dir = pref ? pref : ".";
-			SDL_free(pref);
-			while (!keep.empty() && keep.back() == '/') keep.pop_back();
-			while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\') && dir[dir.size() - 2] != ':') dir.pop_back();   // (but a drive's root)
+			// The data folder (data_folder.h): on Windows and a Mac the program's folder (a Mac app's: the folder the .app
+			// is in), unless it can't be (not writable, a system folder, macOS's hidden copy of a downloaded app): then the
+			// user data folder, said once; the first time the program's is used, an earlier version's settings and saves
+			// in the user data folder brought over (its zips read there). Linux as before: a "roms" folder next to the
+			// program (the Steam Deck package) keeps the rest there, the zips also kept in the player's data folder; else
+			// the player's data folder. A portable.txt keeps everything in the program's folder and nothing anywhere else
+			// (not even the user data folder made), a userdata.txt everything in the user data folder.
+			static const data_folder::Game GAME = {
+				"Virtua Fighter Recomp", "VF_DATA", "VF1_SYSTEM_DATA", nullptr,
+				{ "settings.ini", "nvram.sav", "eeprom.sav", "eeprom_93c46.sav", "ranking_names.txt", "gamecontrollerdb.txt", "looks.ini" },
+				{ "backgrounds", "icons" },
+				{ "roms_folder" },
+				true,   // (the Steam Deck package: a copy of the zips kept in the user data folder)
+			};
+			where = data_folder::choose(GAME);
+			dir = where.folder;
+			std::string keep = where.keep;                                                       // (the zips kept across updates)
+			if (const char *k = getenv("VF_KEEP"); k && where.why != data_folder::Reason::portable_marker) keep = k;   // testing: another user's data folder
 			// a link with the game already running (Windows, Linux): handed to it, and this copy's done, before its
 			// log.txt is opened (the running copy's left as it is)
 			if (!arg_link.empty() && links::hand_over(dir, arg_link)) return 0;
@@ -1225,9 +1224,7 @@ int main(int argc, char **argv)
 			// the log's first line: which build (as the menu's footer), and where it runs
 			fprintf(stderr, "Virtua Fighter Recomp %s%s%s%s (%s, online %s) on %s, %d logical processors, %d MB of memory\n", VF_VERSION, *BUILD_MARK ? " (" : "", BUILD_MARK, *BUILD_MARK ? ")" : "", *VF_DATE ? VF_DATE : "no date",
 					vf1net::online_version(VF_VERSION).c_str(), SDL_GetPlatform(), SDL_GetNumLogicalCPUCores(), SDL_GetSystemRAM());
-			if (portable) fprintf(stderr, "portable (%s): everything in %s\n", portable, dir.c_str());
-			else if (home.find("/AppTranslocation/") != std::string::npos)   // (macOS runs a downloaded app from a hidden copy until it's moved)
-				fprintf(stderr, "run from macOS's hidden copy of the app (App Translocation): a portable.txt beside it isn't seen until the app is moved with the Finder\n");
+			for (const std::string &l : where.log) fprintf(stderr, "%s\n", l.c_str());   // (the data folder: which, and why)
 			// the player's ROM folder: the command line's, else VF_ROMS, else settings.ini's
 			// (settings.ini read now for its ROM folder, and the language of the boxes that ask for the game)
 			settings pre;
@@ -1240,7 +1237,7 @@ int main(int argc, char **argv)
 			if (!roms_folder.empty()) fprintf(stderr, "ROM folder (%s): %s\n", from.c_str(), roms_folder.c_str());
 			else fprintf(stderr, "ROM folder: %s\n", (std::filesystem::path(dir) / "roms").string().c_str());
 			std::string first_link;   // (a link that came while the ROM was being chosen: a Mac's, the app started by it)
-			if (!first_launch(dir, keep == dir ? std::string() : keep, roms_folder, game, first_link)) return getenv("VF_HIDDEN") ? 1 : 0;   // (a test run without the game: an error)
+			if (!first_launch(dir, keep == dir ? std::string() : keep, roms_folder, game, first_link, where.old_roms)) return getenv("VF_HIDDEN") ? 1 : 0;   // (a test run without the game: an error)
 			if (arg_link.empty() && !first_link.empty()) arg_link = first_link;
 		}
 	}
@@ -5583,6 +5580,17 @@ int main(int argc, char **argv)
 			fprintf(stderr, "updates: %s\n", u.why.c_str());
 			if (u.is == update_check::result::what::newer) { cfg.update_tag = u.tag; cfg.update_url = u.url; cfg_dirty = update_save = true; }
 			else if (u.is == update_check::result::what::none && !cfg.update_tag.empty()) { cfg.update_tag.clear(); cfg.update_url.clear(); cfg_dirty = update_save = true; }
+		}
+		// where the data's kept (data_folder.h), said once at the start (over the boot or the attract, never a match), before
+		// the update's note: the user data folder, the program's couldn't be used; or what was brought from it
+		if (where.note && !getenv("VF_HIDDEN") && !menu.is_open() && !menu.toast_showing() && online.phase() == Online::Phase::off) {
+			const tr::line said = data_notice(where);
+			if (!said.empty()) {
+				menu.toast(said.str(), 12);
+				fprintf(stderr, "the notice: %s\n", said.en().c_str());
+			}
+			data_folder::noted(where);
+			where.note = false;
 		}
 		if (cfg.update_seen != cfg.update_tag && SDL_GetTicks() - started_ms < 30000 && !menu.is_open() && !menu.toast_showing() && update_out()) {
 			menu.toast(tr::fill(tr::UPD_TOAST, { { "v", update_check::shown(cfg.update_tag) } }), 6);

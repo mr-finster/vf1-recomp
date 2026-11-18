@@ -222,6 +222,18 @@ $(BIN)/updatetest: $(call objs,tools/updatetest.cpp)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS) -lpthread
 
+# The data folder (src/host/data_folder.h, the same file in VF1-VF4): the program's (portable) or the user data folder,
+# and what's brought over; datafoldertest, every case, in make test
+$(BIN)/vf $(BIN)/vf-native: $(OBJ)/src/host/data_folder.o
+$(OBJ)/src/host/data_folder.o $(OBJ)/tools/datafoldertest.o: CXXFLAGS += $(SDL_CFLAGS)
+$(BIN)/datafoldertest: $(call objs,src/host/data_folder.cpp tools/datafoldertest.cpp)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(SDL_LIBS) $(LDLIBS) -lpthread
+test: datafolder-test
+datafolder-test: $(BIN)/datafoldertest
+	$(BIN)/datafoldertest
+.PHONY: datafolder-test
+
 # The 3D on the GPU in the game (src/gpu, Display > 3D renderer): SDL_GPU everywhere (Direct3D 12, Vulkan or
 # Metal: gpu3d_sdlgpu.cpp, its shaders precompiled in gpu3d_shaders.h by tools/gpu/shaders.sh), on the device of
 # SDL's gpu renderer, drawing straight into its textures. (The Mac had its own Metal code, gpu3d_metal.mm, on SDL's

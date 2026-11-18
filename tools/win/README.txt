@@ -17,18 +17,24 @@ FIRST LAUNCH
 1. Unzip the VirtuaFighter folder anywhere (not inside Program Files).
 2. Run VirtuaFighter.exe. It isn't signed, so Windows SmartScreen may warn the first time:
    click "More info", then "Run anyway".
-3. It asks for your vf.zip. Choose it. It's copied into
-   %APPDATA%\Virtua Fighter Recomp\roms, so you only do this once.
+3. It asks for your vf.zip. Choose it. It's copied into a "roms" folder next to
+   VirtuaFighter.exe, so you only do this once.
 
-Prefer to keep everything in the game's folder (portable)? Put a file named portable.txt next to
-VirtuaFighter.exe (an empty one will do: right-click > New > Text Document, and name it
-portable). The game then keeps everything in its own folder and nothing in %APPDATA%: settings,
-saves, screenshots, log.txt, and your vf.zip, which it asks for once and copies into its "roms"
-folder. (A "roms" folder next to VirtuaFighter.exe with vf.zip in it keeps the rest there too,
-but a copy of the zips also goes to %APPDATA%, so a new version unzipped elsewhere finds them.)
+WHERE YOUR FILES GO (portable by default)
+The game keeps everything in its own folder, next to VirtuaFighter.exe: settings, saves,
+screenshots, log.txt and your vf.zip. To keep them when you update, unzip the new version over
+the old one.
+- From an earlier version? The first time, the game copies your settings and saves there from
+  %APPDATA%\Virtua Fighter Recomp (which keeps them), and reads your vf.zip from there.
+- When it can't use its folder, it uses %APPDATA%\Virtua Fighter Recomp, as before, and says why
+  once: the folder can't be written to (Program Files, a read-only drive) or is a system or
+  temporary folder (as when it's run from inside the zip without unzipping it).
+- A file named userdata.txt next to VirtuaFighter.exe (or in the folder above) keeps everything in
+  %APPDATA%\Virtua Fighter Recomp; a portable.txt keeps everything in the game's folder whatever
+  happens. An empty one will do: right-click > New > Text Document, and name it userdata or portable.
 
-Keep your ROMs in a folder of your own? Add a line to settings.ini (in the data folder, or next
-to VirtuaFighter.exe in portable mode):  roms_folder = D:\ROMs\vf
+Keep your ROMs in a folder of your own? Add a line to settings.ini (in the game's data folder,
+above):  roms_folder = D:\ROMs\vf
 or give it to the program: a shortcut whose Target ends in  --roms "D:\ROMs\vf"  (or set the
 environment variable VF_ROMS). The command line wins, then VF_ROMS, then settings.ini. The game looks
 there first for vf.zip (and model1io.zip, if you have it) and only reads it; log.txt says which folder it used, or where it
@@ -60,8 +66,8 @@ draws differently or fails, the game uses the CPU for that run (log.txt says so)
 
 YOUR FILES
 Settings, saves (rankings, the operator settings) and your ROMs are in
-%APPDATA%\Virtua Fighter Recomp (or next to the program, with a portable.txt or a "roms" folder
-there). Put replacement stage skies in its
+the game's folder, next to VirtuaFighter.exe (or %APPDATA%\Virtua Fighter Recomp when it can't use that
+folder, or with a userdata.txt). Put replacement stage skies in its
 "backgrounds" folder (stage_beach_clouds.png and so on) to have them used instead of the originals.
 
 
