@@ -143,7 +143,7 @@ int main(int argc, char **argv)
 		looks::Look mix;   // (Lau: Pai's head, Wolf's arms, Jeffry's hips, Jacky's legs, Akira's feet, Pai's moves, colours)
 		mix.head = 3; mix.part[looks::P_UPPER_ARMS] = mix.part[looks::P_FOREARMS] = 7; mix.part[looks::P_HANDS] = 11;
 		mix.part[looks::P_HIPS] = 9; mix.part[looks::P_THIGHS] = mix.part[looks::P_SHINS] = 15; mix.part[looks::P_FEET] = 1;
-		mix.count = 1; mix.src[0] = 1; mix.voice = 7; mix.colour = { 0, 9, 8, 14, 12 };
+		mix.row.fill(2); mix.voice = 7; mix.colour = { 0, 9, 8, 14, 12 };
 		asks.push_back({ 2, 0, looks::Look{}, "lau" });
 		asks.push_back({ 2, 0, mix, "lau_mixed" });
 		looks::Look head = mix; head.head = 15;   // (Jacky's head instead: only the head changed)

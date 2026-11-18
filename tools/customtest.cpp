@@ -8,10 +8,14 @@
 //   look PL CODE                the player's worn look for the code's fighter (looks.h share code), as the game's
 //                               Customize sets it (model1::set_custom_looks): worn when that fighter's picked
 //   wear PL FIGHTER k=v ...     the same, the look by its fields (fighter 0-7, the select's order; head=, torso=,
-//                               uarms=, farms=, hands=, hips=, thighs=, shins=, feet= the cast's 1-26; src=a[,b[,c]]
-//                               the moves' fighters (0-7), dealt=0|1,SEED (in turn, or shuffled from the seed),
-//                               groups=g1,...,g13 (each group's source: custom; after src), voice=, colours=a,b,c,d,e),
-//                               its share code said
+//                               uarms=, farms=, hands=, hips=, thighs=, shins=, feet= the cast's 1-26; moves=F every row
+//                               fighter F's (0-7); rows=r1,...,r13 each row's (0 own, 1-8 the select's + 1; after
+//                               moves=, row by row), row=R,F one row's fighter F (0-7); voice=, colours=a,b,c,d,e), its
+//                               share code said
+//   hold PORT MASK N            held N frames (no letting go after)
+//   trace N                     N frames, each change of the players' move numbers and energy said (backup RAM 6c8
+//                               and 1ec8, b4 and b6)
+//   moves on | moves            the move numbers each player has had from now, every frame; said
 //   fight N SEED [PL...]        N frames of a bot's play for those players (default both)
 //   hashes FILE | hashes off    each frame's state hash from now (m1::state_hash over the save state)
 //   hash                        this frame's
@@ -30,6 +34,7 @@
 #include "../src/host/looks_model.h"
 #include "../src/rt/native.h"
 #include <fstream>
+#include <set>
 #include <sstream>
 
 int main(int argc, char **argv)
@@ -69,9 +74,13 @@ int main(int argc, char **argv)
 	size_t saved_board = 0;
 	int fno = 0;
 	auto hash_now = [&] { m.save_state(st); return (unsigned long long)m1::state_hash(st.data() + model1::STATE_HEADER, st.size() - model1::STATE_HEADER); };
+	std::set<unsigned> had[2];
+	bool watching = false;
 	auto step = [&] {
 		m.run_frame();
 		fno++;
+		if (watching)
+			for (int pl = 0; pl < 2; pl++) had[pl].insert(unsigned(m.nvram()[0x6c8 + 0x1800 * pl] | m.nvram()[0x6c9 + 0x1800 * pl] << 8));
 		if (hashes) fprintf(hashes, "%d %016llx\n", fno, hash_now());
 	};
 	auto frames = [&](int n) { for (int i = 0; i < n; i++) step(); };
@@ -91,6 +100,29 @@ int main(int argc, char **argv)
 			frames(n);
 			m.m_inputs[port] = 0xff;
 			frames(8);
+		}
+		else if (cmd == "hold") {
+			int port = 0, n = 0; unsigned mask = 0;
+			ss >> port >> std::hex >> mask >> std::dec >> n;
+			m.m_inputs[port] = uint8_t(~mask);
+			frames(n);
+			m.m_inputs[port] = 0xff;
+		}
+		else if (cmd == "moves") {
+			std::string w; ss >> w;
+			if (w == "on") { watching = true; had[0].clear(); had[1].clear(); }
+			else for (int pl = 0; pl < 2; pl++) { printf("player %d's moves:", pl + 1); for (unsigned v : had[pl]) printf(" %03x", v); printf("\n"); }
+		}
+		else if (cmd == "trace") {
+			int n = 0; ss >> n;
+			auto nv16 = [&](uint32_t a) { return unsigned(m.nvram()[a] | m.nvram()[a + 1] << 8); };
+			unsigned was[4] = { ~0u, ~0u, ~0u, ~0u };
+			for (int i = 0; i < n; i++) {
+				const unsigned now[4] = { nv16(0x6c8), nv16(0x1ec8), nv16(0xb4), nv16(0xb6) };
+				if (memcmp(now, was, sizeof now)) printf("frame %d: moves %03x %03x energy %u %u\n", fno, now[0], now[1], now[2], now[3]);
+				memcpy(was, now, sizeof now);
+				step();
+			}
 		}
 		else if (cmd == "look") {
 			int pl = 0, f = -1; std::string code; looks::Look l;
@@ -112,12 +144,13 @@ int main(int argc, char **argv)
 				for (std::istringstream vs(v); std::getline(vs, kv, ',');) n.push_back(atoi(kv.c_str()));
 				if (k == "head") l.head = uint8_t(n[0]);
 				for (int i = 0; i < looks::PARTS; i++) if (k == PART[i]) l.part[size_t(i)] = uint8_t(n[0]);
-				if (k == "src") { l.count = uint8_t(std::min<size_t>(n.size(), 3)); for (size_t i = 0; i < 3 && i < n.size(); i++) l.src[i] = uint8_t(n[i]); }
-				if (k == "dealt") { if (n[0] == 1) looks::deal_shuffled(l, uint32_t(n.size() > 1 ? n[1] : 1)); else looks::deal_in_turn(l); }
-				if (k == "groups") { l.dealt = looks::DEALT_CUSTOM; for (size_t i = 0; i < size_t(looks::MOVE_GROUPS) && i < n.size(); i++) l.group[i] = uint8_t(n[i]); }
+				if (k == "moves") l.row.fill(uint8_t(n[0] % looks::FIGHTERS + 1));
+				if (k == "rows") for (size_t i = 0; i < size_t(looks::MOVE_ROWS) && i < n.size(); i++) l.row[i] = uint8_t(n[i]);
+				if (k == "row" && n.size() >= 2 && n[0] >= 0 && n[0] < looks::MOVE_ROWS) l.row[size_t(n[0])] = uint8_t(n[1] % looks::FIGHTERS + 1);
 				if (k == "voice") l.voice = uint8_t(n[0]);
 				if (k == "colours") for (size_t i = 0; i < looks::COLOURS && i < n.size(); i++) l.colour[i] = uint8_t(n[i]);
 			}
+			looks::moves_tidy(l, f & 7);
 			worn[pl & 1][size_t(f & 7)] = l;
 			m.set_custom_looks(pl & 1, looks::to_model(worn[pl & 1]));
 			printf("player %d wears %s's look %s (mode %d)\n", (pl & 1) + 1, looks::fighter_name(f & 7), looks::share_code(f & 7, l).c_str(), m.m_player_mode[pl & 1]);
@@ -185,7 +218,7 @@ int main(int argc, char **argv)
 			}
 			m.random_fighter_strands();
 			m.random_fighter_specials();
-			printf("the computer's fighters: %d records made with %s's look %s (moves from %d)\n", made, looks::fighter_name(f), code.c_str(), l.count);
+			printf("the computer's fighters: %d records made with %s's look %s (moves from %d)\n", made, looks::fighter_name(f), code.c_str(), looks::moves_from(l, f));
 		}
 		else if (cmd == "rec") {
 			int pl = 0; ss >> pl;

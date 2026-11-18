@@ -24,16 +24,14 @@ inline model1::Look to_model(const Look &l, int fighter)
 		if (who == "DURAL" || who == "REKKA" || who == "SCORE" || who == "AEON") m.single_head = h;   // (no head list: their single model)
 		else m.head = h;
 	}
-	// (the moves: one fighter's whole; two or three, each group (the board's 1-13) from its source, the stance and base
-	// (its group 0) the first's, the gaps and special commands drawn from the moves alone, the same wherever it's made)
-	Look t = l;
-	moves_tidy(t);
-	if (t.count == 1) { m.moves = model1::MOVES_ONE; m.who[0] = fighter_character(t.src[0]); }
-	else if (t.count >= 2) {
-		m.moves = model1::MOVES_GROUPS;
-		for (int i = 0; i < t.count; i++) m.who[i] = fighter_character(t.src[size_t(i)]);
-		for (int g = 0; g < MOVE_GROUPS && g + 1 < model1::MOVE_GROUPS_MAX; g++) m.groups[size_t(g + 1)] = int8_t(t.group[size_t(g)]);
-		m.deal = moves_seed(t);
+	// (the moves: one fighter's whole (every row theirs: the fighter's own as made, another's their moveset whole); else
+	// row by row, each its fighter's, as they have it)
+	static_assert(MOVE_ROWS == int(model1::MOVE_ROWS) && int(R_THROWS) == int(model1::ROW_THROWS) && int(R_DOWN) == int(model1::ROW_DOWN), "the rows, in the board's order");
+	if (const int one = moves_from(l, fighter); one >= 0) {
+		if (one != fighter) { m.moves = model1::MOVES_ONE; m.who[0] = fighter_character(one); }
+	} else {
+		m.moves = model1::MOVES_ROWS;
+		for (int r = 0; r < MOVE_ROWS; r++) m.rows[size_t(r)] = int8_t(row_fighter(l, fighter, r));
 	}
 	if (l.voice >= 1 && l.voice <= FIGHTERS) m.voice = fighter_id(l.voice - 1);
 	for (int k = 0; k < COLOURS && k < model1::LOOK_COLOURS; k++) m.colour[size_t(k)] = colour_of(l, k);
@@ -48,17 +46,13 @@ inline std::array<model1::Look, model1::SELECT_FIGHTERS> to_model(const std::arr
 	return out;
 }
 
-// Customize's size guard for a row (model1::size_guard): the torso's character against the frame's (the stance's:
-// the look's moves' first, else the fighter's own), 0 fine, 1 too big for it, 2 too small
+// Customize's size guard for a row (model1::size_guard): the torso's character against the frame's (the stance's
+// row's fighter), 0 fine, 1 too big for it, 2 too small
 inline int size_guard(const Look &l, int fighter)
 {
 	const std::string torso = l.part[P_TORSO] ? cast_character(l.part[P_TORSO]) : fighter_character(fighter);
-	const std::string frame = l.count ? fighter_character(l.src[0]) : fighter_character(fighter);
-	return model1::size_guard(torso, frame);
+	return model1::size_guard(torso, fighter_character(row_fighter(l, fighter, R_STANCE)));
 }
-inline std::string frame_of(const Look &l, int fighter)
-{
-	return l.count ? fighter_name(l.src[0]) : fighter_name(fighter);
-}
+inline std::string frame_of(const Look &l, int fighter) { return fighter_name(row_fighter(l, fighter, R_STANCE)); }
 
 } // namespace looks

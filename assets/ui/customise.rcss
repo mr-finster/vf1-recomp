@@ -182,22 +182,20 @@
 /* VF1's moves (two tabs in the panel's head, as the body's): the fighters' (Moves from: own, one, two, three, as
    tabs; each source's row, its fighter between arrows, the first the stance and base; the dealing; then what's on,
    a line a source) and the groups' (a row each: its name, its fighter between arrows; dimmed: nothing to choose) */
-.cu-mv { margin: 6dp 4dp 0 14dp; }
-.cu-mvline { position: relative; height: 40dp; display: flex; align-items: center; }
-.cu-mvn { width: 22dp; font-size: 15dp; font-weight: 700; color: #6f79a8; }
-.cu-mvlab { width: 128dp; font-size: 15dp; font-weight: 700; color: #7f89b8; white-space: nowrap; }
-.cu-mvlab.src { font-size: 14dp; font-weight: 600; }
-.cu-mvchips { display: flex; align-items: center; gap: 2dp; }
-.cu-tab.mvchip { font-style: normal; font-size: 16dp; padding: 0 9dp; }
-.cu-tab.mvchip.locked { color: #4c5379; }
 .cu-tab.mvval { font-style: normal; font-size: 17dp; padding: 0 6dp; color: #d8ddf5; }
-.cu-mvsum { margin: 10dp 0 0 0; padding-top: 6dp; border-top: 1dp #ffffff14; }
-.cu-mvsline { display: block; font-size: 13dp; line-height: 17dp; font-weight: 500; color: #9aa4cf; margin-bottom: 4dp; }
-.cu-glist { margin: 2dp 4dp 0 10dp; }
-.cu-grow { box-sizing: border-box; display: block; position: relative; height: 22dp; border-left: 3dp #00000000; border-radius: 0 4dp 4dp 0; }
-.cu-gname { position: absolute; left: 8dp; top: 0; line-height: 22dp; font-size: 15dp; font-weight: 600; color: #d8ddf5; white-space: nowrap; }
-.cu-gsrc { position: absolute; right: 6dp; top: 0; line-height: 22dp; font-size: 14dp; font-weight: 600; color: #f2d14b; white-space: nowrap; }
-.cu-gsrc .tri { display: inline-block; width: 0.62em; height: 0.62em; margin: 0 0.3em; decorator: image(tri-right.png); image-color: #9aa4cf; }
-.cu-gsrc .tri.back { decorator: image(tri-left.png); }
-.cu-grow.locked .cu-gname, .cu-grow.locked .cu-gsrc { color: #4c5379; }
-.cu .cu-grow.selected .cu-gname { color: #ffffff; }
+.cu-tab.mvval.preset { color: #f2d14b; }
+/* the moves: the moveset, a row each (its name, its inputs in grey, its fighter) */
+.cu-mv { margin: 0 4dp 0 10dp; }
+.cu-mvhead { display: block; height: 20dp; line-height: 18dp; padding-left: 8dp; font-size: 13dp; font-weight: 700; color: #7f89b8; }
+.cu-mrow { box-sizing: border-box; display: block; position: relative; height: 22dp; border-left: 3dp #00000000; border-radius: 0 4dp 4dp 0; }
+.cu-mrname { position: absolute; left: 6dp; top: 0; width: 148dp; line-height: 22dp; font-size: 15dp; font-weight: 600; color: #d8ddf5; white-space: nowrap; overflow: hidden; }
+.cu-mrkeys { position: absolute; left: 156dp; top: 0; width: 124dp; line-height: 22dp; font-family: "JetBrains Mono"; font-size: 12dp; color: #8a93c4; white-space: nowrap; overflow: hidden; }
+.cu-mrsrc { position: absolute; right: 4dp; top: 0; line-height: 22dp; font-size: 14dp; font-weight: 600; color: #9aa4cf; white-space: nowrap; }
+.cu-mrow.set .cu-mrsrc { color: #f2d14b; }
+.cu-mrsrc .tri { display: inline-block; width: 0.62em; height: 0.62em; margin: 0 0.3em; decorator: image(tri-right.png); image-color: #6f79a8; }
+.cu-mrsrc .tri.back { decorator: image(tri-left.png); }
+.cu .cu-mrow.selected .cu-mrname { color: #ffffff; }
+.cu .cu-mrow.selected .cu-mrkeys { color: #b8c0e6; }
+.cu .cu-mrow.selected .cu-mrsrc .tri { image-color: #ffffff; }
+.cu-keys { font-family: "JetBrains Mono"; font-size: 13dp; color: #c8cff0; }
+.cu-what .cu-mvwhat { font-size: 15dp; }

@@ -42,6 +42,12 @@ public:
 	void shape(float aspect);
 	// (tests: the fighter shown not drawn, their shadow still, to find where they were, comparing two pictures)
 	void hide_both(bool on);
+	// A demonstration, over and over: the fighter shown let go from the round's start and given these inputs (each held
+	// for its frames: 0x40 forward, 0x80 back, 0x20 up, 0x10 down, 1 P, 2 K, 4 G; the picture's side turned for player
+	// 2's), then a moment's rest, then the start again; `opponent`: the other fighter drawn meanwhile (a throw's). None:
+	// the round held at its start, as ever
+	struct Step { uint8_t in; int frames; };
+	void demo(const std::vector<Step> &steps, bool opponent);
 	// The newest picture, if newer than `seq` (which it updates): 0x00RRGGBB
 	bool picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq);
 	// Held, it stops between pictures (the screen closed)

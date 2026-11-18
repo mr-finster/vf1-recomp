@@ -221,17 +221,19 @@ public:
 	// character number: Akira's for Random fighter, the base fighter's costume for Customize), then each group of parts
 	// and the hands from a record of the cast's (0: the base's own), a head (the head list, +72, of a record; or Dural's
 	// single model, +16), the moves (the base's own; one character's table whole, its special commands and stance; or
-	// three characters' dealt group by group as Random fighter deals them, from `deal`'s draws; or Customize's two or
-	// three, each group from the one it chose), a voice (a character's
-	// number, as +0c), the colours (Random fighter's hair hue; Customize's per part, at draw time only) and its name on
+	// three characters' dealt group by group as Random fighter deals them, from `deal`'s draws; or Customize's rows,
+	// each from the character it chose), a voice (a character's number, as +0c), the colours (Random fighter's hair hue; Customize's per part, at draw time only) and its name on
 	// the energy bar ("": blended from the three it's most made of)
 	static constexpr int LOOK_GROUPS = 7;   // torso, hips, upper arms, forearms, thighs, shins, feet
 	static constexpr int LOOK_COLOURS = 5;  // Customize's: skin, hair, top, bottoms, shoes (custom_colour_row)
-	// (MOVES_GROUPS: Customize's two or three sources, each group of moves from the one `groups` says, by number: the
-	// moves table's groups, 0 the stance and base, always the first's; their gaps and special commands drawn from
-	// `deal` as MOVES_MIXED's)
-	enum { MOVES_OWN, MOVES_ONE, MOVES_MIXED, MOVES_GROUPS };
-	static constexpr int MOVE_GROUPS_MAX = 16;
+	// (MOVES_ROWS: Customize's rows, each a part of the moveset from one of the select's eight (`rows`, 0-7 in the select's
+	// order: SELECT_CHARACTER): the moves table's commands each row holds (move_row), the special commands' throws
+	// (special_throw), the rest of the special commands; each row its giver's own, as their table and list have it)
+	enum { MOVES_OWN, MOVES_ONE, MOVES_MIXED, MOVES_ROWS };
+	enum { ROW_STANCE, ROW_PUNCHES, ROW_KICKS, ROW_LOW, ROW_THROWS, ROW_SPECIALS, ROW_JUMP, ROW_DASH, ROW_DASH_ATTACK, ROW_RISING, ROW_LUNGE,
+	       ROW_FLIP, ROW_DOWN, MOVE_ROWS };
+	static constexpr int MOVE_ROWS_MAX = 16;
+	static constexpr const char *SELECT_CHARACTER[8] = { "AKIRA", "PAI", "LAU", "WOLF", "JEFFRY", "KAGE", "SARAH", "JACKY" };
 	struct Look {
 		uint32_t base = 0xfd4f99;                  // the record it's made on
 		bool custom = false;                       // Customize's: the base's own moves, specials, stance and number kept
@@ -245,8 +247,8 @@ public:
 		int8_t head_of = -1;                       // (whose the head counts as in the name, -1 none)
 		bool funny = false;                        // (Random fighter's mismatch: for its logs)
 		int moves = MOVES_OWN;                     // MOVES_ONE: who[0]'s; MOVES_MIXED: who's three, dealt from `deal`;
-		                                           // MOVES_GROUPS: who's two or three, group by group as `groups` says
-		std::array<int8_t, MOVE_GROUPS_MAX> groups{};   // (MOVES_GROUPS: each moves group's source, 0-2)
+		                                           // MOVES_ROWS: each row from the one `rows` names
+		std::array<int8_t, MOVE_ROWS_MAX> rows{};  // (MOVES_ROWS: each row's giver, the select's 0-7; past MOVE_ROWS 0)
 		uint32_t deal = 0;                         // (the dealing's draws: random_next's state as it starts)
 		int voice = -1;                            // a character's number (+0c); -1 the base's
 		float hue = -1;                            // Random fighter's hair hue (0-1; -1 none)
@@ -266,11 +268,17 @@ public:
 	static int size_class(const std::string &character) { return character == "WOLF" || character == "JEFFRY" ? 2 : character == "PAI" || character == "SARAH" ? 1 : 0; }
 	static int size_guard(const std::string &torso, const std::string &frame) { const int a = size_class(torso), b = size_class(frame); return a && b && a != b ? (a > b ? 1 : 2) : 0; }
 	// The character whose stance (and so frame) a look has: its moves' first
-	std::string look_frame(const Look &look) const { return look.moves == MOVES_OWN ? std::string(record_name(look.base)) : look.who[0]; }
-	// (the moves tables' groups, as random_fighter_apply deals them: how many, and whether two characters' moves are
-	// the same in one (Customize's screen: a group whose sources' moves are alike has nothing to choose))
-	int move_group_count();
-	bool move_group_same(const std::string &a, const std::string &b, int group);
+	std::string look_frame(const Look &look) const
+	{
+		return look.moves == MOVES_OWN ? std::string(record_name(look.base)) : look.moves == MOVES_ROWS ? std::string(SELECT_CHARACTER[std::clamp<int>(look.rows[ROW_STANCE], 0, 7)]) : look.who[0];
+	}
+	// (the rows: the moves table's commands in each, -1 none (no one has it); a special command's entry a throw; two
+	// characters' moves in a row the same; a character's special commands (their numbers) in the throws' row or the
+	// specials')
+	static int move_row(uint32_t command);
+	static bool special_throw(const uint8_t *entry);
+	bool move_row_same(const std::string &a, const std::string &b, int row);
+	std::vector<int> row_specials(const std::string &character, bool throws);
 	// Customize's looks for a player (Game > Customize: each fighter at the select, 0-8 in its order, Akira, Pai,
 	// Lau, Wolf, Jeffry, Kage, Sarah, Jacky, Dural): one not as made (custom) is worn when that fighter is picked, made
 	// in the player's Akira record (Random fighter's place, its state) from the costume they'd have had, the pick

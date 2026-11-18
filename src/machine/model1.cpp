@@ -982,7 +982,6 @@ model1::random_cast &model1::random_fighter_cast()
 		}
 		if (none) { if (k > first) c.move_groups.push_back({ first, k }); first = k + 1; }
 	}
-
 	// each move's character's head lean (random_fighter_heads), from the moves tables and special
 	// commands each character's records have: NaN for a move characters of different leans share
 	for (uint32_t r : c.recs) {
@@ -1018,21 +1017,68 @@ uint32_t model1::random_next(uint32_t n)
 	return n ? x % n : 0;
 }
 
-int model1::move_group_count() { return int(random_fighter_cast().move_groups.size()); }
+// Customize's rows of the moves (MOVES_ROWS), by the moves table's commands (the inputs that fire them, found by the
+// fighter's move number in RAM; each run between commands no one has kept whole, but where its commands mean different
+// things): the stance (0-2) with the walks (53-73) and their ends (154-155); punches (3-8: P, f+P, b+P); kicks (11-16:
+// K, f+K, b+K); low attacks (21-32: d+P, d+K, the crouch); jumping attacks (34-50: u+P, u+K, Jeffry's and Kage's
+// own there); dashes and movement (76-85: f,f, the crouch's steps; 111: b,b); rising attacks (86-89, 92-105: P and K
+// from a crouch); dash attacks (107-110, 112-125: f,f+P, f,f+K); lunges (132-144: b,f+P, b,f+K, df+P); back flips
+// (146-153: ub+K); pounces and down attacks (129-130, 157-158). The rest no one has (move_groups' gaps)
+int model1::move_row(uint32_t k)
+{
+	if (k <= 2 || (k >= 53 && k <= 73) || k == 154 || k == 155) return ROW_STANCE;
+	if (k <= 8) return ROW_PUNCHES;
+	if (k >= 11 && k <= 16) return ROW_KICKS;
+	if (k >= 21 && k <= 32) return ROW_LOW;
+	if (k >= 34 && k <= 50) return ROW_JUMP;
+	if ((k >= 76 && k <= 85) || k == 111) return ROW_DASH;
+	if ((k >= 86 && k <= 89) || (k >= 92 && k <= 105)) return ROW_RISING;
+	if (k >= 107 && k <= 125) return ROW_DASH_ATTACK;
+	if (k == 129 || k == 130 || k == 157 || k == 158) return ROW_DOWN;
+	if (k >= 132 && k <= 144) return ROW_LUNGE;
+	if (k >= 146 && k <= 153) return ROW_FLIP;
+	return -1;
+}
 
-bool model1::move_group_same(const std::string &a, const std::string &b, int group)
+// A special command's entry (fdb820's lists: the move, 4 bytes, and three conditions) a throw: THROW_TEST
+bool model1::special_throw(const uint8_t *e) { return (e[2] | e[3] << 8) == 0x000f; }
+
+bool model1::move_row_same(const std::string &a, const std::string &b, int row)
 {
 	random_cast &c = random_fighter_cast();
 	const auto ia = c.by_name.find(a), ib = c.by_name.find(b);
-	if (group < 0 || size_t(group) >= c.move_groups.size() || ia == c.by_name.end() || ib == c.by_name.end() || ia->second.empty() || ib->second.empty()) return false;
+	if (row < 0 || row >= MOVE_ROWS || ia == c.by_name.end() || ib == c.by_name.end() || ia->second.empty() || ib->second.empty()) return false;
 	const auto &rom = m_regions.maincpu;
 	auto rd = [&](uint32_t x) { return uint32_t(rom[x] | rom[x + 1] << 8 | rom[x + 2] << 16 | uint32_t(rom[x + 3]) << 24); };
+	if (row == ROW_THROWS || row == ROW_SPECIALS) return row_specials(a, row == ROW_THROWS) == row_specials(b, row == ROW_THROWS) && [&] {
+		const uint32_t la = rd(SPECIALS + 4 * c.orig.at(ia->second.front())[0x0c]), lb = rd(SPECIALS + 4 * c.orig.at(ib->second.front())[0x0c]);
+		for (int k : row_specials(a, row == ROW_THROWS)) if (memcmp(&rom[la + 7 * uint32_t(k)], &rom[lb + 7 * uint32_t(k)], 7)) return false;
+		return true;
+	}();
 	auto table = [&](uint32_t r) { const auto &o = c.orig.at(r); return uint32_t(o[4] | o[5] << 8 | o[6] << 16 | uint32_t(o[7]) << 24); };
 	const uint32_t ta = table(ia->second.front()), tb = table(ib->second.front());
 	if ((ta >> 16) != 0xfc || (tb >> 16) != 0xfc || ta + MOVE_COUNT * 4 > rom.size() || tb + MOVE_COUNT * 4 > rom.size()) return false;
-	for (uint32_t k = c.move_groups[size_t(group)].first; k < c.move_groups[size_t(group)].second; k++)
-		if (rd(ta + 4 * k) != rd(tb + 4 * k)) return false;
+	for (uint32_t k = 0; k < MOVE_COUNT; k++)
+		if (move_row(k) == row && rd(ta + 4 * k) != rd(tb + 4 * k)) return false;
 	return true;
+}
+
+std::vector<int> model1::row_specials(const std::string &character, bool throws)
+{
+	random_cast &c = random_fighter_cast();
+	std::vector<int> out;
+	const auto it = c.by_name.find(character);
+	if (it == c.by_name.end() || it->second.empty()) return out;
+	const auto &rom = m_regions.maincpu;
+	auto rd = [&](uint32_t x) { return uint32_t(rom[x] | rom[x + 1] << 8 | rom[x + 2] << 16 | uint32_t(rom[x + 3]) << 24); };
+	const uint8_t id = c.orig.at(it->second.front())[0x0c];
+	if (id >= 12) return out;
+	const uint32_t l = rd(SPECIALS + 4 * id);
+	for (uint32_t k = 1; k < 50 && l + 7 * k + 7 <= rom.size(); k++) {
+		const uint32_t v = rd(l + 7 * k);
+		if (v != 0 && v != 0xffffffff && special_throw(&rom[l + 7 * k]) == throws) out.push_back(int(k));
+	}
+	return out;
 }
 
 // One record made a random fighter: its dice (random_fighter_choose), then the fighter they make
@@ -1046,7 +1092,7 @@ void model1::random_fighter_make(uint32_t rec)
 bool model1::Look::operator==(const Look &o) const
 {
 	if (base != o.base || custom != o.custom || hands != o.hands || head != o.head || single_head != o.single_head || head_of != o.head_of || funny != o.funny
-		|| moves != o.moves || groups != o.groups || deal != o.deal || voice != o.voice || hue != o.hue || colour != o.colour || name != o.name)
+		|| moves != o.moves || rows != o.rows || deal != o.deal || voice != o.voice || hue != o.hue || colour != o.colour || name != o.name)
 		return false;
 	for (int i = 0; i < 3; i++) if (who[i] != o.who[i]) return false;
 	for (int g = 0; g < LOOK_GROUPS; g++) if (part[g] != o.part[g] || part_of[g] != o.part_of[g]) return false;
@@ -1059,7 +1105,7 @@ uint64_t model1::Look::key() const
 	auto mix = [&](uint64_t v) { for (int b = 0; b < 8; b++) h = (h ^ ((v >> (8 * b)) & 0xff)) * 1099511628211ull; };
 	auto str = [&](const std::string &s) { mix(s.size()); for (char ch : s) mix(uint8_t(ch)); };
 	mix(base); mix(custom); mix(hands); mix(head); mix(single_head); mix(uint64_t(int64_t(head_of))); mix(funny); mix(uint64_t(moves)); mix(deal);
-	if (moves == MOVES_GROUPS) for (int8_t g : groups) mix(uint8_t(g));   // (only then: every other look's key as before)
+	if (moves == MOVES_ROWS) for (int8_t r : rows) mix(uint8_t(r));   // (only then: every other look's key as before)
 	mix(uint64_t(int64_t(voice))); uint32_t hb; memcpy(&hb, &hue, 4); mix(hb);
 	for (uint32_t c : colour) mix(c);
 	for (int i = 0; i < 3; i++) str(who[i]);
@@ -1291,7 +1337,7 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		m_custom_base[rec] = base;
 		m_custom_id[rec] = id;
 		if (std::any_of(look.colour.begin(), look.colour.end(), [](uint32_t v) { return v != 0; })) m_custom_colour[rec] = look.colour;
-		if (look.moves != MOVES_MIXED && look.moves != MOVES_GROUPS) {
+		if (look.moves != MOVES_MIXED && look.moves != MOVES_ROWS) {
 			wr(rec + 4, orig(from, 4));
 			m_stance_from[rec] = orig(from, 4);
 			m_special_list[rec] = rd32(SPECIALS + 4 * (id < 12 ? id : 9));
@@ -1309,36 +1355,70 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 	// fighter's: the stream where its dice left it, which goes on from there)
 	const uint32_t index = uint32_t(std::find(c.recs.begin(), c.recs.end(), rec) - c.recs.begin());
 	const uint32_t at = 0xf81000 + 0x300 * index, list = 0xf88000 + 0x160 * index;
-	// (Customize's MOVES_GROUPS: two or three sources, each group the one `groups` names: the same way after that)
-	const bool by_groups = look.moves == MOVES_GROUPS;
-	const int n = by_groups ? (three[2].empty() ? 2 : 3) : 3;
-	const int n_src = n;   // (where a count of its own is n)
-	if ((look.moves == MOVES_MIXED || by_groups) && !c.move_groups.empty() && list + 0x160 <= 0xfc0000 && list + 0x160 <= rom.size()
-		&& c.by_name.count(three[0]) && c.by_name.count(three[1]) && (n < 3 || c.by_name.count(three[2]))) {
+	// Customize's rows (MOVES_ROWS): each row from the one of the select's eight it names, as that one has it, nothing
+	// drawn: the moves table's commands in the row (move_row) its table's entries, gaps and all (a command it hasn't,
+	// it hasn't: VF's own checks by character (MOVE_SITES) told its number); the special commands its list's entries,
+	// the throws (special_throw) the throws' row's, the rest the specials' row's (a command both have, the specials'
+	// row's: one entry a command)
+	auto giver = [&](int row) {
+		const auto it = c.by_name.find(SELECT_CHARACTER[std::clamp<int>(look.rows[size_t(row)], 0, 7)]);
+		return it == c.by_name.end() || it->second.empty() ? uint32_t(0) : it->second.front();
+	};
+	bool rows_ok = look.moves == MOVES_ROWS && list + 0x160 <= 0xfc0000 && list + 0x160 <= rom.size() && at + 4 * MOVE_COUNT <= rom.size();
+	for (int r = 0; r < MOVE_ROWS && rows_ok; r++) rows_ok = giver(r) && (orig(giver(r), 4) >> 16) == 0xfc;
+	if (rows_ok) {
+		std::array<uint8_t, MOVE_SITE_COUNT> ids;
+		ids.fill(0xff);
+		memset(&rom[at], 0, 4 * MOVE_COUNT);
+		for (uint32_t k = 0; k < MOVE_COUNT; k++) {
+			const int row = move_row(k);
+			if (row < 0) continue;
+			const uint32_t g = giver(row), t = orig(g, 4);
+			memcpy(&rom[at + 4 * k], &rom[t + 4 * k], 4);
+			for (int i = 0; i < MOVE_SITE_COUNT; i++)
+				if (!MOVE_SITES[i].special && k == MOVE_SITES[i].command) ids[i] = c.orig.at(g)[0x0c];
+			made_of[record_name(g)] += 1;
+		}
+		// (127, which no one has: Kage's punch for it, his number told by his punches')
+		for (int i = 0; i < MOVE_SITE_COUNT; i++)
+			if (!MOVE_SITES[i].special && move_row(MOVE_SITES[i].command) < 0) ids[i] = c.orig.at(giver(ROW_PUNCHES))[0x0c];
+		wr(rec + 4, at);
+		m_stance_from[rec] = orig(giver(ROW_STANCE), 4);
+		const uint32_t throws = rd32(SPECIALS + 4 * c.orig.at(giver(ROW_THROWS))[0x0c]), specials = rd32(SPECIALS + 4 * c.orig.at(giver(ROW_SPECIALS))[0x0c]);
+		memcpy(&rom[list], &rom[rd32(SPECIALS + 4 * 9)], 50 * 7);   // (an empty list to fill: Jeff's)
+		for (uint32_t k = 1; k < 50; k++) {
+			auto has = [&](uint32_t l) { const uint32_t v = rd32(l + 7 * k); return v != 0 && v != 0xffffffff; };
+			const bool sp = has(specials) && !special_throw(&rom[specials + 7 * k]), th = has(throws) && special_throw(&rom[throws + 7 * k]);
+			if (!sp && !th) continue;
+			memcpy(&rom[list + 7 * k], &rom[(sp ? specials : throws) + 7 * k], 7);
+			for (int i = 0; i < MOVE_SITE_COUNT; i++)
+				if (MOVE_SITES[i].special && k == MOVE_SITES[i].command) ids[i] = c.orig.at(giver(sp ? ROW_SPECIALS : ROW_THROWS))[0x0c];
+		}
+		m_special_list[rec] = list;
+		m_move_ids[rec] = ids;
+	}
+	else if (look.moves == MOVES_MIXED && !c.move_groups.empty() && list + 0x160 <= 0xfc0000 && list + 0x160 <= rom.size()
+		&& c.by_name.count(three[0]) && c.by_name.count(three[1]) && c.by_name.count(three[2])) {
 		m_random_state = look.deal;
 		// the groups whose moves differ between characters (most are everyone's): dealt round the three
 		// in turn, in a random order, so each one's style comes through as much as the others'
 		std::vector<int> move_of(c.move_groups.size(), 0);
-		if (by_groups)
-			for (size_t gi = 1; gi < c.move_groups.size() && gi < size_t(MOVE_GROUPS_MAX); gi++) move_of[gi] = std::clamp(int(look.groups[gi]), 0, n - 1);
-		else {
-			std::vector<size_t> differ;
-			for (size_t gi = 1; gi < c.move_groups.size(); gi++) {
-				bool d = false;
-				for (uint32_t k = c.move_groups[gi].first; k < c.move_groups[gi].second && !d; k++)
-					for (uint32_t t : c.tables) d = d || rd32(t + 4 * k) != rd32(c.tables[0] + 4 * k);
-				if (d) differ.push_back(gi); else move_of[gi] = int(random_next(3));
-			}
-			for (size_t i = differ.size(); i > 1; i--) std::swap(differ[i - 1], differ[random_next(uint32_t(i))]);
-			const int first = int(random_next(3));
-			for (size_t i = 0; i < differ.size(); i++) move_of[differ[i]] = int((first + i) % 3);
+		std::vector<size_t> differ;
+		for (size_t gi = 1; gi < c.move_groups.size(); gi++) {
+			bool d = false;
+			for (uint32_t k = c.move_groups[gi].first; k < c.move_groups[gi].second && !d; k++)
+				for (uint32_t t : c.tables) d = d || rd32(t + 4 * k) != rd32(c.tables[0] + 4 * k);
+			if (d) differ.push_back(gi); else move_of[gi] = int(random_next(3));
 		}
+		for (size_t i = differ.size(); i > 1; i--) std::swap(differ[i - 1], differ[random_next(uint32_t(i))]);
+		const int first = int(random_next(3));
+		for (size_t i = 0; i < differ.size(); i++) move_of[differ[i]] = int((first + i) % 3);
 		// Every command filled (a gap: a command its giver hasn't, though another has; nothing came
 		// out): a group from one of the three whose version has no gaps (the one dealt it, if it's
 		// one of them), else the one with the fewest; its gaps from another of the three that has
 		// the command, else from anyone's (a throw's command always a throw)
-		uint32_t table[3] = { 0, 0, 0 };
-		for (int who = 0; who < n; who++) table[who] = orig(costume(who), 4);
+		uint32_t table[3];
+		for (int who = 0; who < 3; who++) table[who] = orig(costume(who), 4);
 		auto usable = [&](uint32_t t) { return (t >> 16) == 0xfc && t + MOVE_COUNT * 4 <= rom.size(); };
 		auto gaps = [&](uint32_t t, const std::pair<uint32_t, uint32_t> &g) {
 			int n = 0;
@@ -1351,7 +1431,7 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		std::array<uint8_t, MOVE_SITE_COUNT> ids;
 		ids.fill(0xff);
 		uint8_t table_id[3] = { 0x0b, 0x0b, 0x0b };
-		for (int who = 0; who < n; who++)
+		for (int who = 0; who < 3; who++)
 			for (const auto &[r, b] : c.orig)
 				if (uint32_t(b[4] | b[5] << 8 | b[6] << 16 | uint32_t(b[7]) << 24) == table[who]) { table_id[who] = b[0x0c]; break; }
 		auto put = [&](uint32_t k, uint32_t t) {
@@ -1359,7 +1439,7 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 			for (int i = 0; i < MOVE_SITE_COUNT; i++)
 				if (!MOVE_SITES[i].special && k == MOVE_SITES[i].command) {
 					ids[i] = 0xfe;   // (not the three's: the group's giver's, below)
-					for (int who = 0; who < n; who++) if (t == table[who]) ids[i] = table_id[who];
+					for (int who = 0; who < 3; who++) if (t == table[who]) ids[i] = table_id[who];
 				}
 			// (Siba's pounce, move 259, is a placeholder that flies its fighter across the ring:
 			// Lau's, 381, as set_akira_slot gives Siba himself)
@@ -1368,8 +1448,8 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		for (size_t gi = 0; gi < c.move_groups.size(); gi++) {
 			const auto &g = c.move_groups[gi];
 			int best = -1, best_gaps = 1 << 30;
-			for (int i = 0; i < n; i++) {
-				const int who = (move_of[gi] + i) % n;   // (the dealt one first)
+			for (int i = 0; i < 3; i++) {
+				const int who = (move_of[gi] + i) % 3;   // (the dealt one first)
 				if (!usable(table[who])) continue;
 				const int n = gaps(table[who], g);
 				if (n < best_gaps) { best = who; best_gaps = n; }
@@ -1389,14 +1469,14 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 			for (uint32_t k = g.first; k < g.second; k++) {
 				put(k, table[best]);
 				if (rd32(at + 4 * k) && stand_in(table[best], k))
-					for (int i = 1; i < n; i++) {
-						const int who = (best + i) % n;
+					for (int i = 1; i < 3; i++) {
+						const int who = (best + i) % 3;
 						if (usable(table[who]) && !stand_in(table[who], k)) { put(k, table[who]); break; }
 					}
 				if (rd32(at + 4 * k)) continue;
 				uint32_t have[32];
 				int n = 0;
-				for (int who = 0; who < n_src; who++)
+				for (int who = 0; who < 3; who++)
 					if (usable(table[who]) && rd32(table[who] + 4 * k)) have[n++] = table[who];
 				if (!n)
 					for (uint32_t t : c.tables)
@@ -1421,11 +1501,11 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		}
 		wr(rec + 4, at);
 		// (whose stance it is: command 0, the stance, from which of the three)
-		for (int who = 0; who < n; who++)
+		for (int who = 0; who < 3; who++)
 			if (usable(table[who]) && rd32(table[who]) == rd32(at)) { m_stance_from[rec] = table[who]; break; }
-		uint32_t lists[3] = { 0, 0, 0 };
-		uint8_t list_id[3] = { 0, 0, 0 };
-		for (int who = 0; who < n; who++) {
+		uint32_t lists[3];
+		uint8_t list_id[3];
+		for (int who = 0; who < 3; who++) {
 			// (Siba's list is empty, his moves Lau's; Jeff's and Takeru's Jacky's)
 			uint8_t id = c.orig.at(costume(who))[0x0c];
 			id = id == 3 ? 0 : id == 9 || id == 10 ? 1 : id;
@@ -1436,13 +1516,13 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		for (uint32_t k = 1; k < 50; k++) {
 			// (Dural's list, the Koskols' too, is everyone's moves, Akira's and Wolf's most: it made
 			// every fighter with one of them in it an Akira and a Wolf. Not taken from)
-			int have[3], nh = 0;
-			for (int who = 0; who < n; who++) {
+			int have[3], n = 0;
+			for (int who = 0; who < 3; who++) {
 				const uint32_t v = rd32(lists[who] + 7 * k);
-				if (v != 0 && v != 0xffffffff && lists[who] != rd32(SPECIALS + 4 * 5)) have[nh++] = who;
+				if (v != 0 && v != 0xffffffff && lists[who] != rd32(SPECIALS + 4 * 5)) have[n++] = who;
 			}
-			if (!nh) continue;
-			const int who = have[random_next(uint32_t(nh))];
+			if (!n) continue;
+			const int who = have[random_next(uint32_t(n))];
 			memcpy(&rom[list + 7 * k], &rom[lists[who] + 7 * k], 7);
 			for (int i = 0; i < MOVE_SITE_COUNT; i++)
 				if (MOVE_SITES[i].special && k == MOVE_SITES[i].command) ids[i] = list_id[who];
@@ -1829,7 +1909,7 @@ void model1::set_custom_looks(int pl, const std::array<Look, SELECT_FIGHTERS> &l
 	m_player_looks[pl] = looks;
 	for (Look &l : m_player_looks[pl]) {
 		if (l.custom && l.moves == MOVES_MIXED && (l.who[0].empty() || l.who[1].empty() || l.who[2].empty())) l.moves = MOVES_OWN;
-		if (l.custom && l.moves == MOVES_GROUPS && (l.who[0].empty() || l.who[1].empty())) l.moves = MOVES_OWN;
+		for (int8_t &r : l.rows) r = int8_t(std::clamp<int>(r, 0, 7));
 	}
 	const bool any = std::any_of(looks.begin(), looks.end(), [](const Look &l) { return l.custom; });
 	if (any && !m_player_mode[pl]) { m_player_mode[pl] = MODE_CUSTOM; m_player_seed[pl] = 0; }

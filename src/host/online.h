@@ -362,7 +362,7 @@ private:
 	std::string turn_json() const;
 	std::shared_ptr<Job> job;
 	std::string lobby, code, key, peer_name;
-	// (Customize's looks: whether the other player's game knows them, by the lobby's "them" (their version, "+looks2"):
+	// (Customize's looks: whether the other player's game knows them, by the lobby's "them" (their version, "+looks3"):
 	// 1 yes, 0 no or not known (a match by address), -1 not known yet (a code's room's host, its session made before
 	// anyone's in it: its look said in its welcome, which a release's game only shows))
 	int peer_looks = 0;

@@ -2080,6 +2080,13 @@ int main(int argc, char **argv)
 	{
 		looks::Book book;
 		customise::Host cu{ gm, book };
+		cu.specials = [](int f, bool throws) {   // (the board's lists' numbers, as model1::row_specials gives them for the ROM: the screen's inputs)
+			static const std::vector<int> TH[8] = { { 34, 46, 47 }, { 10, 39, 42, 48 }, { 10, 34, 39 }, { 5, 16, 27, 39, 40, 41 }, { 5, 8, 15, 20, 26, 30, 34, 39, 40, 41 },
+			                                        { 10, 19, 34, 39, 40, 41, 49 }, { 9, 39, 40, 41 }, { 9, 39, 40 } };
+			static const std::vector<int> SP[8] = { { 6, 7, 9, 22, 28, 31 }, { 2, 4, 6, 7, 18, 22 }, { 2, 4, 6, 7, 18 }, { 6, 7, 9, 10 }, { 6, 7, 9, 36, 38 },
+			                                        { 6, 7, 14, 18, 23, 24, 31, 32, 35 }, { 6, 7, 18, 31, 36, 37 }, { 2, 6, 7, 18, 31, 36 } };
+			return (throws ? TH : SP)[f & 7];
+		};
 		int saves = 0;
 		cu.changed = [&] { saves++; };
 		cu.status = [] { return 3; };
@@ -2095,12 +2102,12 @@ int main(int argc, char **argv)
 		};
 		static const char *const CAT[] = { "head", "upper", "lower", "colors", "moves", "voice" };
 		for (int c = 0; c < 6; c++)
-			for (int t = 0; t < (c == 1 || c == 2 ? 4 : c == 4 ? 2 : 1); t++) {
+			for (int t = 0; t < (c == 1 || c == 2 ? 4 : 1); t++) {
 				gm.close();
 				gm.open(root());
 				customise::test_show(2, c, t);
 				gm.push(customise::page(cu));
-				const std::string name = std::string("customize_") + CAT[c] + (c == 1 || c == 2 || c == 4 ? "_" + std::to_string(t) : "") + ".png";
+				const std::string name = std::string("customize_") + CAT[c] + (c == 1 || c == 2 ? "_" + std::to_string(t) : "") + ".png";
 				for (int i = 0; i < 4; i++) shot("", w, h);
 				shot(name.c_str(), w, h);
 				// (none over another's words; but the panel's shade and the bottom's, under everything, and a chip's
@@ -2113,26 +2120,32 @@ int main(int argc, char **argv)
 		const looks::Look &lau = book.profiles[0].worn(2);
 		key(SDL_SCANCODE_R);
 		check(!lau.as_made() && saves > 0, ("R: a random look for Lau, saved (" + looks::share_code(2, lau) + ")").c_str());
-		{   // (Random's moves: own one time in three, else one, two or three fighters as likely, none twice, dealt in turn;
-			// Options' lock: the looks only, or the moves only, the rest kept)
+		auto fighters_in = [](const looks::Look &l, int f) {
+			std::vector<int> in;
+			for (int r = 0; r < looks::MOVE_ROWS; r++)
+				if (const int w = looks::row_fighter(l, f, r); std::find(in.begin(), in.end(), w) == in.end()) in.push_back(w);
+			return in;
+		};
+		{   // (Random's moves: own one time in three, else each row from one of one, two or three fighters drawn (each at
+			// least once, none twice); Options' lock: the looks only, or the moves only, the rest kept)
 			int counts[4] = {}, bad = 0;
 			for (int i = 0; i < 900; i++) {
 				key(SDL_SCANCODE_R);
-				counts[lau.count]++;
-				for (int a = 0; a < lau.count; a++)
-					for (int b = a + 1; b < lau.count; b++) bad += lau.src[size_t(a)] == lau.src[size_t(b)];
-				if (lau.count >= 2 && (lau.dealt != looks::DEALT_IN_TURN || lau.group != looks::in_turn(lau.count))) bad++;
+				const int from = looks::moves_from(lau, 2), n = int(fighters_in(lau, 2).size());
+				counts[from == 2 ? 0 : from >= 0 ? 1 : std::min(n, 3)]++;
+				if (n > 3) bad++;
+				for (uint8_t r : lau.row) bad += r == 3;   // (Lau's own as 0: each look one code)
 			}
-			char said[160];
-			snprintf(said, sizeof said, "R's moves: own %d, one %d, two %d, three %d of 900 (300, 200, 200, 200 expected), none twice, dealt in turn", counts[0], counts[1], counts[2], counts[3]);
-			check(!bad && counts[0] > 230 && counts[0] < 370 && counts[1] > 140 && counts[2] > 140 && counts[3] > 140, said);
+			char said[200];
+			snprintf(said, sizeof said, "R's moves: own %d, one fighter's %d, two's %d, three's %d of 900 (about 325, 175, 200, 200), rows tidy, frames fit", counts[0], counts[1], counts[2], counts[3]);
+			check(!bad && counts[0] > 250 && counts[0] < 400 && counts[1] > 110 && counts[2] > 140 && counts[3] > 140, said);
 			book.profiles[0].random_lock = 2;   // (the moves only)
 			looks::Look before = lau;
 			bool kept = true;
 			for (int i = 0; i < 30; i++) {
 				key(SDL_SCANCODE_R);
 				looks::Look x = lau;
-				x.count = before.count, x.src = before.src, x.dealt = before.dealt, x.group = before.group;
+				x.row = before.row;
 				kept = kept && x == before;
 			}
 			book.profiles[0].random_lock = 1;   // (the looks only)
@@ -2140,10 +2153,60 @@ int main(int argc, char **argv)
 			bool moves_kept = true;
 			for (int i = 0; i < 30; i++) {
 				key(SDL_SCANCODE_R);
-				moves_kept = moves_kept && lau.count == before.count && lau.src == before.src && lau.dealt == before.dealt && lau.group == before.group;
+				moves_kept = moves_kept && lau.row == before.row;
 			}
 			book.profiles[0].random_lock = 0;
 			check(kept && moves_kept, "Random changes Moves only: the looks kept; Looks only: the moves kept");
+		}
+		{   // (the moves' panel: the preset turned, a row turned and taken off, a random mix, the stance's frames)
+			gm.close();
+			gm.open(root());
+			customise::test_show(2, 4, 0);   // (Lau, Moves)
+			book.profiles[0].worn(2) = looks::Look{};
+			gm.push(customise::page(cu));
+			key(SDL_SCANCODE_RIGHT);   // (into the panel: the preset)
+			key(SDL_SCANCODE_RIGHT);   // (All Akira's)
+			check(looks::moves_from(lau, 2) == 0, "Moves: the preset turned once from Lau's own: All Akira's, every row");
+			key(SDL_SCANCODE_LEFT);
+			check(lau.as_made(), "the preset back: Lau's own, the look as made");
+			for (int i = 0; i < 3; i++) key(SDL_SCANCODE_DOWN);   // (the rows: Stance, Punches, Kicks)
+			key(SDL_SCANCODE_RIGHT);
+			check(lau.row[looks::R_KICKS] == 4 && looks::moves_from(lau, 2) < 0, "Kicks turned: Wolf's (the next after Lau), the rest Lau's own");
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_row.png", w, h);
+			key(SDL_SCANCODE_DELETE);
+			check(lau.as_made(), "Delete on the row: Lau's own kicks again");
+			key(SDL_SCANCODE_DOWN);   // (Low attacks)
+			key(SDL_SCANCODE_DOWN);   // (Throws)
+			key(SDL_SCANCODE_LEFT);
+			check(lau.row[looks::R_THROWS] == 2, "Throws turned back: Pai's");
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_throws.png", w, h);
+			for (int i = 0; i < 5; i++) key(SDL_SCANCODE_UP);   // (back to the preset)
+			key(SDL_SCANCODE_LEFT);   // (from a mix: Left to All Jacky's)
+			check(looks::moves_from(lau, 2) == 7, "the preset from a mix, Left: All Jacky's");
+			key(SDL_SCANCODE_RIGHT);   // (Random mix)
+			const int n = int(fighters_in(lau, 2).size());
+			check(looks::moves_from(lau, 2) < 0 || n == 1, "the preset on: Random mix, each row one of its fighters");
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_mix.png", w, h);
+			const looks::Look mix = lau;
+			key(SDL_SCANCODE_RETURN);
+			check(!(lau.row == mix.row) || looks::moves_from(lau, 2) >= 0, "A on Random mix: another");
+			// the stance's frames: Wolf's torso on Lau, the stance turned through the eight: never Pai's nor Sarah's
+			book.profiles[0].worn(2) = looks::Look{};
+			book.profiles[0].worn(2).part[looks::P_TORSO] = 7;   // (Wolf's)
+			key(SDL_SCANCODE_DOWN);   // (Stance)
+			bool never = true;
+			for (int i = 0; i < 16; i++) {
+				key(SDL_SCANCODE_RIGHT);
+				const int st = looks::row_fighter(lau, 2, looks::R_STANCE);
+				never = never && st != 1 && st != 6;
+			}
+			check(never, "Wolf's torso on Lau: the stance turned through the cast, never Pai's or Sarah's frame");
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_stance_guard.png", w, h);
+			book.profiles[0].worn(2) = looks::Look{};
 		}
 		gm.close();
 		gm.open(root());

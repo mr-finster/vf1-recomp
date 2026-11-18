@@ -2,8 +2,8 @@
 // private repo), the fighter's look on the left (the fighter, the profile and its looks, a category, its list or colour
 // chips) and the fighter on the right, live (customise_preview.h, drawn by the host into the box with id "picture").
 // assets/ui/customise.rcss lays it out. VF1's looks are parts from the cast (looks.h): head, upper body (torso, arms,
-// hands), lower body (hips, legs, feet), colours (skin, hair, top, bottoms, shoes), moves (from one to three fighters,
-// each group of moves from one of them) and voice.
+// hands), lower body (hips, legs, feet), colours (skin, hair, top, bottoms, shoes), moves (row by row, each from any
+// fighter) and voice.
 #pragma once
 #include "menu.h"
 #include "looks.h"
@@ -28,9 +28,15 @@ struct Host
 	int stage = 0;
 	std::function<void(int stage)> stage_changed;
 	std::function<std::string(int stage)> stage_name;
-	// (the moves' groups (looks.h's 0-12): whether two fighters' (the select's 0-7) moves are the same in one, so a
-	// group whose sources are alike shows as nothing to choose; none: never)
-	std::function<bool(int a, int b, int group)> group_same;
+	// (the moves' rows (looks.h's): whether two fighters' (the select's 0-7) moves are the same in one; a fighter's special
+	// commands (their numbers in the game's list) that are throws, or the rest; none: never the same, no inputs shown)
+	std::function<bool(int a, int b, int row)> row_same;
+	std::function<std::vector<int>(int fighter, bool throws)> specials;
+	// (the moves' row the cursor rests on: the picture shows its moves, these inputs given to the fighter shown, over and
+	// over (customise_preview.h's demo: 0x40 forward, 0x80 back, 0x20 up, 0x10 down, 1 P, 2 K, 4 G, each for its
+	// frames), the other fighter drawn for a throw; none: standing)
+	struct DemoStep { uint8_t in; int frames; };
+	std::function<void(const std::vector<DemoStep> &steps, bool opponent)> demo;
 };
 
 // The screen (a page to push: menu.push(customise::page(host)))

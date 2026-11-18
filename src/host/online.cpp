@@ -634,7 +634,7 @@ std::string Online::me_json(const std::string &extra) const
 		};
 		cands.erase(std::remove_if(cands.begin(), cands.end(), lan), cands.end());
 	}
-	// (Customize's looks: this game's version with "+looks2" (LOOKS_FLAG), in its own pool, the online version's (the lobby's terms:
+	// (Customize's looks: this game's version with "+looks3" (LOOKS_FLAG), in its own pool, the online version's (the lobby's terms:
 	// the same as a release's, which it meets as ever; the other told this one's version, "them", so it sends a look
 	// only to a game that knows them))
 	return "{\"game\":" + vfnet::json::quote(identity.game) + ",\"version\":" + vfnet::json::quote(identity.build + "+" + vf1net::LOOKS_FLAG) + ",\"pool\":" + vfnet::json::quote(identity.build) +
@@ -815,7 +815,7 @@ void Online::feed_begin()
 	vfnet::watch::Start s;
 	s.match = vfnet::watch::new_match_id();
 	s.meta.game = identity.game;
-	// (VF1 has no terms of its own: the online version both players have; a match with Customize's looks "+looks2",
+	// (VF1 has no terms of its own: the online version both players have; a match with Customize's looks "+looks3",
 	// so a release's game, which can't play its start, says it's another version's: "The players have another version
 	// (CUSTOMIZE): update the game to watch them", its build as a name shows it)
 	s.meta.terms = identity.build + (adapter.looks_match ? "+" + std::string(vf1net::LOOKS_FLAG) : std::string());

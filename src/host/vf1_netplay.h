@@ -65,17 +65,17 @@ std::string fighter_words(const std::string &extra, model1 &board);
 
 // Game > Customize's looks online: one look a side, Customize's own form of the extra, never sent to a game that
 // doesn't know it (a release's begin refuses an extra it can't read: Online sends it only to a peer whose version the
-// lobby says has "+looks2": LOOKS_FLAG). "C" (no look), "C" + tag + the code's 24 letters (looks::online_extra: the look of one
+// lobby says has "+looks3": LOOKS_FLAG). "C" (no look), "C" + tag + the code's 24 letters (looks::online_extra: the look of one
 // fighter, worn when that fighter's picked, the others as made), or "C=" + one of the forms above (a random or secret
 // fighter, a seed's). A match has looks only when both sides' extras are this form; otherwise each side plays as a
 // release's: player 1 from the blob (its release form), player 2 from their extra's (a look as made)
 inline bool look_form(const std::string &extra) { return !extra.empty() && extra[0] == 'C'; }
 std::string release_form(const std::string &extra);                             // ("C=R" "R", "C..." "", others as they are)
 std::string look_extra(const std::string &release_extra, const std::string &look);   // (the look's, or "C=" + the release form)
-// (the lobby's flag for looks: the version a Customize build asks as, its share codes' version 2 (moves by groups) the
+// (the lobby's flag for looks: the version a Customize build asks as, its share codes' version 3 (moves by rows) the
 // form it sends; a flag of its own each time that form changes, so two builds that can't read each other's looks
 // play as made)
-inline constexpr const char *LOOKS_FLAG = "looks2";
+inline constexpr const char *LOOKS_FLAG = "looks3";
 inline bool looks_version(const std::string &version)   // (the lobby's "them": its flags after '+')
 {
 	for (size_t at = version.find('+'); at != std::string::npos; at = version.find('+', at + 1)) {

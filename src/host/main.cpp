@@ -2856,6 +2856,12 @@ int main(int argc, char **argv)
 		preview->hold(true);
 	};
 	cu.show = [&](int f, int c, const looks::Look &l) { if (preview) preview->want(f, c, l); };
+	cu.demo = [&](const std::vector<customise::Host::DemoStep> &steps, bool opponent) {
+		if (!preview) return;
+		std::vector<customise_preview::Preview::Step> st;
+		for (const auto &x : steps) st.push_back({ x.in, x.frames });
+		preview->demo(st, opponent);
+	};
 	cu.camera = [&](float yaw, float d, float h) {   // (nearer than 1.6: the picture enlarged instead, moved up or down by the height)
 		preview_zoom = d < 1.6f ? 1.6f / d : 1;
 		preview_pan = h;
@@ -2870,7 +2876,8 @@ int main(int argc, char **argv)
 		}
 	};
 	for (int k = 0; k < 8; k++) cu.stages.push_back(k);
-	cu.group_same = [&](int a, int b, int g) { return m.move_group_same(looks::fighter_character(a), looks::fighter_character(b), g + 1); };   // (the board's groups 1-13)
+	cu.row_same = [&](int a, int b, int row) { return m.move_row_same(looks::fighter_character(a), looks::fighter_character(b), row); };
+	cu.specials = [&](int f, bool throws) { return m.row_specials(looks::fighter_character(f), throws); };
 	cu.stage_name = [](int k) -> std::string {
 		static const tr::text NAMES[8] = { tr::CU_STAGE_CANYON, tr::CU_STAGE_CITY, tr::CU_STAGE_LAKE, tr::CU_STAGE_PEAKS, tr::CU_STAGE_SUNSET, tr::CU_STAGE_DESERT, tr::CU_STAGE_DUSK, tr::CU_STAGE_BEACH };
 		return k >= 0 && k < 8 ? std::string(NAMES[k]) : std::string(tr::CU_STAGE);

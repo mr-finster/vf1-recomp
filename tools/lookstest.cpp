@@ -1,5 +1,5 @@
 // lookstest: Game > Customize's looks (src/host/looks.h), no ROM, no window: share codes made and read back (every
-// field, a mixed moveset's dealing, the 8 fighters), a typo or a swapped pair caught, a code from another game of the
+// field, every row of the moves from every fighter, the 8 fighters; the old versions' codes as rows), a typo or a swapped pair caught, a code from another game of the
 // family refused (VF2's, VF3's, VF4's check seeds, VF4's shorter codes), a look's code only on its own fighter, the
 // online extra's room (C + the code within src/net's 32 letters), and looks.ini written and read back.
 #include "../src/host/looks.h"
@@ -16,29 +16,22 @@ void check(bool ok, const std::string &what)
 	else printf("ok   %s\n", what.c_str());
 }
 
-looks::Look random_look(std::mt19937 &rng)
+// (a look for fighter f: the moves the fighter's own, one fighter's in every row, a random mix, or any fighter in any
+// row; tidy, as a code reads it)
+looks::Look random_look(std::mt19937 &rng, int f)
 {
 	looks::Look l;
 	l.head = uint8_t(rng() % (looks::CAST + 1));
 	for (uint8_t &p : l.part) p = uint8_t(rng() % (looks::CAST + 1));
-	// (the moves: from none to three fighters, none twice; dealt in turn, shuffled, or each group chosen)
-	l.count = uint8_t(rng() % 4);
-	for (int k = 0; k < l.count; k++) {
-		bool used;
-		do {
-			l.src[size_t(k)] = uint8_t(rng() % 8);
-			used = false;
-			for (int j = 0; j < k; j++) used = used || l.src[size_t(j)] == l.src[size_t(k)];
-		} while (used);
-	}
-	if (l.count >= 2) {
-		const unsigned how = rng() % 3;
-		if (how == 0) looks::deal_in_turn(l);
-		else if (how == 1) looks::deal_shuffled(l, uint32_t(rng()));
-		else { l.dealt = looks::DEALT_CUSTOM; for (uint8_t &g : l.group) g = uint8_t(rng() % l.count); }
+	switch (rng() % 4) {
+	case 0: break;
+	case 1: l.row.fill(uint8_t(1 + rng() % looks::FIGHTERS)); break;
+	case 2: looks::random_mix(l, f, 1 + int(rng() % 3), uint32_t(rng())); break;
+	default: for (uint8_t &r : l.row) r = uint8_t(rng() % (looks::FIGHTERS + 1));
 	}
 	l.voice = uint8_t(rng() % (looks::FIGHTERS + 1));
 	for (uint8_t &c : l.colour) c = uint8_t(rng() % looks::VALUES);
+	looks::moves_tidy(l, f);
 	return l;
 }
 
@@ -59,7 +52,7 @@ int main()
 		int bad = 0, n = 0;
 		for (int f = 0; f < looks::FIGHTERS; f++)
 			for (int i = 0; i < 2000; i++) {
-				const looks::Look l = random_look(rng);
+				const looks::Look l = random_look(rng, f);
 				const std::string code = looks::share_code(f, l);
 				int f2 = -1;
 				looks::Look l2;
@@ -67,79 +60,105 @@ int main()
 				if (!looks::read_code(code, f2, l2) || f2 != f || !(l2 == l)) { if (bad++ < 3) fprintf(stderr, "  %s didn't come back\n", code.c_str()); }
 			}
 		check(bad == 0, "share codes read back as made: " + std::to_string(n) + " looks, every fighter, every field");
-		// (the moves, version 2: every count, every dealing, every custom mix of two sources' 13 groups (2^13), and 30,000
-		// of three's; each code read back as made, 24 letters)
+		// (the moves, version 3: every row from every fighter, on every fighter (13 x 8 x 8), every fighter's whole
+		// moveset, 30,000 of any fighter in any row; each code read back as made, 24 letters; a row of the fighter's own
+		// named by number the same look, one code)
 		{
 			int bad_moves = 0, n_moves = 0;
-			auto trip = [&](const looks::Look &l, int f) {
+			auto trip = [&](looks::Look l, int f) {
+				looks::moves_tidy(l, f);
 				n_moves++;
 				const std::string code = looks::share_code(f, l);
 				int f2 = -1;
 				looks::Look l2;
 				if (code.size() != 2 + 24 + 6 || !looks::read_code(code, f2, l2) || f2 != f || !(l2 == l)) { if (bad_moves++ < 3) fprintf(stderr, "  %s didn't come back\n", code.c_str()); }
 			};
-			for (int count = 0; count <= 3; count++)
-				for (int dealt = 0; dealt < 3; dealt++) {
-					looks::Look l = random_look(rng);
-					l.count = uint8_t(count);
-					l.src = { 2, 5, 7 };
-					if (dealt == 0) looks::deal_in_turn(l);
-					else if (dealt == 1) looks::deal_shuffled(l, uint32_t(rng()));
-					else if (count >= 2) { l.dealt = looks::DEALT_CUSTOM; for (uint8_t &g : l.group) g = uint8_t(rng() % count); }
-					looks::moves_tidy(l);
-					trip(l, int(rng() % 8));
+			for (int f = 0; f < looks::FIGHTERS; f++)
+				for (int r = 0; r < looks::MOVE_ROWS; r++)
+					for (int c = 0; c < looks::FIGHTERS; c++) {
+						looks::Look l = random_look(rng, f);
+						l.row[size_t(r)] = uint8_t(c + 1);
+						trip(l, f);
+					}
+			for (int f = 0; f < looks::FIGHTERS; f++)
+				for (int c = 0; c < looks::FIGHTERS; c++) {
+					looks::Look l = random_look(rng, f);
+					l.row.fill(uint8_t(c + 1));
+					trip(l, f);
 				}
-			for (uint32_t mask = 0; mask < (1u << looks::MOVE_GROUPS); mask++) {
-				looks::Look l = random_look(rng);
-				l.count = 2, l.src = { 3, 0, 0 };
-				l.src[1] = uint8_t(4 + rng() % 4);
-				l.dealt = looks::DEALT_CUSTOM;
-				for (int g = 0; g < looks::MOVE_GROUPS; g++) l.group[size_t(g)] = uint8_t(mask >> g & 1);
-				trip(l, int(mask % 8));
-			}
 			for (int i = 0; i < 30000; i++) {
-				looks::Look l = random_look(rng);
-				l.count = 3, l.src = { 1, 6, 4 };
-				l.dealt = looks::DEALT_CUSTOM;
-				for (uint8_t &g : l.group) g = uint8_t(rng() % 3);
-				trip(l, i % 8);
+				const int f = i % 8;
+				looks::Look l = random_look(rng, f);
+				for (uint8_t &r : l.row) r = uint8_t(rng() % (looks::FIGHTERS + 1));
+				trip(l, f);
 			}
-			check(bad_moves == 0, "the moves read back: every count (own, 1-3), dealt in turn, shuffled or custom, every custom mix of two (8,192), 30,000 of three: " + std::to_string(n_moves) + " codes, 24 letters each");
-			// (one code a look: the same groups dealt in turn and set by hand are two looks, two codes; in turn's groups
-			// never another's)
-			looks::Look a = random_look(rng);
-			a.count = 3, a.src = { 0, 1, 2 };
-			looks::deal_in_turn(a);
+			check(bad_moves == 0, "the moves read back: every row from every fighter on every fighter (832), every whole moveset (64), 30,000 of any fighter in any row: " + std::to_string(n_moves) + " codes, 24 letters each");
+			looks::Look a;
+			a.row[looks::R_KICKS] = 6;   // (Kage's kicks on Lau)
 			looks::Look b = a;
-			b.dealt = looks::DEALT_CUSTOM;
-			check(looks::share_code(5, a) != looks::share_code(5, b), "in turn's groups set by hand: Custom, another code");
+			b.row[looks::R_THROWS] = 3;   // (Lau's own throws, by number: the same look)
+			int f2 = -1;
+			looks::Look back;
+			check(looks::share_code(2, a) == looks::share_code(2, b) && looks::read_code(looks::share_code(2, b), f2, back) && back == a && looks::moves_from(back, 2) == -1,
+			      "a row of the fighter's own by number: the same look, one code, read back as their own");
 		}
-		// (version 1's codes, the first build's: read as they were made, one fighter's moves, or Mixed's three in turn)
+		// (the old versions' codes, as rows: version 1's (the first build's: own, each fighter's, Mixed's three dealt in
+		// turn), version 2's (moves by groups: one fighter's, two's or three's, in turn, shuffled or set by hand)
 		{
-			looks::Look base = random_look(rng);
-			base.count = 0;
-			looks::moves_tidy(base);
+			const int f0 = 2;
+			looks::Look base = random_look(rng, f0);
+			base.row = {};
 			int f = -1, bad1 = 0;
 			looks::Look l;
 			for (unsigned mv = 0; mv <= 8; mv++) {
 				const std::string c1 = looks::share_code_v1(2, base, mv, {}, 0);
 				looks::Look want = base;
-				if (mv) want.count = 1, want.src[0] = uint8_t(mv - 1);
+				if (mv) looks::moves_from_groups(want, 1, { uint8_t(mv - 1), 0, 0 }, {});
+				looks::moves_tidy(want, 2);
 				if (!looks::read_code(c1, f, l) || f != 2 || !(l == want)) bad1++;
 			}
+			std::array<uint8_t, 13> turn3{};
+			for (int g = 0; g < 13; g++) turn3[size_t(g)] = uint8_t(g % 3);
 			const std::string mixed = looks::share_code_v1(6, base, 9, { 3, 0, 7 }, 4321);
 			looks::Look want = base;
-			want.count = 3, want.src = { 3, 0, 7 };
-			looks::deal_in_turn(want);
-			const bool mixed_ok = looks::read_code(mixed, f, l) && f == 6 && l == want;
-			const bool lau = looks::read_code("LA-8R1S-TTBV-RCGZ-0K97-167C-001T", f, l) && f == 2 && l.count == 3 && l.src == std::array<uint8_t, 3>{ 0, 3, 7 } && l.dealt == looks::DEALT_IN_TURN && l.head == 3;
-			check(bad1 == 0 && mixed_ok && lau, "version 1's codes read: own, each fighter's, Mixed's three dealt in turn (the first build's Lau, LA-8R1S-...-001T)");
+			looks::moves_from_groups(want, 3, { 3, 0, 7 }, turn3);
+			looks::moves_tidy(want, 6);
+			const bool mixed_ok = looks::read_code(mixed, f, l) && f == 6 && l == want && l.row[looks::R_STANCE] == 4 && l.row[looks::R_KICKS] == 4 && l.row[looks::R_LOW] == 1;
+			looks::Look lw;
+			looks::moves_from_groups(lw, 3, { 0, 3, 7 }, turn3);
+			looks::moves_tidy(lw, 2);
+			const bool lau = looks::read_code("LA-8R1S-TTBV-RCGZ-0K97-167C-001T", f, l) && f == 2 && l.row == lw.row && l.head == 3;
+			check(bad1 == 0 && mixed_ok && lau, "version 1's codes read as rows: own, each fighter's in every row, Mixed's three as in turn (the first build's Lau, LA-8R1S-...-001T)");
+			int bad2 = 0, n2 = 0;
+			for (int count = 0; count <= 3; count++)
+				for (int i = 0; i < 200; i++) {
+					const int fv = i % 8;
+					std::array<uint8_t, 3> src{};
+					for (int k = 0; k < count; k++) {
+						bool used;
+						do { src[size_t(k)] = uint8_t(rng() % 8); used = false; for (int j = 0; j < k; j++) used = used || src[size_t(j)] == src[size_t(k)]; } while (used);
+					}
+					std::array<uint8_t, 13> g{};
+					if (count >= 2) for (uint8_t &x : g) x = uint8_t(rng() % count);
+					looks::Look b2 = base;
+					const std::string c2 = looks::share_code_v2(fv, b2, count, src, count >= 2 ? 2 : 0, g);
+					looks::Look w2 = b2;
+					looks::moves_from_groups(w2, count, src, g);
+					looks::moves_tidy(w2, fv);
+					n2++;
+					if (!looks::read_code(c2, f, l) || f != fv || !(l == w2)) bad2++;
+				}
+			// (the last build's own, from tools/customize_check.sh: Lau's with one fighter's, two's, three's, three by hand)
+			int real = 0;
+			for (const char *c : { "LA-GTTT-TR00-0022-69MG-0000-00EK", "LA-GTTT-TR00-0022-69RT-062K-T0QF", "LA-GTTT-TR00-0022-69WT-GD35-R0WQ", "LA-GTTT-TR00-0022-69WT-MSAZ-F0HV" })
+				real += looks::read_code(c, f, l) && f == 2 && !l.as_made() && looks::moves_from(l, 2) != 2;
+			check(bad2 == 0 && real == 4, "version 2's codes read as rows (" + std::to_string(n2) + ": one fighter's, two's, three's, groups set by hand), and the last build's four");
 		}
 		// (online, the handshake's extra: "C" + tag + 24, 27 letters; read back; a release's extras, none of them)
 		int bad_online = 0;
 		for (int f = 0; f < looks::FIGHTERS; f++)
 			for (int i = 0; i < 500; i++) {
-				looks::Look l = random_look(rng);
+				looks::Look l = random_look(rng, f);
 				l.rgb = {};
 				const std::string x = looks::online_extra(f, l);
 				int f2 = -1;
@@ -157,9 +176,9 @@ int main()
 		check(looks::read_code(c, f, l) && f == 2 && l.as_made(), "a look as made has a code too (" + c + ")");
 		// (any case, I L O for 1 1 0, spaces and no dashes)
 		std::string low;
-		for (char ch : looks::share_code(5, random_look(rng))) low += char(tolower(uint8_t(ch)));
+		for (char ch : looks::share_code(5, random_look(rng, 5))) low += char(tolower(uint8_t(ch)));
 		check(looks::read_code(low, f, l), "a code in lower case reads (" + low + ")");
-		std::string spaced = looks::share_code(6, random_look(rng));
+		std::string spaced = looks::share_code(6, random_look(rng, 6));
 		for (char &ch : spaced) if (ch == '-') ch = ' ';
 		check(looks::read_code(spaced, f, l), "spaces for dashes read");
 		looks::Look one;
@@ -168,7 +187,7 @@ int main()
 		for (size_t i = 3; i < typed.size(); i++) if (typed[i] == '0') typed[i] = 'O'; else if (typed[i] == '1') typed[i] = 'l';
 		looks::Look back;
 		check(looks::read_code(typed, f, back) && back == one, "O read as 0 and I/L as 1 (" + typed + ")");
-		const std::string sample = looks::share_code(2, random_look(rng));
+		const std::string sample = looks::share_code(2, random_look(rng, 2));
 		check(looks::CODE_LETTERS == 24 && body_of(sample).size() == 24 && sample.size() == 2 + 24 + 6, "24 letters in 6 groups of 4 after the tag (" + sample + ")");
 		check(1 + 2 + looks::CODE_LETTERS <= 32, "online, C + the tag + the code fits the handshake's 32 letters (src/net MAX_EXTRA)");
 	}
@@ -178,7 +197,7 @@ int main()
 		long tries = 0, passed = 0, swaps = 0, swaps_passed = 0;
 		for (int k = 0; k < 1500; k++) {
 			const int f = int(rng() % looks::FIGHTERS);
-			const std::string code = looks::share_code(f, random_look(rng));
+			const std::string code = looks::share_code(f, random_look(rng, f));
 			for (size_t i = 3; i < code.size(); i++) {
 				if (code[i] == '-') continue;
 				for (const char *d = digits; *d; d++) {
@@ -215,7 +234,7 @@ int main()
 		int other_fighter = 0, other_game = 0, n = 0;
 		for (int k = 0; k < 2000; k++) {
 			const int f = int(rng() % looks::FIGHTERS), g = (f + 1 + int(rng() % 7)) % looks::FIGHTERS;
-			const looks::Look l = random_look(rng);
+			const looks::Look l = random_look(rng, f);
 			std::string code = looks::share_code(f, l);
 			code.replace(0, 2, looks::fighter_tag(g));
 			other_fighter += looks::read_code(code, f2, l2);
@@ -239,7 +258,7 @@ int main()
 				for (int s = 0; s < looks::SLOTS; s++)
 					if (rng() % 3 == 0) {
 						looks::Slot &sl = a.profiles[size_t(p)].slots[size_t(f)][size_t(s)];
-						sl.look = random_look(rng);
+						sl.look = random_look(rng, f);
 						if (rng() % 4 == 0) sl.look.rgb[rng() % looks::COLOURS] = 0x01000000u | (rng() & 0xffffff);
 						if (rng() % 2) sl.name = "LOOK " + std::to_string(s);
 					}
@@ -255,13 +274,36 @@ int main()
 		// (each profile's online fighter: kept; none chosen, the first wearing a look)
 		looks::Book c;
 		c.profiles[0].online = 5;
-		c.profiles[0].worn(5) = random_look(rng);
-		c.profiles[1].worn(3) = random_look(rng);
+		c.profiles[0].worn(5) = random_look(rng, 5);
+		c.profiles[1].worn(3) = random_look(rng, 3);
 		c.save(path);
 		looks::Book d;
 		d.load(path);
 		check(d.profiles[0].online == 5 && d.profiles[0].online_fighter() == 5 && d.profiles[1].online == -1 && d.profiles[1].online_fighter() == 3 && d.profiles[2].online_fighter() == -1,
 		      "looks.ini's online fighter kept; none chosen, the first wearing a look; none worn, none");
+		// (the last build's lines, "look" with the moves by groups: read as rows; and the first's, "slot")
+		{
+			FILE *o = fopen(path.c_str(), "w");
+			fprintf(o, "player1 = 0\nplayer2 = 1\n\nprofile = OLD\nactive = 0 0 1 0 0 0 0 0\n");
+			fprintf(o, "look = 2 1 3 11 11 11 11 0 0 0 0 3 1 5 7 2 1 0 2 1 0 2 1 0 2 1 0 2 1 2 1 1 9 3 0 AKIRA-LAU\n");
+			fprintf(o, "slot = 6 0 0 0 0 0 0 0 0 0 0 9 3 0 7 4321 0 0 0 0 0 0 MIXED\n");
+			fclose(o);
+			looks::Book e;
+			e.load(path);
+			looks::Look w1, w2;
+			std::array<uint8_t, 13> g1{};
+			const uint8_t gv[13] = { 1, 0, 2, 1, 0, 2, 1, 0, 2, 1, 0, 2, 1 };
+			for (int i = 0; i < 13; i++) g1[size_t(i)] = gv[i];
+			looks::moves_from_groups(w1, 3, { 1, 5, 7 }, g1);
+			looks::moves_tidy(w1, 2);
+			std::array<uint8_t, 13> t3{};
+			for (int i = 0; i < 13; i++) t3[size_t(i)] = uint8_t(i % 3);
+			looks::moves_from_groups(w2, 3, { 3, 0, 7 }, t3);
+			looks::moves_tidy(w2, 6);
+			const looks::Look &o1 = e.profiles[0].slots[2][1].look, &o2 = e.profiles[0].slots[6][0].look;
+			check(o1.row == w1.row && o1.head == 3 && o1.voice == 2 && e.profiles[0].slots[2][1].name == "AKIRA-LAU" && o2.row == w2.row && e.profiles[0].slots[6][0].name == "MIXED",
+			      "looks.ini's old lines read as rows: the last build's \"look\" (moves by groups) and the first's \"slot\" (Mixed)");
+		}
 		std::remove(path.c_str());
 		looks::Book none;
 		check(!none.load("build/no-such-looks.ini") && !none.any(), "no looks.ini: nothing worn, every fighter as made");

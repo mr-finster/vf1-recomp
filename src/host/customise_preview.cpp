@@ -22,6 +22,9 @@ constexpr int GAVE_UP = 900;          // (frames from the pick with no round: no
 constexpr double FRAME_HZ = 57.524;   // (the board's: model1.h)
 constexpr float PI = 3.14159265f;
 constexpr double MIDDLE = 0.85;       // (the point looked at: a fighter's whole body's middle, up from their floor, VF4's units)
+constexpr int DEMO_REST = 50;         // (a demonstration's rest after its inputs, before it starts again)
+constexpr float DEMO_SIDE_YAW = 160, DEMO_SIDE_DIST = 3.6f;   // (a throw's: from the fighter's left, a little in front, further back)
+constexpr float DEMO_DIST = 3.4f;     // (any other's: further back, a dash or a jump kept in the picture)
 } // namespace
 
 struct Preview::Impl
@@ -46,6 +49,12 @@ struct Preview::Impl
 	int change_frames = 0;
 	std::atomic<float> yaw{ 135 }, dist{ 2.8f }, side{ 0 }, down{ 0 }, want_aspect{ 0 };
 	std::atomic<bool> hide_all{ false };
+	std::vector<Preview::Step> demo_steps;   // (asked for: under m)
+	bool demo_opponent = false;
+	uint64_t demo_gen = 0;
+	std::atomic<bool> demo_on{ false }, demo_side{ false };   // (side: a throw's, seen from the side, further back: both fighters)   // (a demonstration running: the camera keeps the fighter's forward as the round started)
+	double fwd[2] = { 0, 1 };
+	bool fwd_known = false;
 	int log_left = 0;         // (tests: the camera's numbers logged for a change's first pictures)
 	std::vector<uint8_t> s_select, s_ready;
 	int shown = 0;            // (the player shown: 0 costume A's, 1 B's)
@@ -74,8 +83,12 @@ struct Preview::Impl
 		const double *at = sc.pl[a_pl], *other = sc.pl[b_pl];
 		double fx = other[0] - at[0], fz = other[2] - at[2];
 		const double apart = std::sqrt(fx * fx + fz * fz);
-		if (apart < 1e-3) return;
-		fx /= apart, fz /= apart;
+		if (demo_on && fwd_known) fx = fwd[0], fz = fwd[1];   // (a demonstration's: the forward it began with, the two close or crossed)
+		else {
+			if (apart < 1e-3) return;
+			fx /= apart, fz /= apart;
+			fwd[0] = fx, fwd[1] = fz, fwd_known = true;
+		}
 		if (!units_known) { units = float(apart / 2); units_known = true; }   // (VF4's fighters start 2 apart)
 		// The fighter's own frame, measured: forward toward the other (every fighter faces them at a round's start), and
 		// beside it their right as the picture shows it ((fz, -fx) in the stage's world; the other way if the game drew
@@ -85,7 +98,8 @@ struct Preview::Impl
 		// left (0), in front (90), their right (180); VF1's the mirror of it, from their right (0), so its 135 shows
 		// what VF4's does: the face and the chest, three-quarters from the front
 		const double sd = board->free_cam_mirrored() ? -1 : 1, bx = fz * sd, bz = -fx * sd;
-		const double a = yaw.load() * PI / 180, r = dist.load() * units;
+		const double a = (demo_side ? DEMO_SIDE_YAW : yaw.load()) * PI / 180;
+		const double r = (demo_side ? std::max(dist.load(), DEMO_SIDE_DIST) : demo_on ? std::max(dist.load(), DEMO_DIST) : dist.load()) * units;
 		const double ex = r * (std::sin(a) * fx + std::cos(a) * bx), ez = r * (std::sin(a) * fz + std::cos(a) * bz);
 		const double vx = -ex / r, vz = -ez / r;      // (the look, level: the eye at the height it looks at)
 		const double rx = sd * vz, rz = -sd * vx;     // (the picture's right in the world: free_cam_move's)
@@ -216,6 +230,17 @@ void Preview::across(float x, float down) { d->side = x, d->down = down; }
 void Preview::shape(float aspect) { d->want_aspect = aspect; }
 void Preview::hide_both(bool on) { d->hide_all = on; }
 
+void Preview::demo(const std::vector<Step> &steps, bool opponent)
+{
+	std::lock_guard<std::mutex> g(d->m);
+	const bool same = steps.size() == d->demo_steps.size() && opponent == d->demo_opponent &&
+	                  std::equal(steps.begin(), steps.end(), d->demo_steps.begin(), [](const Step &a, const Step &b) { return a.in == b.in && a.frames == b.frames; });
+	if (same) return;
+	d->demo_steps = steps;
+	d->demo_opponent = opponent;
+	d->demo_gen++;
+}
+
 void Preview::hold(bool on)
 {
 	{
@@ -313,6 +338,11 @@ void Preview::Impl::loop()
 		b.m_hide_pl = other;
 		int shown_frames = 0;
 		auto next = clk::now();
+		// (a demonstration: from the round's start, the inputs, a rest, again; its own generation, so a new one starts over)
+		std::vector<Preview::Step> steps;
+		bool opponent = false;
+		uint64_t demo_seen = 0;
+		int demo_t = 0, demo_len = 0;
 		for (;;) {
 			{
 				std::unique_lock<std::mutex> g(m);
@@ -323,12 +353,34 @@ void Preview::Impl::loop()
 				if (quit) return;
 				if (want_gen != gen) break;
 			}
+			{
+				std::lock_guard<std::mutex> g(m);
+				if (demo_gen != demo_seen) {
+					demo_seen = demo_gen;
+					const bool was = !steps.empty();
+					steps = demo_steps;
+					opponent = demo_opponent;
+					demo_len = 0;
+					for (const Preview::Step &st : steps) demo_len += st.frames;
+					if (!steps.empty()) demo_len += DEMO_REST;
+					demo_t = 0;
+					if (was || !steps.empty()) b.load_state(s_ready.data(), s_ready.size());   // (from the round's start, or back to it)
+				}
+			}
+			if (!steps.empty() && demo_t >= demo_len) { b.load_state(s_ready.data(), s_ready.size()); demo_t = 0; }
+			demo_on = !steps.empty();
+			demo_side = !steps.empty() && opponent;
 			if (scene() != FIGHT) b.load_state(s_ready.data(), s_ready.size());   // (should the round go on after all)
 			if (const float wa = want_aspect.load(); wa > 0 && std::fabs(wa - b.aspect()) > 0.001f) b.set_aspect(wa);   // (the window's shape changed)
-			b.m_hide_pl = other | (hide_all ? 2 : 0);
+			b.m_hide_pl = steps.empty() || !opponent || hide_all ? other | (hide_all ? 2 : 0) : -1;   // (a throw's: both drawn)
 			work()[CLOCK] = uint8_t(ROUND_START & 0xff);
 			work()[CLOCK + 1] = uint8_t(ROUND_START >> 8);
-			frames(1);
+			uint8_t in = 0;
+			for (int t = demo_t, i = 0; !steps.empty() && i < int(steps.size()); t -= steps[size_t(i)].frames, i++)
+				if (t < steps[size_t(i)].frames) { in = steps[size_t(i)].in; break; }
+			if (shown == 1 && (in & 0xc0) && (in & 0xc0) != 0xc0) in ^= 0xc0;   // (player 2 faces the other way)
+			if (!steps.empty()) demo_t++;
+			frames(1, 0xff, shown == 0 ? uint8_t(~in) : 0xff, shown == 1 ? uint8_t(~in) : 0xff);
 			// (the first two: the free camera's anchor found, its pose then the preview's)
 			if (++shown_frames < 3 || !b.free_cam_shown()) { next = clk::now(); continue; }
 			{
