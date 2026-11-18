@@ -229,6 +229,18 @@ std::vector<const customise_moves::Entry *> list_moves(int who, int row)
 	for (const customise_moves::Entry &e : customise_moves::MOVES[who]) if (e.move.row == row) out.push_back(&e);
 	return out;
 }
+// (a move's name: the one players know, where it's certain (proper names, the same in every language), else its plain
+// kind from customise_moves.h. Keyed by the fighter and the move number the probe saw)
+struct KnownName { int8_t fighter; uint16_t number; const char *name; };
+const KnownName KNOWN_NAMES[] = {
+	{ 3, 0x1c1, "Body Slam" },     // (Wolf's P+G)
+	{ 3, 0x1df, "Giant Swing" },   // (Wolf's ←↓→P)
+};
+std::string move_name(int who, const customise_moves::Entry &e)
+{
+	for (const KnownName &k : KNOWN_NAMES) if (k.fighter == who && k.number == e.number) return k.name;
+	return MOVE_NAME[e.move.name];
+}
 // (its inputs as the rows write them; none found: a dash)
 std::string move_keys(const customise_moves::Entry &e)
 {
@@ -282,7 +294,7 @@ menu_page page(Host &h)
 	auto exists = [look](int c, int t) {
 		if (c == C_COLOURS) return t >= 0 && t < TILES && t % ROW <= looks::VALUES;   // (16 values, then Custom)
 		if (c == C_MOVES && list_row >= 0)   // (a row's list: its fighter, then its moves)
-			return t >= 0 && t <= int(list_moves(looks::row_fighter(look(), fighter(), list_row), list_row).size());
+			return t >= 1 && t <= int(list_moves(looks::row_fighter(look(), fighter(), list_row), list_row).size());
 		if (c == C_MOVES) return moves_tile(t);
 		return t >= 0 && t < list_size(c);
 	};
@@ -565,10 +577,11 @@ menu_page page(Host &h)
 	for (int t = 0; t < TILES; t++) {
 		p.items[TILE + t].activate = [&h, put_on, custom, guard, guard_why, look, moves_turn, t] {
 			if (cat == C_MOVES && list_row >= 0) return;   // (a move of the list: the picture shows it already)
-			if (cat == C_MOVES && t >= 1) {   // (a row: its every move, the first selected)
+			if (cat == C_MOVES && t >= 1) {   // (a row: its every move, the first selected; a row with none: nothing)
+				if (list_moves(looks::row_fighter(look(), fighter(), t - 1), t - 1).empty()) return;
 				list_row = t - 1;
 				h.menu.refresh();
-				h.menu.select_row(TILE + (list_moves(looks::row_fighter(look(), fighter(), list_row), list_row).empty() ? 0 : 1));
+				h.menu.select_row(TILE + 1);
 				return;
 			}
 			if (cat == C_MOVES) { moves_turn(t, 0); h.menu.refresh(); return; }
@@ -577,7 +590,7 @@ menu_page page(Host &h)
 			put_on(cat, t);
 			h.menu.refresh();
 		};
-		p.items[TILE + t].clear = [&h, remove, t] { remove(t); h.menu.refresh(); };
+		p.items[TILE + t].clear = [&h, remove, t] { remove(cat == C_MOVES && list_row >= 0 ? 1 + list_row : t); h.menu.refresh(); };
 	}
 	p.start = CAT + cat;
 	// the panel follows the category selected; from the list, Left comes back to the category shown (not the nearest)
@@ -594,7 +607,8 @@ menu_page page(Host &h)
 		if (list_row >= 0 && !(i >= TILE && i < TILE + TILES)) list_row = -1;   // (out of the list: the rows again)
 		h.menu.refresh();
 	};
-	p.on_event = [&h, random, step_fighter, step_stage, remove, exists, share, paste, profile, moves_turn](const SDL_Event &e) {
+	auto look_now = look;
+	p.on_event = [&h, random, step_fighter, step_stage, remove, exists, share, paste, profile, moves_turn, look_now](const SDL_Event &e) {
 		{
 			const int sel = h.menu.selected();
 			const bool on_cat = sel >= CAT && sel < CAT + CATS;
@@ -602,8 +616,9 @@ menu_page page(Host &h)
 			if (e.type == SDL_EVENT_KEY_DOWN && (e.key.key == SDLK_LEFT || e.key.key == SDLK_RIGHT)) across = e.key.key == SDLK_LEFT ? -1 : 1;
 			if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (e.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_LEFT || e.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT))
 				across = e.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_LEFT ? -1 : 1;
-			// (a row's list: B / Esc / a right click back to the row; Left / Right turn the row (its list then the new
-			// fighter's, the place kept as far as it goes); Up / Down between its fighter and its moves)
+			// (a row's list, as VF2 Recomp's: B / Esc / a right click back to the row; Left / Right turn the row (its list
+			// then the new fighter's, the place kept as far as it goes); Up / Down its moves; Z / C, LT / RT the groups (the
+			// pills: the next row with moves); LB / RB (Q / E) stay the fighter's, Delete / X the row's own again)
 			if (cat == C_MOVES && list_row >= 0) {
 				const bool back = (e.type == SDL_EVENT_KEY_DOWN && (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_BACKSPACE)) ||
 				                  (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) ||
@@ -620,7 +635,26 @@ menu_page page(Host &h)
 					h.menu.refresh();
 					int last = 0;
 					while (exists(cat, last + 1)) last++;
-					if (sel - TILE > last) h.menu.select_row(TILE + last);
+					if (sel - TILE > last || sel == TILE) h.menu.select_row(TILE + std::max(last, 1));
+					return true;
+				}
+				int group = 0;
+				if (e.type == SDL_EVENT_KEY_DOWN && !(e.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && (e.key.key == SDLK_Z || e.key.key == SDLK_C))
+					group = e.key.key == SDLK_Z ? -1 : 1;
+				if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
+					static bool pulled[2];
+					const int k = e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+					if (e.gaxis.value > 16000 && !pulled[k]) group = k ? 1 : -1;
+					pulled[k] = e.gaxis.value > 8000;
+					if (!group) return true;
+				}
+				if (group) {
+					for (int r = list_row, k = 0; k < looks::MOVE_ROWS; k++) {
+						r = (r + group + looks::MOVE_ROWS) % looks::MOVE_ROWS;
+						if (!list_moves(looks::row_fighter(look_now(), fighter(), r), r).empty()) { list_row = r; break; }
+					}
+					h.menu.refresh();
+					h.menu.select_row(TILE + 1);
 					return true;
 				}
 				int along_l = 0;
@@ -629,7 +663,7 @@ menu_page page(Host &h)
 					along_l = e.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_UP ? -1 : 1;
 				if (along_l && sel >= TILE && sel < TILE + TILES) {
 					const int t = sel - TILE + along_l;
-					if (t >= 0 && exists(cat, t)) h.menu.select_row(TILE + t);
+					if (t >= 1 && exists(cat, t)) h.menu.select_row(TILE + t);
 					return true;
 				}
 			}
@@ -736,7 +770,7 @@ menu_page page(Host &h)
 			case SDLK_C: if (e.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) { share(); return true; } return false;
 			case SDLK_V: if (e.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) { paste(); h.menu.refresh(); return true; } return false;
 			case SDLK_DELETE:
-				if (const int sel = h.menu.selected(); sel >= TILE && sel < TILE + TILES) { remove(sel - TILE); h.menu.refresh(); return true; }
+				if (const int sel = h.menu.selected(); sel >= TILE && sel < TILE + TILES) { remove(cat == C_MOVES && list_row >= 0 ? 1 + list_row : sel - TILE); h.menu.refresh(); return true; }
 				return false;
 			case SDLK_HOME: cam = Cam{}; return true;
 			case SDLK_TAB: step_stage(e.key.mod & SDL_KMOD_SHIFT ? -1 : +1); return true;
@@ -841,16 +875,14 @@ menu_page page(Host &h)
 		// the panel: the category's name (and the body's tabs, or its size), then its list or chips
 		const bool in_list = cat == C_MOVES && list_row >= 0;
 		const int list_who = in_list ? looks::row_fighter(look(), f, list_row) : -1;
-		r += "<div class=\"cu-panel\"><div class=\"cu-head\"><div class=\"cu-headname\">" + E(in_list ? MOVE_ROW_NAME[list_row] : CAT_NAME[cat]) + "</div>";
+		r += "<div class=\"cu-panel\"><div class=\"cu-head\"><div class=\"cu-headname\">" + E(CAT_NAME[cat]) + "</div>";
 		if (is_body(cat)) {
 			r += "<div class=\"cu-headtabs\">";
 			for (int k = 0; k < TABS; k++)
 				r += "<div " + menu_row(TAB + k, sel, "cu-tab ptab" + std::string(k == tab[cat == C_LOWER] ? " on" : "")) + ">" + E(TAB_NAME[cat == C_LOWER][k]) + "</div>";
 			r += "</div>";
 		}
-		else if (in_list)   // (the row's fighter: Left / Right)
-			r += "<div class=\"cu-headtabs\"><div " + menu_row(TILE, sel, "cu-tab mvval preset" + std::string(list_who != f ? " set" : "")) + "><span class=\"tri back\"></span>" +
-			     E(looks::fighter_name(list_who)) + "<span class=\"tri\"></span></div></div>";
+		else if (cat == C_MOVES && in_list) {}   // (a move list: its fighter under the pills)
 		else if (cat == C_MOVES)   // (the preset: Left / Right)
 			r += "<div class=\"cu-headtabs\"><div " + menu_row(TILE, sel, "cu-tab mvval preset") + "><span class=\"tri back\"></span>" + E(preset_words(look(), f)) +
 			     "<span class=\"tri\"></span></div></div>";
@@ -864,15 +896,26 @@ menu_page page(Host &h)
 		if (in_list) {
 			// a row's every move: its inputs (grey), its name, what it does (grey); one with no demonstration dimmed
 			const auto ms = list_moves(list_who, list_row);
-			r += "<div class=\"cu-mv\"><div class=\"cu-mvhead\">" + E(tr::fill(tr::CU_MV_EVERY, { { "n", std::to_string(ms.size()) } })) + "</div>";
-			r += "<div class=\"cu-ml" + std::string(ms.size() > 13 ? " tight" : "") + "\">";
+			// (the groups as pills, VF2 Recomp's: the open one lit (VF4's selected yellow), three at a time round it: Z / C,
+			// LT / RT; then the row's fighter as a choice, "Fighter ◀ [ Wolf ▾ ] ▶": Left / Right)
+			std::vector<int> groups;
+			for (int g = 0; g < looks::MOVE_ROWS; g++) if (!list_moves(looks::row_fighter(look(), f, g), g).empty()) groups.push_back(g);
+			const int at = int(std::find(groups.begin(), groups.end(), list_row) - groups.begin());
+			const int from = std::clamp(at - 1, 0, std::max(0, int(groups.size()) - 3));
+			r += "<div class=\"cu-mv\"><div class=\"cu-pills\">" + std::string(from > 0 ? "<span class=\"tri back cu-pillmore\"></span>" : "");
+			for (int k = from; k < int(groups.size()) && k < from + 3; k++)
+				r += "<span class=\"cu-pill" + std::string(groups[size_t(k)] == list_row ? " on" : "") + "\">" + E(MOVE_ROW_NAME[groups[size_t(k)]]) + "</span>";
+			if (from + 3 < int(groups.size())) r += "<span class=\"tri cu-pillmore\"></span>";
+			r += "</div><div class=\"cu-mlwho\"><span class=\"cu-mllab\">" + E(tr::CU_MV_FIGHTER) + "</span><span class=\"bigtri back\"></span><span class=\"cu-mlchip" +
+			     std::string(list_who != f ? " set" : "") + "\">" + E(looks::fighter_name(list_who)) + "<span class=\"drop\"></span></span><span class=\"bigtri\"></span></div>";
+			r += "<div class=\"cu-ml" + std::string(ms.size() > 11 ? " tight" : "") + "\">";
 			for (size_t i = 0; i < ms.size(); i++) {
 				const customise_moves::Entry &e = *ms[i];
 				const bool none = e.move.script < 0 || no_demo.count(no_demo_key(f, list_who, e.number));
 				std::string tags = move_tags(e);
 				if (none) tags = std::string(tr::CU_MT_NO_DEMO);
 				r += "<div " + menu_row(TILE + 1 + int(i), sel, "cu-mrow cu-mline" + std::string(none ? " nodemo" : "")) + "><div class=\"cu-mlkeys\">" + E(move_keys(e)) +
-				     "</div><div class=\"cu-mlname\">" + E(MOVE_NAME[e.move.name]) + "</div><div class=\"cu-mltags\">" + E(tags) + "</div></div>";
+				     "</div><div class=\"cu-mlname\">" + E(move_name(list_who, e)) + "</div><div class=\"cu-mltags\">" + E(tags) + "</div></div>";
 			}
 			r += "</div></div>";
 		}
@@ -940,7 +983,7 @@ menu_page page(Host &h)
 				where = std::to_string(ms.size());
 			} else {
 				const customise_moves::Entry &e = *ms[size_t(t - 1)];
-				what = "<span class=\"cu-keys\">" + E(move_keys(e)) + "</span> " + E(MOVE_NAME[e.move.name]);
+				what = "<span class=\"cu-keys\">" + E(move_keys(e)) + "</span> " + E(move_name(list_who, e));
 				if (e.move.script < 0 || no_demo.count(no_demo_key(f, list_who, e.number))) what += " <span class=\"cu-guard\">" + E(tr::CU_MV_NO_DEMO_WHY) + "</span>";
 				else if (const std::string tg = move_tags(e); !tg.empty()) what += " <span class=\"cu-trying\">" + E(tg) + "</span>";
 				where = std::to_string(t) + " / " + std::to_string(ms.size());
@@ -1041,8 +1084,10 @@ menu_page page(Host &h)
 		                      : cat == C_MOVES ? (sel == TILE ? tr::CU_HELP_MV_PRESET : sel > TILE && sel <= TILE + looks::MOVE_ROWS ? tr::CU_HELP_MV_ROW : tr::CU_HELP_MOVES)
 		                      : tr::CU_HELP_VOICE;
 		r += "<div class=\"cu-foot\"><div class=\"cu-help\">" + E(help) + "</div><div class=\"cu-hints\">";
-		if (pad) r += hint("Y", tr::HINT_RANDOM) + hint("X", tr::HINT_REMOVE) + hint("B", tr::HINT_BACK) + hint("A", tr::HINT_PUT_ON);
-		else r += hint("R", tr::HINT_RANDOM) + hint("Del", tr::HINT_REMOVE) + hint("Esc", tr::HINT_BACK) + hint("Enter", tr::HINT_PUT_ON);
+		const bool put = !in_list;   // (a move list's line: nothing to put on, A does nothing there; its groups' keys instead)
+		if (!put) r += pad ? hint("LT/RT", tr::CU_HINT_GROUP) : hint("Z/C", tr::CU_HINT_GROUP);
+		if (pad) r += hint("Y", tr::HINT_RANDOM) + hint("X", tr::HINT_REMOVE) + hint("B", tr::HINT_BACK) + (put ? hint("A", tr::HINT_PUT_ON) : std::string());
+		else r += hint("R", tr::HINT_RANDOM) + hint("Del", tr::HINT_REMOVE) + hint("Esc", tr::HINT_BACK) + (put ? hint("Enter", tr::HINT_PUT_ON) : std::string());
 		r += "</div></div></div>";
 		return r;
 	};

@@ -957,7 +957,8 @@ T(CU_MV_DEAL_AGAIN, "A: another random mix")
 T(CU_HELP_MV_ROW, "Left and Right: this row from any fighter. A: each of its moves, shown one by one.")
 T(CU_HELP_MV_PRESET, "Left and Right: your own moves, one fighter's whole moveset, or a random mix.")
 T(CU_HELP_MV_LIST, "Up and Down: a move, shown alone. Left and Right: another fighter's. B or Esc: back to the rows.")   // the help line in a row's list of moves (A on a row opens it)
-T(CU_MV_EVERY, "Every move ({n})")   // the heading over a row's list ({n}: how many)
+T(CU_MV_FIGHTER, "Fighter")   // over a move list: the fighter the row is from, a choice (Left / Right; VF2 Recomp's)
+T(CU_HINT_GROUP, "move type")   // a key hint (a key, then this): the move list's groups, the pills (Z / C, LT / RT)
 T(CU_MV_NO_DEMO_WHY, "no demo: it can't be shown reliably")   // the info bar for a move the picture can't show
 T(CU_MT_NO_DEMO, "no demo")   // a move's tag in the list: not shown
 T(CU_MT_HIGH, "high")   // a move's tags: the height it hits at (it missed a crouching opponent)

@@ -2262,11 +2262,17 @@ int main(int argc, char **argv)
 			if (!n) printf("ok   customize_moves_list.png: no words over others\n");
 			for (int i = 0; i < count(3, looks::R_THROWS) + 2; i++) key(SDL_SCANCODE_DOWN);   // (past its end: stays on its last)
 			check(customise::test_list() == looks::R_THROWS, "Down past the list's end: still the list");
-			for (int i = 0; i < count(3, looks::R_THROWS) + 2; i++) key(SDL_SCANCODE_UP);   // (up to its fighter)
 			key(SDL_SCANCODE_LEFT);
-			check(wolf.row[looks::R_THROWS] == 3 && customise::test_list() == looks::R_THROWS, "Left on the list's fighter: Lau's throws, worn as the row's, the list still open");
+			check(wolf.row[looks::R_THROWS] == 3 && customise::test_list() == looks::R_THROWS, "Left on a move: the list's fighter, Lau's throws, worn as the row's, the list still open");
 			key(SDL_SCANCODE_RIGHT);
 			check(wolf.as_made(), "Right: Wolf's own again");
+			key(SDL_SCANCODE_C);   // (the pills: the next group with moves)
+			const int next = customise::test_list();
+			check(next > looks::R_THROWS && count(3, next) > 0, "C: the next group's list (the pills), its moves");
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_list_next.png", w, h);
+			key(SDL_SCANCODE_Z);
+			check(customise::test_list() == looks::R_THROWS, "Z: back to Throws");
 			key(SDL_SCANCODE_ESCAPE);
 			check(customise::test_list() < 0 && gm.depth() == depth, "Esc: back to the rows, still in Customize");
 			// (the longest of Wolf's rows: its list drawn shorter, every line in the panel)
