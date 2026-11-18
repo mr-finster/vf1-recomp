@@ -278,3 +278,9 @@ test: $(BIN)/langtest $(BIN)/menutest $(BIN)/updatetest
 $(BIN)/vf1watchsound: $(call objs,tools/vf1watchsound.cpp src/host/vf1_netplay.cpp src/rt/rec_table_none.cpp $(NET) $(CORE) $(MACHINE) $(SOUND) $(RT) $(NATIVE)) $(SLJIT_OBJ) $(MUSASHI_OBJ) $(Z80_OBJ) $(patsubst %.S,$(OBJ)/%.o,$(CORO_ASM))
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
+
+# seedtest: every seed's Random fighter made and digested, against a build's own digests (tools/seedtest.cpp: a change
+# to how fighters are made, Customize's, must leave each seed's fighter and the names' book byte for byte as they were)
+$(BIN)/seedtest: $(call objs,tools/seedtest.cpp src/rt/rec_table_none.cpp $(CORE) $(MACHINE) $(SOUND) $(RT) $(NATIVE)) $(SLJIT_OBJ) $(MUSASHI_OBJ) $(Z80_OBJ) $(patsubst %.S,$(OBJ)/%.o,$(CORO_ASM))
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)

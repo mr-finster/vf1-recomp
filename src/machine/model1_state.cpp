@@ -41,6 +41,16 @@ template <class IO, class K> void field(IO &io, std::set<K> &m)
 	m.clear();
 	for (uint64_t i = 0; i < n && i < (1u << 20); i++) { K k{}; field(io, k); m.insert(k); }
 }
+// (a Customize look, field by field)
+template <class IO> void field(IO &io, model1::Look &l)
+{
+	io.pod(l.base); io.pod(l.custom);
+	for (std::string &w : l.who) field(io, w);
+	io.pod(l.part); io.pod(l.part_of); io.pod(l.hands); io.pod(l.head); io.pod(l.single_head); io.pod(l.head_of); io.pod(l.funny);
+	io.pod(l.moves); io.pod(l.deal); io.pod(l.voice); io.raw(l.hue);
+	field(io, l.colour);
+	field(io, l.name);
+}
 // (a frame number, as frames before the board's own: the frame number is the header's)
 template <class IO> void frame_ago(IO &io, int64_t &at, uint64_t now)
 {
@@ -167,6 +177,21 @@ template <class IO> void model1::state(IO &io)
 		field(io, m_fought);
 		field(io, m_strands_orig);
 		field(io, m_strand_roots);   // (the strands' first points last frame: random_fighter_strands_settle writes the game's from them)
+		// Game > Customize's looks (a player's: mode 4), and what's known of the records made from them: only when a
+		// player wears one or a record's made from one (both read above), so a state without is as before, byte for byte
+		bool custom = m_player_mode[0] == MODE_CUSTOM || m_player_mode[1] == MODE_CUSTOM;
+		for (const auto &[r, made] : m_akira_made) custom = custom || made.first == MODE_CUSTOM;
+		if (custom) {
+			io.section("customize");
+			for (auto &looks : m_player_looks)
+				for (Look &l : looks) field(io, l);
+			io.pod(m_custom_fighter);
+			io.pod(m_custom_from);
+			io.pod(m_custom_picked);
+			field(io, m_custom_base);
+			field(io, m_custom_id);
+			field(io, m_custom_colour);
+		}
 	}
 
 	io.section("host");
@@ -194,6 +219,7 @@ bool model1::state_sane() const
 	for (const int64_t r : m_timer_remain) if (r < -most || r > most) return out_of_range(__LINE__);
 	if (m_io_ack < -most || m_io_ack > most) return out_of_range(__LINE__);
 	if (m_mat_stack_pos < 0 || m_mat_stack_pos > MAT_STACK_SIZE) return out_of_range(__LINE__);
+	for (const int f : m_custom_fighter) if (f < 0 || f >= SELECT_FIGHTERS) return out_of_range(__LINE__);
 	return true;
 }
 

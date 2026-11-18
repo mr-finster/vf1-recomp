@@ -146,7 +146,7 @@ void model1::run_frame()
 		// row's first, so the select shows him (his place: its fighter's portrait) as a player's own
 		// moves do; put there in memory, the pick took him but the portrait stayed on the one before)
 		for (int pl = 0; pl < 2; pl++)
-			if (m_player_mode[pl]) {
+			if (select_picks_for(pl)) {
 				m_inputs[1 + pl] = 0xff;
 				if (m_ram_a.size() > 0x7600 && m_ram_a[0x749c + 0x80 * pl] != 0 && f % 8 < 3) m_inputs[1 + pl] &= uint8_t(~0x80);
 			}
@@ -155,10 +155,10 @@ void model1::run_frame()
 		// at once; a player picking as ever there, at once, that one's pick the pace)
 		bool normal_at = random_select_hidden(false);
 		for (int pl = 0; pl < 2 && m_ram_a.size() > 0x7600; pl++)
-			normal_at = normal_at || ((m_ram_a[0x7483 + 0x80 * pl] & 0x08) && !m_player_mode[pl]);
+			normal_at = normal_at || ((m_ram_a[0x7483 + 0x80 * pl] & 0x08) && !select_picks_for(pl));
 		int k = 0;
 		for (int pl = 0; pl < 2; pl++)
-			if (m_player_mode[pl]) {
+			if (select_picks_for(pl)) {
 				const int at = k++ ? 30 : 10;
 				if (f >= (normal_at ? 0 : RANDOM_PREVIEW) && m_ram_a[0x749c + 0x80 * pl] == 0 && ph >= at && ph < at + 6) m_inputs[1 + pl] &= ~0x02;
 			}
@@ -888,6 +888,8 @@ void model1::random_fighter_forget()
 	m_random_applied = false;
 	m_look_share = 1;
 	m_look_same_body = false;
+	m_custom_base.clear(); m_custom_id.clear(); m_custom_colour.clear();
+	for (int pl = 0; pl < 2; pl++) { m_custom_fighter[pl] = 0; m_custom_from[pl] = 0; m_custom_picked[pl] = false; m_custom_parts[pl].clear(); }
 }
 
 // (the special commands' lists by character, fdb820, and ours: see random_fighter_make)
@@ -1002,34 +1004,54 @@ uint32_t model1::random_next(uint32_t n)
 	return n ? x % n : 0;
 }
 
-// One record made a random fighter: each group of parts (a pair of limbs as one) from a random
-// fighter's own, a random head (+72, the select's portrait too), and with random moves a moves
-// table of its own (in the ROM's empty space, f81000 on: 0x300 bytes a record), each command's
-// entry from a random fighter's table. The moves are numbered alike for everyone (Siba's are
-// mostly Lau's) and the cast share a skeleton, so any part and move fits anyone.
-// The special commands, by character (record +0c): fdb820, a list's address each; looked up by
-// fea54 on (movz.bw C[-50[R19]], R3; movea.w FDB820(R3), R3). Ours, by a key in each record's
-// flags byte (+0d) instead, so each random fighter has its own: random_fighter_specials.
-
+// One record made a random fighter: its dice (random_fighter_choose), then the fighter they make
+// (random_fighter_apply), which Customize's looks are made by too
 void model1::random_fighter_make(uint32_t rec)
 {
+	Look look;
+	if (random_fighter_choose(rec, look)) random_fighter_apply(rec, look);
+}
+
+bool model1::Look::operator==(const Look &o) const
+{
+	if (base != o.base || custom != o.custom || hands != o.hands || head != o.head || single_head != o.single_head || head_of != o.head_of || funny != o.funny
+		|| moves != o.moves || deal != o.deal || voice != o.voice || hue != o.hue || colour != o.colour || name != o.name)
+		return false;
+	for (int i = 0; i < 3; i++) if (who[i] != o.who[i]) return false;
+	for (int g = 0; g < LOOK_GROUPS; g++) if (part[g] != o.part[g] || part_of[g] != o.part_of[g]) return false;
+	return true;
+}
+
+uint64_t model1::Look::key() const
+{
+	uint64_t h = 1469598103934665603ull;
+	auto mix = [&](uint64_t v) { for (int b = 0; b < 8; b++) h = (h ^ ((v >> (8 * b)) & 0xff)) * 1099511628211ull; };
+	auto str = [&](const std::string &s) { mix(s.size()); for (char ch : s) mix(uint8_t(ch)); };
+	mix(base); mix(custom); mix(hands); mix(head); mix(single_head); mix(uint64_t(int64_t(head_of))); mix(funny); mix(uint64_t(moves)); mix(deal);
+	mix(uint64_t(int64_t(voice))); uint32_t hb; memcpy(&hb, &hue, 4); mix(hb);
+	for (uint32_t c : colour) mix(c);
+	for (int i = 0; i < 3; i++) str(who[i]);
+	for (int g = 0; g < LOOK_GROUPS; g++) { mix(part[g]); mix(uint64_t(int64_t(part_of[g]))); }
+	str(name);
+	return h;
+}
+
+// Random fighter's dice: the three it's made of, the record each group of parts, the hands and the head come from,
+// its hair's hue, and where the dealing of its moves starts (random_fighter_apply draws that). Each draw as
+// random_fighter_make always drew it, in its order, so a seed is the same fighter as ever (tools/seedtest)
+bool model1::random_fighter_choose(uint32_t rec, Look &look)
+{
 	random_cast &c = random_fighter_cast();
-	auto &rom = m_regions.maincpu;
 	// Made on Akira's record as it is (player 2's on his own, his second costume), whichever record
 	// it goes in: a seed the same fighter as the computer's as a player's. On the record's own (the
 	// computer's, Pai's), the parts its layout has, its name, its size, weight and character number
 	// (VF's own code for that character's moves (fe6711), its voice) were that record's character's
 	const uint32_t base = rec == 0xfd3f6f ? rec : 0xfd4f99;
-	if (!c.orig.count(rec) || !c.orig.count(base) || c.recs.empty() || c.heads.empty()) return;
+	if (!c.orig.count(rec) || !c.orig.count(base) || c.recs.empty() || c.heads.empty()) return false;
+	look = Look{};
+	look.base = base;
 	auto orig = [&](uint32_t r, uint32_t o) { const auto &b = c.orig.at(r); return uint32_t(b[o] | b[o + 1] << 8 | b[o + 2] << 16 | uint32_t(b[o + 3]) << 24); };
-	auto wr = [&](uint32_t a, uint32_t v) { for (int b = 0; b < 4; b++) rom[a + b] = uint8_t(v >> (8 * b)); };
 	auto model = [&](uint32_t r, uint32_t o) { return (orig(r, o) >> 16) == 0x2d; };
-	auto rd32 = [&](uint32_t a) { return uint32_t(rom[a] | rom[a + 1] << 8 | rom[a + 2] << 16 | uint32_t(rom[a + 3]) << 24); };
-	memcpy(&rom[rec], c.orig.at(base).data(), RECORD_SIZE);
-	for (uint32_t t : { 0x5eu, 0x62u })   // (its hands' tables, in the record: pointed at in this one)
-		if (const uint32_t p = orig(base, t); p >= base && p < base + RECORD_SIZE) wr(rec + t, p - base + rec);
-	rom[rec + 0x0d] = c.orig.at(rec)[0x0d];   // (its flags byte its own: random_fighter_specials)
-	static const std::vector<std::vector<uint32_t>> GROUPS = { { 0x12 }, { 0x32 }, { 0x1a, 0x26 }, { 0x1e, 0x2a }, { 0x36, 0x42 }, { 0x3a, 0x46 }, { 0x3e, 0x4a } };
 	// The three it's made of: three of the eight in the game's own select (their moves, and its
 	// name, theirs blended), the first's head, stance and special commands leading. Its looks are
 	// mostly theirs, now and then anyone's (the cut characters and Dural too: their looks, never
@@ -1040,8 +1062,8 @@ void model1::random_fighter_make(uint32_t rec)
 		all.push_back(n);
 		if (std::find_if(std::begin(MAIN), std::end(MAIN), [&](const char *m) { return n == m; }) != std::end(MAIN)) main.push_back(n);
 	}
-	if (main.size() < 3) return;
-	std::string three[3];
+	if (main.size() < 3) return false;
+	std::string *three = look.who;
 	for (int i = 0; i < 3; i++)
 		do three[i] = main[random_next(uint32_t(main.size()))]; while ((i > 0 && three[i] == three[0]) || (i == 2 && three[2] == three[1]));
 	// One fighter in three a mismatch (VF_RANDOM_FUNNY: every one, testing): a small head on a big
@@ -1050,6 +1072,7 @@ void model1::random_fighter_make(uint32_t rec)
 	// chest); the head the second's
 	static const bool all_funny = getenv("VF_RANDOM_FUNNY") != nullptr;   // TESTONLY
 	const bool funny = all_funny || random_next(3) == 0;
+	look.funny = funny;
 	if (funny) {
 		static const char *const SMALL[] = { "PAI", "SARAH" }, *const BIG[] = { "WOLF", "JEFFRY" };
 		const std::string sm = SMALL[random_next(2)], bg = BIG[random_next(2)];
@@ -1072,67 +1095,21 @@ void model1::random_fighter_make(uint32_t rec)
 				*i = who;
 			}
 	};
-	// (for its name: the head counts 4, the torso 2, every other part and group of moves 1)
-	std::map<std::string, int> made_of;
-	static const int WEIGHT[] = { 2, 1, 1, 1, 1, 1, 1 };
-	std::vector<int> part_of(GROUPS.size());
+	std::vector<int> part_of(LOOK_GROUPS);
 	deal(part_of, 0);
 	// (the torso and arms the body's. Otherwise too, a big torso (Wolf's, Jeffry's) on a small
 	// one's skeleton (Pai's, Sarah's), or a small one on a big, comes with its arms from the skeleton's
 	// own character: the upper arms were inside the chest, or out in the air)
-	auto size_of = [](const std::string &n) { return n == "WOLF" || n == "JEFFRY" ? 2 : n == "PAI" || n == "SARAH" ? 1 : 0; };
-	if (funny || (size_of(three[part_of[0]]) && size_of(three[0]) && size_of(three[part_of[0]]) != size_of(three[0])))
+	if (funny || size_guard(three[part_of[0]], three[0]))
 		part_of[0] = part_of[2] = part_of[3] = 0;
-	std::string log_torso, log_head;   // TESTONLY (VF_RANDLOG)
-	// (its looks, by whose they are: the face counts 4, the torso 3, the hips 2, each other part and
-	// the hands 1; a part a source hasn't left as Akira's record has it, Akira's: random_fighter_look)
-	std::map<std::string, float> look;
-	static const float LOOK_WEIGHT[] = { 3, 2, 1, 1, 1, 1, 1 };
-	uint32_t torso_src = 0;
-	for (size_t gi = 0; gi < GROUPS.size(); gi++) {
+	for (int gi = 0; gi < LOOK_GROUPS; gi++) {
 		bool other = random_next(4) == 0;   // (one part in four anyone's)
 		if (funny && (gi == 0 || gi == 2 || gi == 3)) other = false;
-		uint32_t src = other ? anyones() : costume(part_of[gi]);
-		if (gi == 0) torso_src = src;
-		bool used = false;
-		for (uint32_t o : GROUPS[gi])
-			if (model(src, o) && model(base, o)) { wr(rec + o, orig(src, o)); used = true; }
-		if (used && !other) made_of[three[part_of[gi]]] += WEIGHT[gi];
-		if (gi == 0) log_torso = record_name(src);
-		look[used ? record_name(src) : record_name(base)] += LOOK_WEIGHT[gi];
-		if (static const bool pl = getenv("VF_PARTLOG") != nullptr; pl)   // TESTONLY
-			fprintf(stderr, "PART %06x group %zu from %06x %s%s:", rec, gi, src, record_name(src), used ? "" : " (not used)"),
-			[&] {
-				auto polys = [&](uint32_t m) {   // (a model's polygons, from the poly ROM)
-					if ((m >> 16) != 0x2d || m + 12 > rom.size()) return -1;
-					const uint32_t pa = rd32(m + 8) & 0x7fffff;
-					const float *pd = (const float *)m_poly_rom;
-					int n = 0;
-					for (uint32_t a = pa + 6; n < 4096 && (*reinterpret_cast<const uint32_t *>(pd + a) & 3); a += 10) n++;
-					return n;
-				};
-				for (uint32_t o : GROUPS[gi]) fprintf(stderr, " +%02x %08x (%d polys)", o, orig(src, o), polys(orig(src, o)));
-				fprintf(stderr, "\n");
-			}();
+		look.part[gi] = other ? anyones() : costume(part_of[size_t(gi)]);
+		look.part_of[gi] = int8_t(other ? -1 : part_of[size_t(gi)]);
 	}
-	// The hands: two tables of 32 poses in the record, where +5e and +62 point (+76 and +f6 for
-	// most; +7e and +fe for Pai, Kage and Jeff, whose +76 lists two models of their own, +56): pose
-	// by pose from one fighter's, each table found by its pointer (by offset, the poses came two
-	// off and those two models went: hands gone or wrong). (Pai's sort's second table runs past the
-	// record's end: its last two poses left as they are.)
-	{
-		const uint32_t src = costume(int(random_next(3)));
-		look[record_name(src)] += 1;
-		for (uint32_t t : { 0x5eu, 0x62u }) {
-			const uint32_t so = orig(src, t) - src, ro = orig(base, t) - base;
-			if (so >= RECORD_SIZE || ro >= RECORD_SIZE) continue;
-			for (uint32_t k = 0; k < 32; k++) {
-				const uint32_t s4 = so + 4 * k, r4 = ro + 4 * k;
-				if (s4 + 4 > RECORD_SIZE || r4 + 4 > RECORD_SIZE) break;
-				if (model(src, s4) && model(base, r4)) wr(rec + r4, orig(src, s4));
-			}
-		}
-	}
+	// The hands: from one of the three's (random_fighter_apply)
+	look.hands = costume(int(random_next(3)));
 	if ((orig(base, 0x72) >> 16) == 0xfd) {
 		uint32_t h;
 		const bool other = !funny && random_next(5) == 0;   // (one head in five anyone's with one)
@@ -1149,36 +1126,160 @@ void model1::random_fighter_make(uint32_t rec)
 						if (std::find(c.heads.begin(), c.heads.end(), r) != c.heads.end()) cut.push_back(r);
 			if (!cut.empty()) h = cut[random_next(uint32_t(cut.size()))];
 		}
-		wr(rec + 0x72, orig(h, 0x72));
-		wr(rec + 0x16, orig(base, 0x16));
-		log_head = record_name(h);
+		look.head = h;
 		// (Dural's head, one in five of anyone's: she has no head list (+72 none), her head the model
 		// at +16, which the game draws as the head when there's no list)
 		constexpr uint32_t DURAL_HEAD = 0xfd369b;   // (Dural's record)
-		if ((funny ? random_next(6) == 0 : other && random_next(5) == 0) && c.orig.count(DURAL_HEAD) && model(DURAL_HEAD, 0x16) && model(base, 0x16)) {
-			wr(rec + 0x72, 0);
-			wr(rec + 0x16, orig(DURAL_HEAD, 0x16));
-			log_head = "DURAL";
-			akira_portrait_of_head(rec, orig(DURAL_HEAD, 0x16));   // (a player's: a select portrait of it, else none)
+		look.single_head = (funny ? random_next(6) == 0 : other && random_next(5) == 0) && c.orig.count(DURAL_HEAD) && model(DURAL_HEAD, 0x16) && model(base, 0x16) ? DURAL_HEAD : 0;
+		look.head_of = int8_t(funny ? 1 : 0);
+	}
+	look.hue = float(random_next(1000)) / 1000.0f;
+	look.voice = c.orig.at(c.by_name[three[0]].front())[0x0c];   // (the first of the three's voice: random_fighter_specials)
+	look.moves = m_random_moves ? MOVES_MIXED : MOVES_OWN;
+	look.deal = m_random_state;
+	return true;
+}
+
+// One record made a fighter (a Look's): each group of parts (a pair of limbs as one) from a record of the cast's, a
+// head (+72, the select's portrait too), and its moves: a table of its own (in the ROM's empty space, f81000 on:
+// 0x300 bytes a record), each command's entry from one of the three's tables, or one character's own. The moves are
+// numbered alike for everyone (Siba's are mostly Lau's) and the cast share a skeleton, so any part and move fits
+// anyone. The special commands, by character (record +0c): fdb820, a list's address each; looked up by fea54 on
+// (movz.bw C[-50[R19]], R3; movea.w FDB820(R3), R3). Ours, by a key in each record's flags byte (+0d) instead, so
+// each fighter made has its own: random_fighter_specials.
+void model1::random_fighter_apply(uint32_t rec, const Look &look)
+{
+	random_cast &c = random_fighter_cast();
+	auto &rom = m_regions.maincpu;
+	const uint32_t base = look.base;
+	if (!c.orig.count(rec) || !c.orig.count(base) || c.recs.empty() || c.heads.empty()) return;
+	auto orig = [&](uint32_t r, uint32_t o) { const auto &b = c.orig.at(r); return uint32_t(b[o] | b[o + 1] << 8 | b[o + 2] << 16 | uint32_t(b[o + 3]) << 24); };
+	auto wr = [&](uint32_t a, uint32_t v) { for (int b = 0; b < 4; b++) rom[a + b] = uint8_t(v >> (8 * b)); };
+	auto model = [&](uint32_t r, uint32_t o) { return (orig(r, o) >> 16) == 0x2d; };
+	auto rd32 = [&](uint32_t a) { return uint32_t(rom[a] | rom[a + 1] << 8 | rom[a + 2] << 16 | uint32_t(rom[a + 3]) << 24); };
+	auto known = [&](uint32_t r) { return r && c.orig.count(r); };
+	memcpy(&rom[rec], c.orig.at(base).data(), RECORD_SIZE);
+	for (uint32_t t : { 0x5eu, 0x62u })   // (its hands' tables, in the record: pointed at in this one)
+		if (const uint32_t p = orig(base, t); p >= base && p < base + RECORD_SIZE) wr(rec + t, p - base + rec);
+	rom[rec + 0x0d] = c.orig.at(rec)[0x0d];   // (its flags byte its own: random_fighter_specials)
+	static const std::vector<std::vector<uint32_t>> GROUPS = { { 0x12 }, { 0x32 }, { 0x1a, 0x26 }, { 0x1e, 0x2a }, { 0x36, 0x42 }, { 0x3a, 0x46 }, { 0x3e, 0x4a } };
+	const std::string *three = look.who;
+	auto costume = [&](int who) { const auto &rs = c.by_name[three[who]]; return rs[random_next(uint32_t(rs.size()))]; };
+	// (for its name: the head counts 4, the torso 2, every other part and group of moves 1)
+	std::map<std::string, int> made_of;
+	static const int WEIGHT[] = { 2, 1, 1, 1, 1, 1, 1 };
+	// Customize's size guard (as Random fighter's dice keep to): a torso too big or too small for the frame (the
+	// stance's character) comes with its arms from the frame's own character, as Random fighter's
+	uint32_t part[LOOK_GROUPS];
+	for (int gi = 0; gi < LOOK_GROUPS; gi++) part[gi] = known(look.part[gi]) ? look.part[gi] : base;
+	if (look.custom && size_guard(record_name(part[0]), look_frame(look))) {
+		const auto fr = c.by_name.find(look_frame(look));
+		const uint32_t own = fr != c.by_name.end() && !fr->second.empty() ? fr->second.front() : base;
+		part[0] = part[2] = part[3] = own;
+	}
+	std::string log_torso, log_head;   // TESTONLY (VF_RANDLOG)
+	// (its looks, by whose they are: the face counts 4, the torso 3, the hips 2, each other part and
+	// the hands 1; a part a source hasn't left as Akira's record has it, Akira's: random_fighter_look)
+	std::map<std::string, float> lk;
+	static const float LOOK_WEIGHT[] = { 3, 2, 1, 1, 1, 1, 1 };
+	for (int gi = 0; gi < LOOK_GROUPS; gi++) {
+		const uint32_t src = part[gi];
+		bool used = false;
+		for (uint32_t o : GROUPS[size_t(gi)])
+			if (model(src, o) && model(base, o)) { wr(rec + o, orig(src, o)); used = true; }
+		if (used && look.part_of[gi] >= 0) made_of[three[look.part_of[gi]]] += WEIGHT[gi];
+		if (gi == 0) log_torso = record_name(src);
+		lk[used ? record_name(src) : record_name(base)] += LOOK_WEIGHT[gi];
+		if (static const bool pl = getenv("VF_PARTLOG") != nullptr; pl)   // TESTONLY
+			fprintf(stderr, "PART %06x group %d from %06x %s%s:", rec, gi, src, record_name(src), used ? "" : " (not used)"),
+			[&] {
+				auto polys = [&](uint32_t m) {   // (a model's polygons, from the poly ROM)
+					if ((m >> 16) != 0x2d || m + 12 > rom.size()) return -1;
+					const uint32_t pa = rd32(m + 8) & 0x7fffff;
+					const float *pd = (const float *)m_poly_rom;
+					int n = 0;
+					for (uint32_t a = pa + 6; n < 4096 && (*reinterpret_cast<const uint32_t *>(pd + a) & 3); a += 10) n++;
+					return n;
+				};
+				for (uint32_t o : GROUPS[size_t(gi)]) fprintf(stderr, " +%02x %08x (%d polys)", o, orig(src, o), polys(orig(src, o)));
+				fprintf(stderr, "\n");
+			}();
+	}
+	// The hands: two tables of 32 poses in the record, where +5e and +62 point (+76 and +f6 for
+	// most; +7e and +fe for Pai, Kage and Jeff, whose +76 lists two models of their own, +56): pose
+	// by pose from one fighter's, each table found by its pointer (by offset, the poses came two
+	// off and those two models went: hands gone or wrong). (Pai's sort's second table runs past the
+	// record's end: its last two poses left as they are.)
+	{
+		const uint32_t src = known(look.hands) ? look.hands : base;
+		lk[record_name(src)] += 1;
+		for (uint32_t t : { 0x5eu, 0x62u }) {
+			const uint32_t so = orig(src, t) - src, ro = orig(base, t) - base;
+			if (so >= RECORD_SIZE || ro >= RECORD_SIZE) continue;
+			for (uint32_t k = 0; k < 32; k++) {
+				const uint32_t s4 = so + 4 * k, r4 = ro + 4 * k;
+				if (s4 + 4 > RECORD_SIZE || r4 + 4 > RECORD_SIZE) break;
+				if (model(src, s4) && model(base, r4)) wr(rec + r4, orig(src, s4));
+			}
 		}
-		made_of[three[funny ? 1 : 0]] += 4;
-		look[log_head] += 4;
+	}
+	if ((orig(base, 0x72) >> 16) == 0xfd) {
+		const uint32_t h = known(look.head) && std::find(c.heads.begin(), c.heads.end(), look.head) != c.heads.end() ? look.head : base;
+		wr(rec + 0x72, orig(h, 0x72));
+		wr(rec + 0x16, orig(base, 0x16));
+		log_head = record_name(h);
+		// (Dural's head (a Koskol's, Customize's): no head list (+72 none), the head the model at +16, which the game draws
+		// as the head when there's no list)
+		const uint32_t one = look.single_head;
+		if (one && c.orig.count(one) && model(one, 0x16) && model(base, 0x16) && (orig(one, 0x72) >> 16) != 0xfd) {
+			wr(rec + 0x72, 0);
+			wr(rec + 0x16, orig(one, 0x16));
+			log_head = record_name(one);
+			akira_portrait_of_head(rec, orig(one, 0x16));   // (a player's: a select portrait of it, else none)
+		}
+		if (look.head_of >= 0) made_of[three[look.head_of]] += 4;
+		lk[log_head] += 4;
 	}
 	if (const char *fh = getenv("VF_FORCE_HEAD")) {   // TESTONLY (the head, the rest made as ever; "dural": hers)
 		if (!strcmp(fh, "dural")) { wr(rec + 0x72, 0); wr(rec + 0x16, orig(0xfd369b, 0x16)); }
 		else wr(rec + 0x72, uint32_t(strtoul(fh, nullptr, 16)));
 	}
-	m_random_hue[rec] = float(random_next(1000)) / 1000.0f;
-	m_voice_of[rec] = c.orig.at(c.by_name[three[0]].front())[0x0c];   // (the first of the three's voice: random_fighter_specials)
+	if (look.hue >= 0) m_random_hue[rec] = look.hue;
+	else m_random_hue.erase(rec);
+	m_voice_of[rec] = uint8_t(look.voice >= 0 ? look.voice : c.orig.at(base)[0x0c]);
+	// (a Customize look: what the game knows the fighter by, from its moves' character (the base's own, or the one
+	// whose moves it has: their specials, stance, number for VF's checks), and its colours; none for Random fighter's)
+	m_custom_base.erase(rec);
+	m_custom_id.erase(rec);
+	m_custom_colour.erase(rec);
+	if (look.custom) {
+		const auto mv = look.moves == MOVES_ONE ? c.by_name.find(three[0]) : c.by_name.end();
+		const uint32_t from = mv != c.by_name.end() && !mv->second.empty() ? mv->second.front() : base;
+		const uint8_t id = c.orig.at(from)[0x0c];
+		m_custom_base[rec] = base;
+		m_custom_id[rec] = id;
+		if (std::any_of(look.colour.begin(), look.colour.end(), [](uint32_t v) { return v != 0; })) m_custom_colour[rec] = look.colour;
+		if (look.moves != MOVES_MIXED) {
+			wr(rec + 4, orig(from, 4));
+			m_stance_from[rec] = orig(from, 4);
+			m_special_list[rec] = rd32(SPECIALS + 4 * (id < 12 ? id : 9));
+			std::array<uint8_t, MOVE_SITE_COUNT> ids;
+			ids.fill(id);
+			m_move_ids[rec] = ids;
+		}
+	}
 	// Its moves: the moves table (+4, one move a command, numbered alike for everyone) of its own
 	// (in the ROM's empty space, f81000 on: 0x300 bytes a record), each group of commands (a combo's
 	// steps together) from one of the three, the first's its stance and basics; and its special
 	// commands (by character, fdb820: 50 of 7 bytes, a move and its conditions; Akira's forward,
 	// forward and punch among them), each from one of the three that has it (f88000 on: 0x160
-	// a record; random_fighter_specials).
+	// a record; random_fighter_specials). Dealt with draws of their own, from look.deal (Random
+	// fighter's: the stream where its dice left it, which goes on from there)
 	const uint32_t index = uint32_t(std::find(c.recs.begin(), c.recs.end(), rec) - c.recs.begin());
 	const uint32_t at = 0xf81000 + 0x300 * index, list = 0xf88000 + 0x160 * index;
-	if (m_random_moves && !c.move_groups.empty() && list + 0x160 <= 0xfc0000 && list + 0x160 <= rom.size()) {
+	if (look.moves == MOVES_MIXED && !c.move_groups.empty() && list + 0x160 <= 0xfc0000 && list + 0x160 <= rom.size()
+		&& c.by_name.count(three[0]) && c.by_name.count(three[1]) && c.by_name.count(three[2])) {
+		m_random_state = look.deal;
 		// the groups whose moves differ between characters (most are everyone's): dealt round the three
 		// in turn, in a random order, so each one's style comes through as much as the others'
 		std::vector<int> move_of(c.move_groups.size(), 0);
@@ -1309,17 +1410,17 @@ void model1::random_fighter_make(uint32_t rec)
 		m_special_list[rec] = list;
 		m_move_ids[rec] = ids;
 	}
-	m_random_names[rec] = blend_name(made_of);
+	m_random_names[rec] = look.name.empty() ? blend_name(made_of) : look.name;
 	{   // (its looks: the most of them one character's, and whether its face and torso are one's)
 		float total = 0, most = 0; std::string top;
-		for (const auto &[n, w] : look) { total += w; if (w > most) { most = w; top = n; } }
+		for (const auto &[n, w] : lk) { total += w; if (w > most) { most = w; top = n; } }
 		m_look_share = total > 0 ? most / total : 1;
 		m_look_same_body = !log_head.empty() && log_head == log_torso;
 		if (getenv("VF_LOOKLOG")) fprintf(stderr, "LOOK %s %.2f %s head %s torso %s\n", m_random_names[rec].c_str(), m_look_share, top.c_str(), log_head.c_str(), log_torso.c_str());   // TESTONLY
 	}
 	if (getenv("VF_RANDLOG")) {   // TESTONLY
 		int empty = 0;
-		if (m_random_moves)
+		if (look.moves == MOVES_MIXED)
 			for (const auto &g : c.move_groups)
 				for (uint32_t k = g.first; k < g.second; k++) empty += rd32(at + 4 * k) == 0;
 		fprintf(stderr, "MADE %06x %s+%s+%s %s, %d commands empty, head %s torso %s\n", rec, three[0].c_str(), three[1].c_str(), three[2].c_str(), m_random_names[rec].c_str(), empty, log_head.c_str(), log_torso.c_str());
@@ -1347,7 +1448,7 @@ void model1::random_fighter_roll()
 			const uint32_t r = akira_record_of(pl);
 			const auto made = m_akira_made.find(r);
 			if (!r || !picked_now(pl) || m_ram_a[0x6b5 + 0x1800 * pl] % 9 || made == m_akira_made.end()
-				|| made->second != std::pair<int, uint32_t>(m_player_mode[pl], m_player_mode[pl] >= 2 ? m_player_seed[pl] : 0)) continue;
+				|| made->second != akira_made_want(pl)) continue;
 			keep.push_back({ r, std::vector<uint8_t>(&rom[r], &rom[r] + RECORD_SIZE), made->second, m_random_names.count(r) ? m_random_names[r] : std::string(),
 							 m_random_hue.count(r) ? m_random_hue[r] : 0.0f, m_random_outfit.count(r) ? m_random_outfit[r] : 0.0f, m_random_theme.count(r) ? m_random_theme[r] : 0,
 							 m_stance_from.count(r) ? m_stance_from[r] : 0, m_special_list.count(r) ? m_special_list[r] : 0,
@@ -1387,6 +1488,16 @@ void model1::random_fighter_roll()
 	// cheat set, as Akira's place's portrait head)
 	if (m_random_applied) for (const auto &[r, b] : c.orig) memcpy(&rom[r], b.data(), RECORD_SIZE);
 	m_random_applied = false;
+	// (a Customize player whose record isn't kept: their Akira look again till they pick, the pick seen afresh)
+	for (int pl = 0; pl < 2; pl++)
+		if (m_player_mode[pl] != MODE_CUSTOM || std::none_of(keep.begin(), keep.end(), [&](const kept &x) { return x.rec == akira_record_of(pl); })) {
+			m_custom_fighter[pl] = 0;
+			m_custom_from[pl] = 0;
+			m_custom_picked[pl] = false;
+		}
+	m_custom_base.clear();
+	m_custom_id.clear();
+	m_custom_colour.clear();
 	m_random_names.clear();   // (the records are the cast's own again)
 	m_secret_names.clear();
 	m_stance_from.clear();
@@ -1411,6 +1522,10 @@ void model1::random_fighter_roll()
 	}
 	for (uint32_t r : AKIRA) {
 		const auto k = std::find_if(keep.begin(), keep.end(), [&](const kept &x) { return x.rec == r; });
+		if (k != keep.end() && k->made.first == MODE_CUSTOM) {   // (a Customize player's kept: made again, as it was)
+			for (int pl = 0; pl < 2; pl++) if (m_player_mode[pl] == MODE_CUSTOM && akira_record_of(pl) == r) custom_akira_record(r, pl);
+			continue;
+		}
 		if (k != keep.end()) {
 			memcpy(&rom[r], k->bytes.data(), RECORD_SIZE);
 			m_akira_made[r] = k->made;
@@ -1429,8 +1544,8 @@ void model1::random_fighter_roll()
 		// (no one at a select: the attract's demo, a boot: by side, player 1's fd4f99, player 2's
 		// fd3f6f, so the demo's Akira is a random fighter too; a select makes them again as who's in)
 		const bool anyone = m_ram_a.size() > 0x7600 && ((m_ram_a[0x7483] & 0x08) || (m_ram_a[0x7503] & 0x08));
-		if (owner < 0 && !anyone) { const int side = r == 0xfd4f99 ? 0 : 1; if (m_random_fighter && m_player_mode[side]) owner = side; }
-		random_akira_record(r, owner < 0 ? 0 : m_player_mode[owner], owner < 0 ? 0 : m_player_seed[owner]);
+		if (owner < 0 && !anyone) { const int side = r == 0xfd4f99 ? 0 : 1; if (m_random_fighter && select_picks_for(side)) owner = side; }
+		random_akira_record(r, owner < 0 ? 0 : m_player_mode[owner], owner < 0 ? 0 : m_player_seed[owner], owner);
 	}
 	// (Random opponents: the computer's made random once the select is over, not now: a player
 	// picking as ever picked from these records, and took a random fighter for Lau
@@ -1487,7 +1602,7 @@ void model1::random_fighter_build(bool select)
 		b.group.clear();
 		m_build_models[pl].clear();
 		if ((rec >> 16) != 0xfd) continue;
-		const bool build = !off && playing && m_random_names.count(rec);
+		const bool build = !off && playing && m_random_names.count(rec) && !m_custom_base.count(rec);   // (not a Customize look: as the fighter)
 		// (+0e, a few polygons at the waist (a belt's knot), with the torso: left out, it was drawn from
 		// the build's first frame, a dark spot at chest height before anything else)
 		static const std::vector<std::vector<uint32_t>> GROUPS = {
@@ -1627,11 +1742,19 @@ bool model1::set_random_player(int pl, const std::string &setting)
 
 // One of Akira's records made for a player's setting: Akira's own (0), random (1), a name's (2:
 // its seed, then the clock's stream as it was)
-void model1::random_akira_record(uint32_t rec, int mode, uint32_t seed)
+void model1::random_akira_record(uint32_t rec, int mode, uint32_t seed, int owner)
 {
 	random_cast &c = random_fighter_cast();
 	auto it = c.orig.find(rec);
 	if (it == c.orig.end()) return;
+	if (mode == MODE_CUSTOM) {   // (Customize's: the player's look for the fighter they have, or Akira's own)
+		if (owner >= 0 && owner < 2) custom_akira_record(rec, owner);
+		else random_akira_record(rec, 0, 0);
+		return;
+	}
+	m_custom_base.erase(rec);
+	m_custom_id.erase(rec);
+	m_custom_colour.erase(rec);
 	m_akira_made[rec] = { mode, mode >= 2 ? seed : 0 };
 	m_secret_names.erase(rec);
 	if (!mode || mode == 3) {
@@ -1655,6 +1778,51 @@ void model1::random_akira_record(uint32_t rec, int mode, uint32_t seed)
 	random_fighter_make(rec);
 	m_random_state = was;
 	random_fighter_colour(rec);
+}
+
+// Game > Customize's looks for a player (set_custom_looks): worn as the fighters are picked (random_fighter_picks), made
+// in their Akira record by custom_akira_record. Any look not as made makes the player Customize's (mode 4) unless
+// Cheats gives them a fighter (Random, a seed, a secret character: those win); none, Normal again
+void model1::set_custom_looks(int pl, const std::array<Look, SELECT_FIGHTERS> &looks)
+{
+	if (pl < 0 || pl > 1) return;
+	m_player_looks[pl] = looks;
+	for (Look &l : m_player_looks[pl]) if (l.custom && l.moves == MOVES_MIXED && (l.who[0].empty() || l.who[1].empty() || l.who[2].empty())) l.moves = MOVES_OWN;
+	const bool any = std::any_of(looks.begin(), looks.end(), [](const Look &l) { return l.custom; });
+	if (any && !m_player_mode[pl]) { m_player_mode[pl] = MODE_CUSTOM; m_player_seed[pl] = 0; }
+	else if (!any && m_player_mode[pl] == MODE_CUSTOM) m_player_mode[pl] = 0;
+}
+
+// What a player's Akira record is to hold: their mode and seed; a Customize player's, the look of the fighter they
+// have (Akira's till they pick), from that costume's record (m_akira_made's: made again only when it changes)
+std::pair<int, uint32_t> model1::akira_made_want(int pl) const
+{
+	const int mode = m_player_mode[pl & 1];
+	if (mode != MODE_CUSTOM) return { mode, mode >= 2 ? m_player_seed[pl & 1] : 0 };
+	const Look &l = custom_look_of(pl);
+	uint64_t k = l.key() ^ (uint64_t(m_custom_from[pl & 1]) * 0x9e3779b97f4a7c15ull) ^ uint64_t(m_custom_fighter[pl & 1] + 1) * 0xc2b2ae3d27d4eb4full;
+	return { mode, uint32_t(k ^ (k >> 32)) };
+}
+
+// A Customize player's Akira record: the look of the fighter they have now, made from the costume they'd have had
+// (Akira's own record for his look), its name on the energy bar the fighter's; a look as made, the record as VF has
+// it. Made through random_fighter_apply, Random fighter's own path: its records and tables in the ROM's part the
+// save state holds, what it knows on the host's side too (model1_state.cpp), so a match plays it the same on both sides
+void model1::custom_akira_record(uint32_t rec, int pl)
+{
+	random_cast &c = random_fighter_cast();
+	auto it = c.orig.find(rec);
+	if (it == c.orig.end() || pl < 0 || pl > 1) return;
+	random_akira_record(rec, 0, 0);   // (as VF has it first, everything known of it forgotten)
+	m_akira_made[rec] = akira_made_want(pl);
+	Look look = custom_look_of(pl);
+	if (!look.custom) return;
+	look.base = m_custom_from[pl] && c.orig.count(m_custom_from[pl]) ? m_custom_from[pl] : rec;
+	if (look.name.empty()) look.name = record_name(look.base);
+	const uint32_t was = m_random_state;   // (the stream as it was: the look's own draws, Mixed's dealing, its own)
+	random_fighter_apply(rec, look);
+	m_random_state = was;
+	m_akira_made[rec] = akira_made_want(pl);
 }
 
 // Random: one of the named fighters (the first seed of each name, random_fighter_names), so the
@@ -1788,13 +1956,12 @@ void model1::random_fighter_picks()
 	for (uint32_t r : AKIRA) {
 		int owner = -1;
 		for (int pl = 0; pl < 2; pl++) if (wanted[pl] == r) owner = pl;
-		const std::pair<int, uint32_t> want = owner < 0 ? std::pair<int, uint32_t>{ 0, 0 }
-			: std::pair<int, uint32_t>{ m_player_mode[owner], m_player_mode[owner] >= 2 ? m_player_seed[owner] : 0 };
+		const std::pair<int, uint32_t> want = owner < 0 ? std::pair<int, uint32_t>{ 0, 0 } : akira_made_want(owner);
 		const auto made = m_akira_made.find(r);
 		const bool same = made != m_akira_made.end() && made->second.first == want.first && (want.first < 2 || made->second.second == want.second);
 		if (same || (owner < 0 && made == m_akira_made.end())) continue;
 		if (owner < 0 && ((m_akira_held[0] == r && picked_now(0)) || (m_akira_held[1] == r && picked_now(1)))) continue;
-		random_akira_record(r, want.first, want.second);
+		random_akira_record(r, want.first, want.second, owner);
 		remade = true;
 	}
 	if (remade) { random_fighter_strands(); random_fighter_specials(); }
@@ -1803,6 +1970,29 @@ void model1::random_fighter_picks()
 		const uint32_t o = 0x7482 + 0x80 * uint32_t(pl);
 		const uint16_t f = uint16_t(m_ram_a[o] | m_ram_a[o + 1] << 8);
 		if ((f & 0x9000) != 0x9000) continue;
+		// Customize's: the fighter picked wears the player's look for them (made in their Akira record from the costume
+		// they'd have had, the pick put on Akira's place); one as made plays as ever, their record left
+		if (m_player_mode[pl] == MODE_CUSTOM) {
+			uint8_t &ch = m_ram_a[0x6b5 + 0x1800 * pl];
+			const uint8_t want = wanted[pl] == 0xfd4f99 ? 0 : 9;
+			if (!m_custom_picked[pl]) {
+				m_custom_picked[pl] = true;
+				const int fighter = ch < 18 ? ch % 9 : -1;
+				if (fighter < 0 || (fighter && !m_player_looks[pl][size_t(fighter)].custom)) continue;
+				auto &rom = m_regions.maincpu;
+				const uint8_t slot = 0xfd2f1b + 18 <= rom.size() ? rom[0xfd2f1b + ch] : 0xff;
+				const uint32_t at = 0xfd2e8f + 4 * slot;
+				const uint32_t from = slot < 26 && at + 4 <= rom.size() ? uint32_t(rom[at] | rom[at + 1] << 8 | rom[at + 2] << 16 | uint32_t(rom[at + 3]) << 24) : 0;
+				m_custom_fighter[pl] = fighter;
+				m_custom_from[pl] = fighter && random_fighter_cast().orig.count(from) ? from : 0;
+				m_akira_held[pl] = wanted[pl];
+				const auto made = m_akira_made.find(wanted[pl]);
+				if (made == m_akira_made.end() || made->second != akira_made_want(pl)) { custom_akira_record(wanted[pl], pl); random_fighter_strands(); random_fighter_specials(); }
+				if (getenv("VF_RANDLOG")) fprintf(stderr, "PICK pl%d (customize) fighter %d from %06x, character %d -> %d\n", pl, fighter, m_custom_from[pl], ch, want);   // TESTONLY
+			}
+			if (m_akira_held[pl] == wanted[pl] && (ch % 9 == 0 || m_custom_fighter[pl]) && ch != want) ch = want;
+			continue;
+		}
 		m_akira_held[pl] = wanted[pl];
 		uint8_t &ch = m_ram_a[0x6b5 + 0x1800 * pl];
 		const uint8_t want = wanted[pl] == 0xfd4f99 ? 0 : 9;
@@ -2678,6 +2868,25 @@ void model1::random_fighter_heads()
 	for (int pl = 0; pl < 2; pl++) {
 		const uint32_t rec = rd(&m_ram_a[0x700 + 0x1800 * pl - 0x50]);
 		std::vector<std::pair<uint32_t, head_style>> now;
+		// (a Customize look with colours of its own: its models by part, for the drawing's (model1_video.cpp): 0 the
+		// head (its hair), 1 the top (torso, arms, hands), 2 the bottoms (hips, legs), 3 the feet)
+		m_custom_parts[pl].clear();
+		if (m_custom_colour.count(rec) && rec + RECORD_SIZE <= rom.size()) {
+			auto &mp = m_custom_parts[pl];
+			auto put = [&](uint32_t m, int part) { if (const uint32_t p = poly_of(m)) mp.emplace(p, part); };
+			const uint32_t head = rd(&rom[rec + 0x72]);
+			if (((head >> 16) == 0xfd || (head >> 16) == 0xf8) && head + 0x224 <= rom.size())
+				for (uint32_t k = 0; k < 121; k++) { const uint32_t m = rd(&rom[head + 0x40 + 4 * k]); if (!poly_of(m)) break; put(m, 0); }
+			put(rd(&rom[rec + 0x16]), 0);
+			std::vector<uint32_t> strands;
+			strand_polys(pl, strands);
+			for (uint32_t p : strands) mp.emplace(p, 0);
+			for (uint32_t o : { 0x12u, 0x0eu, 0x1au, 0x26u, 0x1eu, 0x2au, 0x22u, 0x2eu, 0x76u, 0x7au, 0x7eu }) put(rd(&rom[rec + o]), 1);
+			for (uint32_t t : { 0x5eu, 0x62u })
+				for (uint32_t k = 0, tab = rd(&rom[rec + t]); k < 32 && (tab >> 16) == 0xfd && tab + 4 * k + 4 <= rom.size(); k++) put(rd(&rom[tab + 4 * k]), 1);
+			for (uint32_t o : { 0x32u, 0x36u, 0x42u, 0x3au, 0x46u }) put(rd(&rom[rec + o]), 2);
+			for (uint32_t o : { 0x3eu, 0x4au }) put(rd(&rom[rec + o]), 3);
+		}
 		// At the select (shown when a player picks there as ever): each side's portrait, the record
 		// its cursor is on (the character, 40749c and 0x80 on, through its side's table: fd2f1b,
 		// fd2f24), a random fighter's head in its hue (not turned, no neck: the portrait's own
@@ -2716,7 +2925,8 @@ void model1::random_fighter_heads()
 		auto it = m_random_names.count(rec) ? c.orig.find(rec) : c.orig.end();
 		const uint32_t head = it != c.orig.end() ? rd(&rom[rec + 0x72]) : 0;
 		// (made on Akira's record, random_fighter_make: his head its own, his lean its body's)
-		const uint32_t lay = rec == 0xfd3f6f ? rec : 0xfd4f99;
+		const auto cb = m_custom_base.find(rec);   // (a Customize look's: its base fighter's)
+		const uint32_t lay = cb != m_custom_base.end() ? cb->second : rec == 0xfd3f6f ? rec : 0xfd4f99;
 		const uint32_t own = it == c.orig.end() ? 0 : c.orig.count(lay) ? rd(&c.orig.at(lay)[0x72]) : rd(&it->second[0x72]);
 		// (its torso: the neck's fit, model1_video.cpp; anyone else's too, the torsos told apart as drawn
 		// when both wear the same one: else the other's, drawn second, was the random one's fit)
@@ -2764,7 +2974,7 @@ void model1::random_fighter_heads()
 		}
 		// (Dural's head, +16 with no head list: a metal of its own, from its hue: chrome, gold,
 		// bronze, copper, blue steel, gunmetal)
-		if (it != c.orig.end() && (head == 0 || (head >> 16) == 0xf8) && own) {
+		if (it != c.orig.end() && (head == 0 || (head >> 16) == 0xf8) && own && (!c.orig.count(0xfd369b) || rd(&rom[rec + 0x16]) == rd(&c.orig.at(0xfd369b)[0x16]))) {   // (Dural's; a Koskol's, Customize's, as it is)
 			static constexpr float METALS[][3] = { { 0, 0, 1 }, { 0.13f, 0.55f, 1 }, { 0.08f, 0.6f, 0.85f }, { 0.04f, 0.65f, 0.9f }, { 0.6f, 0.35f, 1 }, { 0.6f, 0.08f, 0.6f } };
 			const auto hue = m_random_hue.find(rec);
 			const float *mt = METALS[hue != m_random_hue.end() ? std::min(5, int(hue->second * 6)) : 0];
@@ -2863,7 +3073,7 @@ void model1::select_cover(bool select)
 	if (!select || m_ram_a.size() <= 0x7600) return;
 	for (int pl = 0; pl < 2; pl++) {
 		if (!(m_ram_a[0x7483 + 0x80 * pl] & 0x08)) continue;
-		const bool random = m_random_fighter && m_player_mode[pl];
+		const bool random = m_random_fighter && select_picks_for(pl);
 		// (a secret character in Akira's place, the cursor on it: its name and profile where VF's are
 		// Akira's: Takeru's name, and Rekka's, Score's, Aeon's and Dural's name and profile; Siba's
 		// and Jeff's are their own, set_akira_slot)
@@ -2874,7 +3084,7 @@ void model1::select_cover(bool select)
 		// blank ones (0020), columns 3-9, rows 37-44; left while a player picking as ever has its
 		// cursor there too, whose it is then)
 		const int other = pl ^ 1;
-		if (random && !((m_ram_a[0x7483 + 0x80 * other] & 0x08) && !m_player_mode[other] && m_ram_a[0x749c + 0x80 * other] == 0))
+		if (random && !((m_ram_a[0x7483 + 0x80 * other] & 0x08) && !select_picks_for(other) && m_ram_a[0x749c + 0x80 * other] == 0))
 			for (int y = 37; y <= 44; y++)
 				for (int x = 3; x <= 9; x++)
 					if (m_tiles.tile_r(uint32_t(y * 64 + x)) != 0x0020) m_tiles.tile_w(uint32_t(y * 64 + x), 0x0020, 0xffff);
@@ -3153,7 +3363,7 @@ void model1::random_fighter_ids()
 	const bool playing = (m_ram_a[0x7483] | m_ram_a[0x7503]) & 0x08;
 	for (const auto &[r, b] : c.orig)
 		if (m_random_names.count(r) && r + 0x0d <= rom.size())
-			rom[r + 0x0c] = playing ? c.orig.at(r == 0xfd3f6f ? r : 0xfd4f99)[0x0c] : b[0x0c];
+			rom[r + 0x0c] = !playing ? b[0x0c] : m_custom_id.count(r) ? m_custom_id.at(r) : c.orig.at(r == 0xfd3f6f ? r : 0xfd4f99)[0x0c];
 	// The stage's music is the computer's character's, by its number (fe20d8: fd04f8's commands, one
 	// a character): Akira's for every random one. Akira's entry is the computer's own character's
 	// while it's a random one, his own otherwise

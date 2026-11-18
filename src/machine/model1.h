@@ -212,7 +212,71 @@ public:
 	int m_akira_track = -1;                // (VF's stage music for Akira, fd04f8's entry 11: random_fighter_ids)
 	random_cast &random_fighter_cast();
 	uint32_t random_next(uint32_t n);
-	void random_fighter_make(uint32_t rec);
+	void random_fighter_make(uint32_t rec);   // (random_fighter_choose, then random_fighter_apply: the seed's fighter)
+	// A fighter's build, as random_fighter_apply makes it: Random fighter's dice (random_fighter_choose) or a player's
+	// choices (Game > Customize: src/host/looks.h). Made on a record copied whole first (its layout, size, weight and
+	// character number: Akira's for Random fighter, the base fighter's costume for Customize), then each group of parts
+	// and the hands from a record of the cast's (0: the base's own), a head (the head list, +72, of a record; or Dural's
+	// single model, +16), the moves (the base's own; one character's table whole, its special commands and stance; or
+	// three characters' dealt group by group as Random fighter deals them, from `deal`'s draws), a voice (a character's
+	// number, as +0c), the colours (Random fighter's hair hue; Customize's per part, at draw time only) and its name on
+	// the energy bar ("": blended from the three it's most made of)
+	static constexpr int LOOK_GROUPS = 7;   // torso, hips, upper arms, forearms, thighs, shins, feet
+	static constexpr int LOOK_COLOURS = 5;  // Customize's: skin, hair, top, bottoms, shoes (custom_colour_row)
+	enum { MOVES_OWN, MOVES_ONE, MOVES_MIXED };
+	struct Look {
+		uint32_t base = 0xfd4f99;                  // the record it's made on
+		bool custom = false;                       // Customize's: the base's own moves, specials, stance and number kept
+		                                           // (Random fighter's: made on Akira's, his own); the size guard; no hue
+		std::string who[3];                        // the three it's made of (their names): who[0] leads (stance, voice)
+		uint32_t part[LOOK_GROUPS] = {};           // each group's record (0: the base's own)
+		int8_t part_of[LOOK_GROUPS] = { -1, -1, -1, -1, -1, -1, -1 };   // (whose it counts as in the name: 0-2, -1 none)
+		uint32_t hands = 0;                        // the hands' poses' record (0: the base's own)
+		uint32_t head = 0;                         // a record whose head list it wears (0: the base's own)
+		uint32_t single_head = 0;                  // a record whose single head model (+16) it wears instead: Dural's, a Koskol's
+		int8_t head_of = -1;                       // (whose the head counts as in the name, -1 none)
+		bool funny = false;                        // (Random fighter's mismatch: for its logs)
+		int moves = MOVES_OWN;                     // MOVES_ONE: who[0]'s; MOVES_MIXED: who's three, dealt from `deal`
+		uint32_t deal = 0;                         // (the dealing's draws: random_next's state as it starts)
+		int voice = -1;                            // a character's number (+0c); -1 the base's
+		float hue = -1;                            // Random fighter's hair hue (0-1; -1 none)
+		std::array<uint32_t, LOOK_COLOURS> colour{};   // Customize's, each part's: 0 as made, else 0x01rrggbb
+		std::string name;                          // on the energy bar ("": blended)
+		bool operator==(const Look &o) const;
+		uint64_t key() const;                      // (a hash of it all: m_akira_made's, a record made again only when it changes)
+	};
+	// The dice (Random fighter's, from m_random_state: the stream as random_fighter_make always drew it) and the
+	// build; apply also draws Random fighter's dealing of moves, from look.deal, leaving m_random_state where a seed's
+	// fighter always left it. False: no fighter made (no cast, a record not the cast's)
+	bool random_fighter_choose(uint32_t rec, Look &look);
+	void random_fighter_apply(uint32_t rec, const Look &look);
+	// Customize's size guard (VF1 has one skeleton, but the stance's holds the torso and arms: a big torso (Wolf's,
+	// Jeffry's) on a small one's frame (Pai's, Sarah's), or a small on a big, hid the upper arms in the chest or left
+	// them out in the air): 0 fine, 1 too big for the frame, 2 too small. frame: the character whose stance it has
+	static int size_class(const std::string &character) { return character == "WOLF" || character == "JEFFRY" ? 2 : character == "PAI" || character == "SARAH" ? 1 : 0; }
+	static int size_guard(const std::string &torso, const std::string &frame) { const int a = size_class(torso), b = size_class(frame); return a && b && a != b ? (a > b ? 1 : 2) : 0; }
+	// The character whose stance (and so frame) a look has: its moves' first
+	std::string look_frame(const Look &look) const { return look.moves == MOVES_OWN ? std::string(record_name(look.base)) : look.who[0]; }
+	// Customize's looks for a player (Game > Customize: each fighter at the select, 0-8 in its order, Akira, Pai,
+	// Lau, Wolf, Jeffry, Kage, Sarah, Jacky, Dural): one not as made (custom) is worn when that fighter is picked, made
+	// in the player's Akira record (Random fighter's place, its state) from the costume they'd have had, the pick
+	// taking Akira's place; as made, the fighter plays as ever. None at all: the player is Normal (mode 0)
+	static constexpr int SELECT_FIGHTERS = 9;
+	static constexpr int MODE_CUSTOM = 4;
+	void set_custom_looks(int pl, const std::array<Look, SELECT_FIGHTERS> &looks);
+	std::array<Look, SELECT_FIGHTERS> m_player_looks[2];
+	int m_custom_fighter[2] = { 0, 0 };            // (the fighter whose look a Customize player's record holds: Akira till a pick)
+	uint32_t m_custom_from[2] = { 0, 0 };          // (... made from that costume's record, 0: their Akira record's own)
+	bool m_custom_picked[2] = { false, false };    // (their pick seen at this select)
+	std::map<uint32_t, uint32_t> m_custom_base;    // (each Customize record's base: its lean, its number in a match)
+	std::map<uint32_t, uint8_t> m_custom_id;       // (... its character number in a match: its moves' character's)
+	std::map<uint32_t, std::array<uint32_t, LOOK_COLOURS>> m_custom_colour;   // (... its colours, drawn: model1_video.cpp)
+	std::unordered_map<uint32_t, int> m_custom_parts[2];   // (each player's Customize record's models, by poly address: 0 the head, 1 the top, 2 the bottoms, 3 the feet; random_fighter_heads)
+	const Look &custom_look_of(int pl) const { return m_player_looks[pl & 1][std::clamp(m_custom_fighter[pl & 1], 0, SELECT_FIGHTERS - 1)]; }
+	std::pair<int, uint32_t> akira_made_want(int pl) const;   // (what a player's Akira record is to hold: mode, seed or look's key)
+	// (a player the select picks for: a random, seed or secret fighter; not Normal, nor Customize's, who pick as ever)
+	bool select_picks_for(int pl) const { return m_player_mode[pl & 1] && m_player_mode[pl & 1] != MODE_CUSTOM; }
+	void custom_akira_record(uint32_t rec, int pl);
 	void random_fighter_make_named(uint32_t rec);   // (Random's: one of the named fighters, random_fighter_names)
 	void random_fighter_colour(uint32_t rec);
 	void random_fighter_strands();   // (the strands' list for every slot, as the records are now)
@@ -322,10 +386,10 @@ public:
 	static float head_lean(uint32_t rec);
 	int64_t m_pick_at = -1;   // (the frame the select came up: the random fighter is picked for the players)
 	uint32_t m_random_state = 0;
-	int m_player_mode[2] = { 1, 1 };                    // (each player's: 0 the select as ever, 1 random, 2 a name's)
+	int m_player_mode[2] = { 1, 1 };                    // (each player's: 0 the select as ever, 1 random, 2 a name's, 3 a secret character, 4 Customize's looks)
 	uint32_t m_player_seed[2] = { 0, 0 };
 	std::map<uint32_t, std::pair<int, uint32_t>> m_akira_made;   // (each Akira record as made: mode, seed)
-	void random_akira_record(uint32_t rec, int mode, uint32_t seed);
+	void random_akira_record(uint32_t rec, int mode, uint32_t seed, int owner = -1);   // (owner: whose, for Customize's)
 	void random_fighter_picks();
 	uint32_t akira_record_of(int pl) const;
 	uint32_t m_akira_held[2] = { 0, 0 };   // (the Akira record each random player picked, kept while it plays)
@@ -345,9 +409,9 @@ public:
 	{
 		if (!m_random_fighter || !m_select_seen || m_ram_a.size() < 0x7600) return false;
 		const bool in0 = m_ram_a[0x7483] & 0x08, in1 = m_ram_a[0x7503] & 0x08;
-		if (!in0 && !in1) return shown && (m_player_mode[0] || m_player_mode[1]);
+		if (!in0 && !in1) return shown && (select_picks_for(0) || select_picks_for(1));
 		if (in0 == in1) return false;
-		return m_player_mode[in0 ? 0 : 1] != 0;
+		return select_picks_for(in0 ? 0 : 1);
 	}
 	static constexpr int64_t RANDOM_PREVIEW = 140;   // (frames the select shows a random fighter's portrait before its pick, none picking as ever)
 	// Replaces n bytes of the main CPU program, if their CRC-32 is `crc` (guards against other sets).

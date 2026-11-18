@@ -1369,7 +1369,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 		const int pl = model_owner(poly_adr);
 		const uint32_t rec = pl >= 0 ? m_build[pl].rec : 0;
 		static const bool skin_off = getenv("VF_SKIN_MATCH") && !strcmp(getenv("VF_SKIN_MATCH"), "off");   // TESTONLY
-		if (rec && m_random_names.count(rec) && !skin_off) { skin_rec = rec; const auto it = m_skin_ref.find(rec); if (it != m_skin_ref.end()) skin_ref = &it->second; }
+		if (rec && m_random_names.count(rec) && !m_custom_base.count(rec) && !skin_off) { skin_rec = rec; const auto it = m_skin_ref.find(rec); if (it != m_skin_ref.end()) skin_ref = &it->second; }
 		// (Random opponents' last fight, a random fighter in Dural's record: all of it in her chrome, with her shine)
 		if (rec == 0xfd369b && m_random_cpu && m_random_names.count(rec)) chrome_lm = dural_lightmode();
 		if (chrome_lm >= 0) gold = m_dural_colour == DURAL_GOLD || (m_dural_colour == DURAL_GOLD_P2 && pl == 1);
@@ -1394,6 +1394,17 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 				if (!skin_off && p.has_skin) { skin_rec = p.rec; skin_ref = &p.skin; skin_prev = true; }
 				break;
 			}
+	// Game > Customize's colours (model1::Look::colour): a player's look's, by the part of them a model is (its hair on
+	// the head, the top, the bottoms, the feet; skin anywhere: model1::random_fighter_heads' m_custom_parts). Drawn only:
+	// nothing of the board's
+	const std::array<uint32_t, LOOK_COLOURS> *custom = nullptr;
+	int custom_part = -1;
+	if (m_random_fighter && !m_custom_colour.empty() && !m_select_seen && !old_scene) {
+		const int pl = model_owner(poly_adr);
+		const uint32_t rec = pl >= 0 ? m_build[pl].rec : 0;
+		if (const auto it = m_custom_colour.find(rec); it != m_custom_colour.end())
+			if (const auto pt = m_custom_parts[pl].find(poly_adr); pt != m_custom_parts[pl].end()) { custom = &it->second; custom_part = pt->second; }
+	}
 	// Cheats' random fighter: a head on another's body, turned about its own side axis (y) to sit
 	// as on its own (model1::random_fighter_heads)
 	float turn_c = 1, turn_s = 0, head_hue = -1, head_metal = -1, head_bright = 1;
@@ -1688,6 +1699,33 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 			// (Cheats' random fighter: its head's hair, hat and bands in its own hue, skin, eyes and mouth kept;
 			// dark hair lightened enough to show it)
 			bool recoloured = false;   // (by its hair's hue or its clothes' theme: not skin, whatever it's become)
+			// (a Customize look's colours: each pen of a part in the colour chosen for it, its own brightness kept against
+			// the others' (dark trim still dark, a light stripe light), skin as skin wherever it is, the eyes and the mouth
+			// as they are)
+			if (custom && build == 0) {
+				const float fr = r / 31.f, fg = g / 31.f, fb = b / 31.f;
+				const float mx = std::max({ fr, fg, fb }), mn = std::min({ fr, fg, fb }), dl = mx - mn;
+				float hh = 0, ss = mx > 0 ? dl / mx : 0, vv = mx;
+				if (dl > 0) { hh = mx == fr ? (fg - fb) / dl : mx == fg ? 2 + (fb - fr) / dl : 4 + (fr - fg) / dl; hh /= 6; if (hh < 0) hh += 1; }
+				const bool skin = hh > 0.015f && hh < 0.13f && ss > 0.15f && ss < 0.75f && vv > 0.45f;
+				const bool face = custom_part == 0 && ((ss < 0.2f && vv > 0.55f) || (ss > 0.9f && hh < 0.04f));   // (eyes, teeth, lips)
+				const int row = skin ? 0 : face ? -1 : custom_part + 1;
+				if (const uint32_t want = row >= 0 && row < LOOK_COLOURS ? (*custom)[size_t(row)] : 0) {
+					recoloured = true;
+					const float tr = ((want >> 16) & 255) / 255.f, tg = ((want >> 8) & 255) / 255.f, tb = (want & 255) / 255.f;
+					const float tx = std::max({ tr, tg, tb }), tn = std::min({ tr, tg, tb }), td = tx - tn;
+					float th = 0;
+					const float ts = tx > 0 ? td / tx : 0;
+					if (td > 0) { th = tx == tr ? (tg - tb) / td : tx == tg ? 2 + (tb - tr) / td : 4 + (tr - tg) / td; th /= 6; if (th < 0) th += 1; }
+					// (its brightness: the colour's, scaled by the pen's own, a black pen a third as bright, a white one as the
+					// colour; skin keeps more of its own, its shades all near one another)
+					const float v2 = std::clamp(row == 0 ? tx * (0.25f + 0.85f * vv) : tx * (0.35f + 0.7f * vv), 0.03f, 1.0f);
+					const float cc = v2 * ts, x = cc * (1 - std::fabs(std::fmod(th * 6, 2.f) - 1)), m = v2 - cc;
+					float rr = 0, gg = 0, bb = 0; const int sx = int(th * 6) % 6;
+					if (sx == 0) rr = cc, gg = x; else if (sx == 1) rr = x, gg = cc; else if (sx == 2) gg = cc, bb = x; else if (sx == 3) gg = x, bb = cc; else if (sx == 4) rr = x, bb = cc; else rr = cc, bb = x;
+					r = std::clamp(int(std::lround((rr + m) * 31)), 0, 31); g = std::clamp(int(std::lround((gg + m) * 31)), 0, 31); b = std::clamp(int(std::lround((bb + m) * 31)), 0, 31);
+				}
+			}
 			if (head_hue >= 0) {
 				const float fr = r / 31.f, fg = g / 31.f, fb = b / 31.f;
 				const float mx = std::max({ fr, fg, fb }), mn = std::min({ fr, fg, fb }), dl = mx - mn;
