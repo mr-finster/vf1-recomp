@@ -1,6 +1,7 @@
 // Game > Customize's preview (customise_preview.h)
 #include "customise_preview.h"
 #include "looks_model.h"
+#include "customise_demo.h"
 
 #include <chrono>
 #include <cmath>
@@ -414,6 +415,17 @@ int Preview::last_change_frames() const { std::lock_guard<std::mutex> g(d->m); r
 void Preview::Impl::loop()
 {
 	model1 &b = *board;
+	int ready_fighter = -1, ready_costume = -1, ready_stage = -1;   // (what the Ready save, s_ready, was made for)
+	looks::Look ready_look;
+	static const bool verify = getenv("VF_PREVIEW_VERIFY") != nullptr, no_fast = getenv("VF_PREVIEW_NO_FAST") != nullptr;
+	// (a new look for the fighter, costume and stage the Ready save holds: put on there, through the pick's own path
+	// (the player's Akira record made again by custom_akira_record, Random fighter's, the strands' and specials' lists
+	// after it), no replay from the select)
+	auto put_on_ready = [&](const std::array<model1::Look, model1::SELECT_FIGHTERS> &built) {
+		if (!b.load_state(s_ready.data(), s_ready.size())) return false;
+		b.set_custom_looks(shown, built);
+		return b.custom_look_at_ready(shown);
+	};
 	for (;;) {
 		int fighter, costume, stage;
 		looks::Look look;
@@ -429,43 +441,107 @@ void Preview::Impl::loop()
 			gen = done_gen = want_gen;
 		}
 		p.state_ = State::loading;
-		// From the select's save: the look put on the player shown (player 1 for costume A, player 2 for B: VF1 gives
-		// each side its own), made at their pick by the game's own way (as a match: the fighter picked wears their
-		// look, built in their Akira record); the other player picks someone else; the stage the one asked for; then
-		// unseen and as fast as it goes to the round's start
 		b.set_free_cam(false);
 		b.m_hide_pl = -1;
 		b.set_drawing(false);
-		if (!b.load_state(s_select.data(), s_select.size())) { p.state_ = State::failed; continue; }
-		shown = costume;
-		const int other = shown ^ 1, other_fighter = fighter == 7 ? 6 : 7;
+		const int other = costume ^ 1, other_fighter = fighter == 7 ? 6 : 7;
 		std::array<looks::Look, looks::FIGHTERS> worn{};
 		worn[size_t(fighter)] = look;
 		auto built = looks::to_model(worn);
 		built[size_t(fighter)] = looks::to_model(look, fighter);
 		built[size_t(fighter)].custom = true;   // (as made too: the fighter made in Akira's record, one way for every look)
-		b.set_custom_looks(shown, built);
-		b.set_custom_looks(other, looks::to_model(std::array<looks::Look, looks::FIGHTERS>{}));
-		work()[NEXT_STAGE] = uint8_t(stage);
-		backup()[CURSOR + 0x80 * shown] = uint8_t(fighter);
-		backup()[CURSOR + 0x80 * other] = uint8_t(other_fighter);
-		frames(2);
-		frames(5, 0xff, uint8_t(~0x01), uint8_t(~0x01));   // (P: both pick)
-		int ran = 7;
-		bool changed = false;
-		while (!(scene() == FIGHT && clock() == ROUND_START) && ran < GAVE_UP) {
+		// From the select's save: the look put on the player shown (player 1 for costume A, player 2 for B: VF1 gives
+		// each side its own), made at their pick by the game's own way (as a match: the fighter picked wears their
+		// look, built in their Akira record); the other player picks someone else; the stage the one asked for; then
+		// unseen and as fast as it goes to the round's start. -1: asked for something else meanwhile, 0 failed
+		auto replay = [&]() -> int {
+			if (!b.load_state(s_select.data(), s_select.size())) return 0;
+			shown = costume;
+			b.set_custom_looks(shown, built);
+			b.set_custom_looks(other, looks::to_model(std::array<looks::Look, looks::FIGHTERS>{}));
+			work()[NEXT_STAGE] = uint8_t(stage);
+			backup()[CURSOR + 0x80 * shown] = uint8_t(fighter);
+			backup()[CURSOR + 0x80 * other] = uint8_t(other_fighter);
+			frames(2);
+			frames(5, 0xff, uint8_t(~0x01), uint8_t(~0x01));   // (P: both pick)
+			int n = 7;
+			while (!(scene() == FIGHT && clock() == ROUND_START) && n < GAVE_UP) {
+				{
+					std::lock_guard<std::mutex> g(m);
+					if (quit || want_gen != gen) return -1;
+				}
+				frames(1);
+				n++;
+			}
+			return n >= GAVE_UP ? 0 : n;
+		};
+		const auto t_load = clk::now();
+		int ran = 0;
+		// (at the Ready save: the same fighter, costume and stage, and the same head and stance (the frame the animation's
+		// made for: its loading sets the skeleton up, the head's neck and strands too); else the replay)
+		const bool fast_path = !no_fast && !s_ready.empty() && fighter == ready_fighter && costume == ready_costume && stage == ready_stage
+		                       && look.head == ready_look.head
+		                       && looks::row_fighter(look, fighter, looks::R_STANCE) == looks::row_fighter(ready_look, fighter, looks::R_STANCE)
+		                       && put_on_ready(built);
+		if (!fast_path) {
+			ran = replay();
 			{
 				std::lock_guard<std::mutex> g(m);
 				if (quit) return;
-				changed = want_gen != gen;
 			}
-			if (changed) break;
-			frames(1);
-			ran++;
+			if (ran < 0) continue;
+			if (ran == 0) { p.state_ = State::failed; ready_fighter = -1; continue; }
 		}
-		if (changed) continue;
-		if (ran >= GAVE_UP) { p.state_ = State::failed; continue; }
 		b.save_state(s_ready);
+		ready_fighter = fighter, ready_costume = costume, ready_stage = stage, ready_look = look;
+		if (getenv("VF_TEST_LOG"))
+			fprintf(stderr, "(test) preview: the look put on %s in %.1f ms (player %d)\n", fast_path ? "at the Ready save" : "by a replay from the select",
+			        std::chrono::duration<double, std::milli>(clk::now() - t_load).count(), shown + 1);
+		if (verify && fast_path) {   // (tests: the replay's Ready save beside it, byte for byte)
+			std::vector<uint8_t> fast_s, full_s;
+			std::vector<m1::StateSection> sec;
+			b.save_state(fast_s, &sec);
+			const int n = replay();
+			if (n > 0) {
+				b.save_state(full_s);
+				size_t diff = 0;
+				std::map<std::string, std::pair<size_t, size_t>> where;   // (section: count, first offset in it)
+				for (size_t i = model1::STATE_HEADER; i < std::min(fast_s.size(), full_s.size()); i++)
+					if (fast_s[i] != full_s[i]) {
+						diff++;
+						size_t si = 0;
+						for (size_t k = 0; k < sec.size(); k++) if (sec[k].offset <= i) si = k;
+						auto &w = where[sec.empty() ? std::string("?") : std::string(sec[si].name)];
+						if (!w.first) w.second = i - (sec.empty() ? 0 : sec[si].offset);
+						w.first++;
+						if (diff <= 24) fprintf(stderr, "(test)   at %s+%zx: %02x put on, %02x replayed\n", sec.empty() ? "?" : sec[si].name, i - (sec.empty() ? 0 : sec[si].offset), fast_s[i], full_s[i]);
+					}
+				fprintf(stderr, "(test) preview verify: the Ready save put on %s the replay's (%zu and %zu bytes, %zu differ)\n",
+				        diff == 0 && fast_s.size() == full_s.size() ? "is" : "is NOT", fast_s.size(), full_s.size(), diff);
+				for (const auto &[name, w] : where) fprintf(stderr, "(test)   %s: %zu bytes, the first at +%zx\n", name.c_str(), w.first, w.second);
+				// (then both run on the same: idle, a kick, P+G, idle; the frames whose states differ said)
+				auto run_hashes = [&](const std::vector<uint8_t> &from) {
+					std::vector<uint64_t> hs;
+					b.load_state(from.data(), from.size());
+					std::vector<uint8_t> st;
+					for (int t = 0; t < 120; t++) {
+						const uint8_t in = t >= 3 && t < 8 ? uint8_t(customise_demo::K) : t >= 60 && t < 65 ? uint8_t(customise_demo::P | customise_demo::G) : 0;
+						frames(1, 0xff, shown == 0 ? uint8_t(~in) : 0xff, shown == 1 ? uint8_t(~in) : 0xff);
+						b.save_state(st);
+						hs.push_back(m1::state_hash(st.data() + model1::STATE_HEADER, st.size() - model1::STATE_HEADER));
+					}
+					return hs;
+				};
+				const auto ha = run_hashes(fast_s), hb = run_hashes(full_s);
+				int first_same = -1, differ_after = 0;
+				for (size_t t = 0; t < ha.size(); t++) {
+					if (ha[t] == hb[t] && first_same < 0) first_same = int(t);
+					if (ha[t] != hb[t] && first_same >= 0) differ_after++;
+				}
+				fprintf(stderr, "(test) preview verify: run on, the states the same from frame %d of 120 (%d frames differing after)\n", first_same, differ_after);
+			}
+			b.load_state(s_ready.data(), s_ready.size());
+		}
 		fwd_known = false;
 		boxes.clear();
 		env_now = env_seen = Box{};

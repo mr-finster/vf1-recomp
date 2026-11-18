@@ -299,6 +299,7 @@ public:
 	// (a player the select picks for: a random, seed or secret fighter; not Normal, nor Customize's, who pick as ever)
 	bool select_picks_for(int pl) const { return m_player_mode[pl & 1] && m_player_mode[pl & 1] != MODE_CUSTOM; }
 	void custom_akira_record(uint32_t rec, int pl);
+	bool custom_look_at_ready(int pl);   // (Customize's preview: a new look put on at the round's Ready; false: not there)
 	void random_fighter_make_named(uint32_t rec);   // (Random's: one of the named fighters, random_fighter_names)
 	void random_fighter_colour(uint32_t rec);
 	void random_fighter_strands();   // (the strands' list for every slot, as the records are now)

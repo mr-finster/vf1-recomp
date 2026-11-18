@@ -1948,6 +1948,42 @@ void model1::custom_akira_record(uint32_t rec, int pl)
 	m_akira_made[rec] = akira_made_want(pl);
 }
 
+// Game > Customize's preview (customise_preview.cpp): a new look for a Customize player put on at the round's Ready, no
+// replay of the pick and the match's loading: their Akira record made again as at the pick (custom_akira_record,
+// Random fighter's path, then the strands' and specials' lists), and the copies the loading makes of the record's body
+// parts (the 16 descriptors from +0e) into the player's block (+14e: 400810 player 1's torso) written again, the hands
+// at the poses they were; the character number (+0c) as a match's frames set it. The moves (+04, +0c), the voice and
+// the colours are read live. Checked byte for byte against a replay from the select
+// (customise_preview's VF_PREVIEW_VERIFY). Not for a new head (its neck and strands are placed as the match loads)
+bool model1::custom_look_at_ready(int pl)
+{
+	pl &= 1;
+	const uint32_t rec = akira_record_of(pl);
+	const uint32_t block = 0x6b0 + 0x1800 * uint32_t(pl) + 0x14e;
+	if (!rec || m_player_mode[pl] != MODE_CUSTOM || !m_custom_picked[pl] || rec + 0x4e > m_regions.maincpu.size() || block + 0x4e > m_ram_a.size())
+		return false;
+	const auto &rom = m_regions.maincpu;
+	auto rd = [](const uint8_t *q) { return uint32_t(q[0] | q[1] << 8 | q[2] << 16 | uint32_t(q[3]) << 24); };
+	// (the hands, +22 and +2e in the block, are the pose the animation's at, from the record's tables of 32 (+62, +5e):
+	// each one's pose found in the tables as they were, the new tables' model for it put there)
+	static constexpr uint32_t HAND[2] = { 0x22, 0x2e }, TABLE[2] = { 0x62, 0x5e };
+	int pose[2] = { -1, -1 };
+	auto table = [&](int h) { const uint32_t t = rd(&rom[rec + TABLE[h]]); return t >= rec && t + 4 * 32 <= rom.size() ? t : 0; };
+	for (int h = 0; h < 2; h++)
+		if (const uint32_t t = table(h)) {
+			const uint32_t now = rd(&m_ram_a[block + HAND[h]]);
+			for (int k = 0; k < 32 && pose[h] < 0; k++) if (rd(&rom[t + 4 * uint32_t(k)]) == now) pose[h] = k;
+		}
+	custom_akira_record(rec, pl);
+	random_fighter_strands();
+	random_fighter_specials();
+	random_fighter_ids();   // (its character number as in a match, +0c: its moves' character's, as each frame sets it)
+	for (uint32_t o = 0x0e; o < 0x4e; o++) m_ram_a[block + o] = rom[rec + o];
+	for (int h = 0; h < 2; h++)
+		if (const uint32_t t = table(h); t && pose[h] >= 0) memcpy(&m_ram_a[block + HAND[h]], &rom[t + 4 * uint32_t(pose[h])], 4);
+	return true;
+}
+
 // Random: one of the named fighters (the first seed of each name, random_fighter_names), so the
 // name on its energy bar, typed as a seed, is that same fighter; its colour new each game
 void model1::random_fighter_make_named(uint32_t rec)

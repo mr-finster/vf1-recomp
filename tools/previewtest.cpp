@@ -188,12 +188,30 @@ int main(int argc, char **argv)
 		mix.part[looks::P_HIPS] = 9; mix.part[looks::P_THIGHS] = mix.part[looks::P_SHINS] = 15; mix.part[looks::P_FEET] = 1;
 		mix.row.fill(2); mix.voice = 7; mix.colour = { 0, 9, 8, 14, 12 };
 		asks.push_back({ 2, 0, looks::Look{}, "lau" });
+		// (changes the Ready save takes (customise_preview's put_on_ready): rows of moves, body parts, colours, the voice;
+		// a new head or stance replays from the select)
+		looks::Look l = looks::Look{};
+		l.row[looks::R_KICKS] = 6;
+		asks.push_back({ 2, 0, l, "lau_kicks" });
+		l.row[looks::R_THROWS] = 4, l.row[looks::R_SPECIALS] = 1, l.row[looks::R_JUMP] = 8;
+		asks.push_back({ 2, 0, l, "lau_moves" });
+		l.part[looks::P_TORSO] = 7, l.part[looks::P_UPPER_ARMS] = l.part[looks::P_FOREARMS] = 13, l.part[looks::P_HIPS] = 9, l.part[looks::P_SHINS] = 15;
+		asks.push_back({ 2, 0, l, "lau_body" });
+		l.colour = { 4, 9, 8, 14, 12 };
+		asks.push_back({ 2, 0, l, "lau_body_colours" });
+		l.voice = 7;
+		asks.push_back({ 2, 0, l, "lau_voice" });
 		asks.push_back({ 2, 0, mix, "lau_mixed" });
 		looks::Look head = mix; head.head = 15;   // (Jacky's head instead: only the head changed)
 		asks.push_back({ 2, 0, head, "lau_head" });
 		looks::Look col = head; col.colour = { 3, 12, 1, 9, 14 };   // (only the colours changed)
 		asks.push_back({ 2, 0, col, "lau_colours" });
 		asks.push_back({ 1, 1, looks::Look{}, "pai_b" });
+		looks::Look pb = looks::Look{};   // (player 2's side: costume B)
+		pb.row[looks::R_KICKS] = 3, pb.row[looks::R_THROWS] = 8;
+		asks.push_back({ 1, 1, pb, "pai_b_moves" });
+		pb.part[looks::P_TORSO] = 19, pb.part[looks::P_HANDS] = 11, pb.part[looks::P_THIGHS] = 5, pb.colour = { 0, 3, 5, 7, 9 };
+		asks.push_back({ 1, 1, pb, "pai_b_body" });
 		looks::Look dural; dural.head = 23; dural.part[looks::P_TORSO] = 5;
 		asks.push_back({ 6, 0, dural, "sarah_dural_head" });
 	} else
