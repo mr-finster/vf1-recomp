@@ -20,6 +20,8 @@
 #include "gpu_compose.h"
 #include "controls.h"
 #include "free_cam_path.h"
+#include "customise.h"
+#include "looks_model.h"
 #include "../machine/parallel.h"
 #include "../rt/rec_rt.h"
 #ifdef VF_NATIVE
@@ -594,7 +596,8 @@ struct settings
 	int random_fighter = 0;   // (Cheats: any random fighter, a player's or the computer's: over akira_slot; from random_player and random_cpu)
 	std::string random_player[2];   // Cheats: each player's fighter: "" the select as ever, "*" a random one each game, or a name's (model1::set_random_player)
 	std::string random_named[2];    // (each player's last name typed: Left / Right come back to it)
-	void random_now() { random_fighter = !random_player[0].empty() || !random_player[1].empty() || random_cpu; }
+	bool looks_on = false;          // (Game > Customize: a look worn by either player: Random fighter's machinery on for it)
+	void random_now() { random_fighter = !random_player[0].empty() || !random_player[1].empty() || random_cpu || looks_on; }
 	int infinite_energy = 0;   // Cheats: bit 0 player 1, bit 1 player 2
 	bool one_hit_ko = false, no_time_limit = false, kage_unmasked = false;   // Cheats
 	int ring_cheat = 0;     // Cheats: 0 the arcade's, 1 tiny (600), 2 huge (5000: no ring outs)
@@ -1233,6 +1236,13 @@ int main(int argc, char **argv)
 	cfg.scale = 2;
 	if (getenv("SteamDeck")) { cfg.fullscreen = true; cfg.aspect = 2; }
 	cfg.load(settings_path);
+	// Game > Customize's looks (looks.h), beside settings.ini: worn when their fighter's picked (Random fighter's
+	// machinery on for them, as its own: the game restarts when that changes)
+	const std::string looks_path = dir + "/looks.ini";
+	looks::Book book;
+	book.load(looks_path);
+	cfg.looks_on = book.any();
+	cfg.random_now();
 	use_language(cfg.language, true);   // (the menus', and the game's own boxes': Game > Language)
 	// Version X is out (update_check.h): GitHub asked on a thread of its own, at most once a day; the answer taken in
 	// the loop below. Only asks: never downloads or installs anything. Tests (VF_HIDDEN, VF_QUIT_AFTER) ask nothing,
@@ -1384,6 +1394,11 @@ int main(int argc, char **argv)
 	auto akira_now = [&] { return 0; };   // (a secret character is a player's fighter now: Player 1 / 2 fighter)
 	// (Random fighter first: its records put back as VF has them, then the Secret character's
 	// changes to them, as its portrait head, kept)
+	// (Game > Customize's: each player's worn looks, by their own profile, unless Cheats gives them a fighter)
+	auto apply_looks = [&] {
+		for (int p = 0; p < 2; p++)
+			m.set_custom_looks(p, looks::to_model(cfg.random_fighter && cfg.random_player[p].empty() ? book.worn_by(p) : std::array<looks::Look, looks::FIGHTERS>{}));
+	};
 	auto apply_players = [&] {   // (each player's setting; a name no longer made: Random)
 		for (int p = 0; p < 2; p++)
 			if (!m.set_random_player(p, cfg.random_fighter ? cfg.random_player[p] : std::string())) {
@@ -1393,6 +1408,7 @@ int main(int argc, char **argv)
 				m.set_random_player(p, "*");
 				cfg_dirty = true;
 			}
+		apply_looks();
 	};
 	apply_players();
 	m.set_random_fighter(cfg.random_fighter > 0, cfg.random_fighter > 0, cfg.random_cpu);
@@ -2780,6 +2796,16 @@ int main(int argc, char **argv)
 		p.items.push_back(back_item());
 		return p;
 	};
+	// Game > Customize: its screen (customise.cpp), the fighter drawn live by a second board (customise_preview.h)
+	customise::Host cu{ menu, book };
+	cu.changed = [&] {
+		book.save(looks_path);   // (every change kept at once, as VF4's)
+		cfg.looks_on = book.any();
+		cfg.random_now();
+		if (cfg.random_fighter) apply_looks();   // (worn from the next pick; the machinery's turning on or off restarts the game as the menu closes)
+	};
+	cu.status = [&] { return 3; };
+	std::function<void()> open_customise, note_restart;   // (below: with the arcade settings' restart)
 	auto game_page = [&] {
 		menu_page p{ tr::P_GAME, "", {} };
 		p.items.push_back({ tr::G_LANGUAGE, tr::G_LANGUAGE_HELP,
@@ -2796,6 +2822,15 @@ int main(int argc, char **argv)
 				apply_play_style();
 				reset_game(false);   // (kept above, in the style it was)
 			} });
+		p.items.push_back({ tr::G_CUSTOMISE, tr::G_CUSTOMISE_HELP, {}, {}, [&] { open_customise(); } });
+		for (int pl = 0; pl < 2; pl++)   // (whose saved looks each player wears)
+			p.items.push_back({ pl ? tr::G_LOOKS_P2 : tr::G_LOOKS_P1, tr::G_LOOKS_HELP,
+				[&, pl] { return book.profiles[size_t(book.player[size_t(pl)])].name; },
+				[&, pl](int d) {
+					if (!assign_before && note_restart) note_restart();
+					book.player[size_t(pl)] = wrap(book.player[size_t(pl)] + d, looks::PROFILES);
+					cu.changed();
+				} });
 		p.items.push_back({ tr::G_RESET, tr::G_RESET_HELP,
 			{}, {}, [&] { reset_game(); } });
 		p.items.push_back({ tr::G_LOG, tr::G_LOG_HELP,
@@ -2822,6 +2857,11 @@ int main(int argc, char **argv)
 		v[N_ASSIGN + 4] = (cfg.random_fighter != 0) * 2 + cfg.random_cpu;
 		v[N_ASSIGN + 5] = int(std::hash<std::string>{}(cfg.random_player[0] + "/" + cfg.random_player[1]));   // (each player's fighter)
 		return v;
+	};
+	note_restart = [&] { if (!assign_before) assign_before = assignments_now(); };
+	open_customise = [&] {
+		if (!assign_before) assign_before = assignments_now();   // (looks worn at all, or none any more: a restart as it closes)
+		menu.push(customise::page(cu));
 	};
 	auto arcade_page = [&] {
 		if (!assign_before) assign_before = assignments_now();
@@ -4495,6 +4535,43 @@ int main(int argc, char **argv)
 				SDL_PushEvent(&k);
 			}
 		}
+		// testing (Game > Customize's pictures): VF_TEST_CUSTOMIZE="pass[:fighter:category:tab]" opens the menu at Game >
+		// Customize at that pass (the fighter, the category and the body's tab shown: customise::test_show);
+		// VF_TEST_KEYS="key@pass,key@pass-pass2" presses a key there (held to pass2: J, L... the camera's), names as
+		// VF_MENU_KEYS', "ctrl+c" with Ctrl; VF_TEST_SHOTS="pass:file.png,..." the window then
+		if (static const char *tc = getenv("VF_TEST_CUSTOMIZE"); tc && pass == atoll(tc)) {
+			int f = 0, c = 0, t = 0;
+			if (const char *q = strchr(tc, ':')) sscanf(q + 1, "%d:%d:%d", &f, &c, &t);
+			customise::test_show(f, c, t);
+			if (!menu.is_open()) open_menu();
+			menu.push(game_page());
+			open_customise();
+		}
+		if (static const char *tk = getenv("VF_TEST_KEYS"); tk)
+			for (std::string all = std::string(tk) + ","; !all.empty(); all.erase(0, all.find(',') + 1)) {
+				const std::string t = all.substr(0, all.find(','));
+				const size_t at = t.find('@');
+				if (at == std::string::npos) continue;
+				long long from = 0, to = -1;
+				if (sscanf(t.c_str() + at + 1, "%lld-%lld", &from, &to) < 1) continue;
+				if (to < from) to = from;
+				std::string name = t.substr(0, at);
+				const bool ctrl = name.rfind("ctrl+", 0) == 0;
+				if (ctrl) name.erase(0, 5);
+				static const std::map<std::string, SDL_Scancode> names = {
+					{ "esc", SDL_SCANCODE_ESCAPE }, { "up", SDL_SCANCODE_UP }, { "down", SDL_SCANCODE_DOWN }, { "left", SDL_SCANCODE_LEFT },
+					{ "right", SDL_SCANCODE_RIGHT }, { "enter", SDL_SCANCODE_RETURN }, { "delete", SDL_SCANCODE_DELETE }, { "home", SDL_SCANCODE_HOME } };
+				const auto it = names.find(name);
+				const SDL_Scancode sc = it != names.end() ? it->second : SDL_GetScancodeFromName(name.c_str());
+				if (sc == SDL_SCANCODE_UNKNOWN || (pass != from && pass != to + 1)) continue;
+				SDL_Event k{};
+				k.type = pass == from ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+				k.key.scancode = sc;
+				k.key.key = SDL_GetKeyFromScancode(sc, SDL_KMOD_NONE, true);
+				k.key.mod = ctrl ? SDL_KMOD_LCTRL : SDL_KMOD_NONE;
+				k.key.down = pass == from;
+				SDL_PushEvent(&k);
+			}
 		// testing: VF_EVENTS_AT="2000:p,2050:reset,2060:targets" at those passes presses a key, or
 		// sends the renderer's device reset or render targets reset (as Direct3D does); "stall" and
 		// "unstall" stop and restart the sound device; "sleep" a minute passing at once (the machine asleep)
@@ -5172,6 +5249,26 @@ int main(int argc, char **argv)
 			}
 			SDL_SetRenderLogicalPresentation(ren, lw, lh, mode);
 		}
+		if (static const char *ts = getenv("VF_TEST_SHOTS"); ts)   // (tests: VF_TEST_SHOTS="pass:file.png,...": the window at those passes)
+			for (std::string all = std::string(ts) + ","; !all.empty(); all.erase(0, all.find(',') + 1)) {
+				const std::string t = all.substr(0, all.find(','));
+				const size_t c = t.find(':');
+				if (c == std::string::npos || atoll(t.c_str()) != frames_run) continue;
+				int lw, lh;
+				SDL_RendererLogicalPresentation mode;
+				SDL_GetRenderLogicalPresentation(ren, &lw, &lh, &mode);
+				SDL_SetRenderLogicalPresentation(ren, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+				if (SDL_Surface *shot = SDL_RenderReadPixels(ren, nullptr)) {
+					if (SDL_Surface *x = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_XRGB8888)) {
+						std::vector<uint32_t> px(size_t(x->w) * x->h);
+						for (int y = 0; y < x->h; y++) memcpy(&px[size_t(y) * x->w], (uint8_t *)x->pixels + y * x->pitch, x->w * 4);
+						write_png(t.substr(c + 1).c_str(), px.data(), x->w, x->h);
+						SDL_DestroySurface(x);
+					}
+					SDL_DestroySurface(shot);
+				}
+				SDL_SetRenderLogicalPresentation(ren, lw, lh, mode);
+			}
 		if ((quit_after >= 0 && frames_run == quit_after) || (shot_at >= 0 && frames_run == shot_at)) {
 			int lw, lh;
 			SDL_RendererLogicalPresentation mode;

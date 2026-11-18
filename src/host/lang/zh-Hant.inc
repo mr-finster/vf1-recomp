@@ -813,3 +813,86 @@ T(FAIL_VIDEO, "無法啟動視訊：{why}")
 T(FAIL_WINDOW, "無法開啟視窗：{why}")
 T(FAIL_GRAPHICS, "無法啟動圖形：{why}")
 T(FAIL_RECOMPILE, "無法重新編譯遊戲（{file} 缺失或無法使用，或沒有可執行記憶體）：改用較慢的直譯器執行。")
+// ---- Game > Customize ----
+T(G_CUSTOMISE, "自訂")
+T(G_CUSTOMISE_HELP, "Each fighter's look: heads and body parts from the whole cast, a moveset and a voice of their own, colors. Worn when that fighter's picked, offline. Wearing looks at all, or none any more, restarts the game.")   // TODO translate
+T(G_LOOKS_P1, "1P造型")
+T(G_LOOKS_P2, "2P造型")
+T(G_LOOKS_HELP, "這名玩家對戰時穿誰的造型：自訂中的檔案。")
+T(CU_HEAD, "頭部")
+T(CU_UPPER, "上半身")
+T(CU_LOWER, "下半身")
+T(CU_COLOURS, "顏色")
+T(CU_MOVES, "招式")
+T(CU_VOICE, "Voice")   // TODO translate
+T(CU_TAB_ALL, "All")   // TODO translate
+T(CU_TAB_TORSO, "Torso")   // TODO translate
+T(CU_TAB_ARMS, "Arms")   // TODO translate
+T(CU_TAB_HANDS, "Hands")   // TODO translate
+T(CU_TAB_HIPS, "Hips")   // TODO translate
+T(CU_TAB_LEGS, "Legs")   // TODO translate
+T(CU_TAB_FEET, "Feet")   // TODO translate
+T(CU_SKIN, "Skin")   // TODO translate
+T(CU_HAIR, "頭髮")
+T(CU_TOP, "Top")   // TODO translate
+T(CU_BOTTOMS, "Bottoms")   // TODO translate
+T(CU_SHOES, "Shoes")   // TODO translate
+T(CU_OWN, "Own")   // TODO translate
+T(CU_MIXED, "Mixed")   // TODO translate
+T(CU_MIXED_OF, "Mixed: {a}, {b}, {c}")   // TODO translate
+T(CU_TOO_BIG, "Too big for {fighter}'s frame")   // TODO translate
+T(CU_TOO_SMALL, "Too small for {fighter}'s frame")   // TODO translate
+T(CU_COSTUME, "服裝")
+T(CU_TYPE_A, "A型")
+T(CU_TYPE_B, "B型")
+T(CU_ON, "已裝備")
+T(CU_AS_MADE, "原色")
+T(CU_NO_PREVIEW, "無預覽")
+T(CU_GETTING_READY, "正在準備角色…")
+T(CU_TRYING, "試穿中")
+T(CU_CUSTOM, "自訂")
+T(CU_CUSTOM_TITLE, "自訂顏色")
+T(CU_CUSTOM_SUB, "6位十六進位數，例如 1A2B3C。隨造型儲存，不包含在分享碼中。")
+T(CU_HEX_SIX, "請輸入全部6位。")
+T(HEX_LETTERS, "數字 0-9 和字母 A-F")
+T(CU_STAGE, "場景")
+T(CU_HELP_STAGE, "畫面中角色身後的場景：遊戲中的任意一個。按 Tab（手把為 View）可隨時切換。")
+T(CU_HELP_COSTUME, "畫面中顯示的服裝。裝扮對兩套都生效。")
+T(CU_HELP_HEAD, "Move onto a head to try it on. A keeps it. Cut and secret characters: their heads only.")   // TODO translate
+T(CU_HELP_PART, "Move onto a fighter to try their parts on; the tabs choose which. A keeps them.")   // TODO translate
+T(CU_HELP_COLOUR, "A color for skin, hair, top, bottoms and shoes. The dash is the color as made.")   // TODO translate
+T(CU_HELP_CUSTOM, "A color of your own, typed as 6 hex digits. Kept with your looks, not in share codes.")   // TODO translate
+T(CU_HELP_MOVES, "Another fighter's moves, or three mixed as Random fighter deals them. A on Mixed deals again.")   // TODO translate
+T(CU_HELP_VOICE, "Whose voice the fighter shouts with.")   // TODO translate
+T(HINT_RANDOM, "隨機")
+T(HINT_REMOVE, "卸下")
+T(HINT_PUT_ON, "裝備")
+T(HINT_ROTATE, "旋轉")
+T(HINT_ZOOM, "縮放")
+T(HINT_PAN, "上下")
+T(HINT_RESET, "重設")
+T(CU_PROFILE, "檔案")
+T(CU_LOOK, "造型")
+T(CU_LOOK_N, "造型 {n}")
+T(CU_OPTIONS, "選項")
+T(CU_RENAME, "重新命名")
+T(CU_COPY_NEXT, "複製到下一個造型")
+T(CU_CLEAR, "清除此造型")
+T(CU_SHARE, "複製分享碼")
+T(CU_PASTE, "貼上分享碼")
+T(CU_NAME_LOOK, "為造型命名")
+T(CU_NAME_PROFILE, "為檔案命名")
+T(CU_NAME_SUB, "最多12個字。")
+T(CU_CODE_COPIED, "分享碼已複製：{code}")
+T(CU_CODE_PASTED, "造型已貼到{fighter}")
+T(CU_CODE_BAD, "剪貼簿上沒有造型碼。")
+T(CU_COPIED_TO, "已複製到造型 {n}")
+T(CU_LOOKS_FULL, "6個造型都已使用。")
+T(CU_HELP_PROFILE, "正在修改誰的造型。左右切換檔案，按A重新命名。")
+T(CU_HELP_SLOT, "每個角色有6個儲存的造型。選中的那個在對戰中穿著。")
+T(CU_HELP_OPTIONS, "重新命名、複製、清除或分享此造型。")
+T(CU_RENAME_HELP, "給這個造型取個名字，例如RED或TOURNAMENT。")
+T(CU_COPY_HELP, "把這個造型複製到下一個空位並選中它。")
+T(CU_CLEAR_HELP, "此造型恢復為遊戲原本的樣子，名字也清除。")
+T(CU_SHARE_HELP, "把這個造型複製成任何人都能貼上的短碼。")
+T(CU_PASTE_HELP, "把剪貼簿上的造型碼放到對應角色目前選中的造型上。")

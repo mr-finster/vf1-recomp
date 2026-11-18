@@ -12,6 +12,7 @@
 #include "../src/host/text.h"
 #include "../src/host/vf1_netplay.h"
 #include "../src/host/png.h"
+#include "../src/host/customise.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <atomic>
@@ -2072,6 +2073,54 @@ int main(int argc, char **argv)
 		std::vector<uint8_t> odd = w;
 		odd[odd.size() - 5] = 200;   // (the guest's fighter's length past what's there)
 		check(!vf1net::watch_parts(odd, back, f), "a watch blob whose lengths don't add up is refused");
+	}
+	// Game > Customize's screen (customise.cpp, VF4's ported): each category's panel and the body's tabs drawn (no
+	// preview here), no words over others, none past their box; Random dresses the look, Delete puts a part back to the
+	// fighter's own, a torso the frame can't take is dimmed and not worn
+	{
+		looks::Book book;
+		customise::Host cu{ gm, book };
+		int saves = 0;
+		cu.changed = [&] { saves++; };
+		cu.status = [] { return 3; };
+		static const char *const CAT[] = { "head", "upper", "lower", "colors", "moves", "voice" };
+		for (int c = 0; c < 6; c++)
+			for (int t = 0; t < (c == 1 || c == 2 ? 4 : 1); t++) {
+				gm.close();
+				gm.open(root());
+				customise::test_show(2, c, t);
+				gm.push(customise::page(cu));
+				const std::string name = std::string("customize_") + CAT[c] + (c == 1 || c == 2 ? "_" + std::to_string(t) : "") + ".png";
+				for (int i = 0; i < 4; i++) shot("", w, h);
+				shot(name.c_str(), w, h);
+				// (none over another's words; but the panel's shade, under everything, and a chip's number on its own
+				// colour in its corner, as VF4's, are meant)
+				int n = 0;
+				for (const std::string &x : gm.clashes())
+					if (x.rfind("#.cu-fade over", 0) && x.rfind("#.cu-swatch over", 0)) { check(false, (name + ": " + x).c_str()); n++; }
+				if (!n) printf("ok   %s: no words over others\n", name.c_str());
+			}
+		const looks::Look &lau = book.profiles[0].worn(2);
+		key(SDL_SCANCODE_R);
+		check(!lau.as_made() && saves > 0, ("R: a random look for Lau, saved (" + looks::share_code(2, lau) + ")").c_str());
+		gm.close();
+		gm.open(root());
+		customise::test_show(1, 1, 1);   // (Pai, Upper body, Torso)
+		book.profiles[0].worn(1) = looks::Look{};
+		gm.push(customise::page(cu));
+		key(SDL_SCANCODE_RIGHT);   // (into the list: Own)
+		for (int i = 0; i < 7; i++) key(SDL_SCANCODE_DOWN);   // (07, Wolf's: too big for Pai's frame)
+		key(SDL_SCANCODE_RETURN);
+		check(book.profiles[0].worn(1).part[looks::P_TORSO] == 0, "Wolf's torso on Pai's frame: dimmed, not worn (the size guard)");
+		for (int i = 0; i < 4; i++) shot("", w, h);
+		shot("customize_guard.png", w, h);
+		key(SDL_SCANCODE_UP);
+		key(SDL_SCANCODE_UP);   // (05, Lau's)
+		key(SDL_SCANCODE_RETURN);
+		check(book.profiles[0].worn(1).part[looks::P_TORSO] == 5, "Lau's torso on Pai: worn");
+		key(SDL_SCANCODE_DELETE);
+		check(book.profiles[0].worn(1).as_made(), "Delete: Pai's own torso again, the look as made");
+		gm.close();
 	}
 	pages(gm, w, h);
 	// Game > Language changed with a page open (as main.cpp's set_language: tr::set, then the menu's set_language): the

@@ -1,0 +1,213 @@
+// customtest: Game > Customize's looks in the game, headless (a board on the native code made at start-up, as the
+// game's; the boot unseen, free play), run by a script, for the tests and the pictures:
+//   customtest <regions dir> <script> [out dir]
+// Script lines (# a comment):
+//   wait N                      N frames
+//   press PORT MASK N           held N frames then let go 8 (port 0: coins/starts, 0x10 P1 start, 0x20 P2's; 1 and 2
+//                               the players: 0x40 right, 0x80 left, 0x20 up, 0x10 down, 1 P, 2 K, 4 G)
+//   look PL CODE                the player's worn look for the code's fighter (looks.h share code), as the game's
+//                               Customize sets it (model1::set_custom_looks): worn when that fighter's picked
+//   wear PL FIGHTER k=v ...     the same, the look by its fields (fighter 0-7, the select's order; head=, torso=,
+//                               uarms=, farms=, hands=, hips=, thighs=, shins=, feet= the cast's 1-26; moves= 0-9,
+//                               mix=a,b,c, deal=, voice=, colours=a,b,c,d,e), its share code said
+//   fight N SEED [PL...]        N frames of a bot's play for those players (default both)
+//   hashes FILE | hashes off    each frame's state hash from now (m1::state_hash over the save state)
+//   hash                        this frame's
+//   save | load                 a save state here (the native code's stack too) and back to it
+//   forget                      the players' looks set as made (Normal) on the board: what a load must bring back
+//   sections                    the save state's sections now (is "customize" in it?)
+//   shot NAME                   the picture (out dir/NAME.png)
+//   cam on|off | cam F R U YAW PITCH   the free camera, moved
+//   rec PL                      the player's record: its address, moves table, character number, name
+// The board starts with Random fighter's machinery on (its code patches, as the game turns them on for looks) and
+// both players Normal; `look` lines make them Customize's.
+#include "../src/host/regions.h"
+#include "../src/host/png.h"
+#include "../src/host/looks_model.h"
+#include "../src/rt/native.h"
+#include <fstream>
+#include <sstream>
+
+int main(int argc, char **argv)
+{
+	if (argc < 3) { fprintf(stderr, "usage: customtest regions script [outdir]\n"); return 2; }
+	const std::string dir = argv[1], out = argc > 3 ? argv[3] : ".";
+	model1 m(load_regions(dir));
+	m.hide_free_play_text();
+	m.set_strands_moved(true);   // (the machinery's code patches, before the native code's made: as the game's start)
+	rec::attach(m.cpu());
+	rec::hints map;
+	if (!map.read("assets/vf_map.txt")) { fprintf(stderr, "customtest: no assets/vf_map.txt (run from the tree)\n"); return 2; }
+	{
+		std::vector<uint8_t> mem = m.maincpu_rom();
+		mem.resize(0x2000000);
+		if (!rec::build_native(mem, map, nullptr)) { fprintf(stderr, "customtest: the native recompile failed\n"); return 2; }
+	}
+	m.run_cpu = [](int n) { rec::run(n); };
+	if (const char *sc = getenv("VF_SCALE")) m.set_render_scale(atoi(sc));
+	m.set_random_player(0, "");
+	m.set_random_player(1, "");
+	m.set_random_seed(12345);
+	m.set_random_fighter(true, true, false);
+	for (int pass = 0; pass < 2; pass++) {   // (vf1soak's boot: free play, unseen)
+		m.reset();
+		rec::attach(m.cpu());
+		std::fill_n(&m.work_ram()[0x17f0], 4, 0);
+		m.set_drawing(false);
+		for (int i = 0; i < 900 && !m.past_boot(); i++) m.run_frame();
+		if (!m.force_free_play()) break;
+	}
+	m.set_drawing(true);
+	std::array<looks::Look, looks::FIGHTERS> worn[2]{};
+	FILE *hashes = nullptr;
+	std::vector<uint8_t> st, saved;
+	size_t saved_board = 0;
+	int fno = 0;
+	auto hash_now = [&] { m.save_state(st); return (unsigned long long)m1::state_hash(st.data() + model1::STATE_HEADER, st.size() - model1::STATE_HEADER); };
+	auto step = [&] {
+		m.run_frame();
+		fno++;
+		if (hashes) fprintf(hashes, "%d %016llx\n", fno, hash_now());
+	};
+	auto frames = [&](int n) { for (int i = 0; i < n; i++) step(); };
+	std::ifstream in(argv[2]);
+	if (!in) { fprintf(stderr, "customtest: no script %s\n", argv[2]); return 2; }
+	std::string line;
+	while (std::getline(in, line)) {
+		std::istringstream ss(line);
+		std::string cmd;
+		ss >> cmd;
+		if (cmd.empty() || cmd[0] == '#') continue;
+		if (cmd == "wait") { int n = 0; ss >> n; frames(n); }
+		else if (cmd == "press") {
+			int port = 0, n = 0; unsigned mask = 0;
+			ss >> port >> std::hex >> mask >> std::dec >> n;
+			m.m_inputs[port] = uint8_t(~mask);
+			frames(n);
+			m.m_inputs[port] = 0xff;
+			frames(8);
+		}
+		else if (cmd == "look") {
+			int pl = 0, f = -1; std::string code; looks::Look l;
+			ss >> pl >> code;
+			if (!looks::read_code(code, f, l)) { fprintf(stderr, "customtest: not a look's code: %s\n", code.c_str()); return 2; }
+			worn[pl & 1][size_t(f)] = l;
+			m.set_custom_looks(pl & 1, looks::to_model(worn[pl & 1]));
+			printf("player %d wears %s's look %s (mode %d)\n", (pl & 1) + 1, looks::fighter_name(f), code.c_str(), m.m_player_mode[pl & 1]);
+		}
+		else if (cmd == "wear") {
+			int pl = 0, f = 0; std::string kv; looks::Look l;
+			ss >> pl >> f;
+			static const char *const PART[] = { "torso", "uarms", "farms", "hands", "hips", "thighs", "shins", "feet" };
+			while (ss >> kv) {
+				const size_t eq = kv.find('=');
+				if (eq == std::string::npos) continue;
+				const std::string k = kv.substr(0, eq), v = kv.substr(eq + 1);
+				std::vector<int> n;
+				for (std::istringstream vs(v); std::getline(vs, kv, ',');) n.push_back(atoi(kv.c_str()));
+				if (k == "head") l.head = uint8_t(n[0]);
+				for (int i = 0; i < looks::PARTS; i++) if (k == PART[i]) l.part[size_t(i)] = uint8_t(n[0]);
+				if (k == "moves") l.moves = uint8_t(n[0]);
+				if (k == "mix") for (size_t i = 0; i < 3 && i < n.size(); i++) l.mix[i] = uint8_t(n[i]);
+				if (k == "deal") l.deal = uint16_t(n[0]);
+				if (k == "voice") l.voice = uint8_t(n[0]);
+				if (k == "colours") for (size_t i = 0; i < looks::COLOURS && i < n.size(); i++) l.colour[i] = uint8_t(n[i]);
+			}
+			worn[pl & 1][size_t(f & 7)] = l;
+			m.set_custom_looks(pl & 1, looks::to_model(worn[pl & 1]));
+			printf("player %d wears %s's look %s (mode %d)\n", (pl & 1) + 1, looks::fighter_name(f & 7), looks::share_code(f & 7, l).c_str(), m.m_player_mode[pl & 1]);
+		}
+		else if (cmd == "forget") {
+			for (int pl = 0; pl < 2; pl++) m.set_custom_looks(pl, looks::to_model(std::array<looks::Look, looks::FIGHTERS>{}));
+			printf("looks forgotten: modes %d %d\n", m.m_player_mode[0], m.m_player_mode[1]);
+		}
+		else if (cmd == "hashes") {
+			std::string f; ss >> f;
+			if (hashes) fclose(hashes);
+			hashes = f == "off" ? nullptr : fopen(f.c_str(), "w");
+		}
+		else if (cmd == "hash") printf("frame %d hash %016llx\n", fno, hash_now());
+		else if (cmd == "save") {
+			saved.clear(); m.save_state(saved); saved_board = saved.size(); rec::save_stack(saved);
+			printf("saved at frame %d (%zu bytes)\n", fno, saved.size());
+		}
+		else if (cmd == "load") {
+			const bool ok = m.load_state(saved.data(), saved_board) && rec::load_stack(saved.data() + saved_board, saved.size() - saved_board);
+			printf("loaded: %s, modes %d %d\n", ok ? "yes" : "NO", m.m_player_mode[0], m.m_player_mode[1]);
+			if (!ok) return 1;
+		}
+		else if (cmd == "sections") {
+			std::vector<uint8_t> b;
+			std::vector<m1::StateSection> sec;
+			m.save_state(b, &sec);
+			printf("sections:");
+			for (const auto &s : sec) printf(" [%s]", s.name);
+			printf("\n");
+		}
+		else if (cmd == "shot") { std::string n; ss >> n; write_png((out + "/" + n + ".png").c_str(), m.frame().data(), m.frame_w(), m.frame_h()); }
+		else if (cmd == "cam") {
+			std::string w; ss >> w;
+			if (w == "on" || w == "off") m.set_free_cam(w == "on");
+			else { double f = atof(w.c_str()), r = 0, u = 0, y = 0, p = 0; ss >> r >> u >> y >> p; m.free_cam_move(f, r, u, y, p); }
+		}
+		else if (cmd == "rec") {
+			int pl = 0; ss >> pl;
+			const auto &rom = m.maincpu_rom();
+			const uint32_t o = 0x6b0 + 0x1800 * uint32_t(pl);
+			const uint32_t r = uint32_t(m.nvram()[o] | m.nvram()[o + 1] << 8 | m.nvram()[o + 2] << 16 | uint32_t(m.nvram()[o + 3]) << 24);
+			const bool ok = (r >> 16) == 0xfd && r + 0x80 < rom.size();
+			printf("frame %d: player %d record %06x moves %06x id %u name %s\n", fno, pl + 1, r, ok ? unsigned(rom[r + 4] | rom[r + 5] << 8 | rom[r + 6] << 16) : 0,
+			       ok ? rom[r + 0xc] : 0, m.m_random_names.count(r) ? m.m_random_names[r].c_str() : "-");
+		}
+		else if (cmd == "fight") {   // (a bot's play: vfscript's)
+			int n = 0; unsigned seed = 1; ss >> n >> seed;
+			bool who[2] = { false, false };
+			int p;
+			bool any = false;
+			while (ss >> p) { who[(p - 1) & 1] = true; any = true; }
+			if (!any) who[0] = who[1] = true;
+			uint32_t rng = seed * 2654435761u + 7;
+			auto rnd = [&](int k) { rng = rng * 1103515245 + 12345; return int((rng >> 16) % unsigned(k)); };
+			enum : uint8_t { P = 0x01, K = 0x02, G = 0x04, D = 0x10, U = 0x20, F = 0x40, B = 0x80 };
+			struct step_t { uint8_t m; int frames; };
+			static const std::vector<std::vector<step_t>> PLAYS = {
+				{ { F, 14 } }, { { F, 2 }, { 0, 2 }, { F, 6 } },
+				{ { P, 3 }, { 0, 4 }, { P, 3 }, { 0, 4 }, { P, 3 }, { 0, 4 }, { K, 3 }, { 0, 10 } },
+				{ { P, 3 }, { 0, 4 }, { K, 3 }, { 0, 10 } }, { { F | P, 3 }, { 0, 10 } },
+				{ { P | G, 4 }, { 0, 20 } }, { { F, 6 }, { P | G, 4 }, { 0, 20 } },
+				{ { D | K, 3 }, { 0, 12 } }, { { D | B | K, 3 }, { 0, 16 } },
+				{ { U | F, 3 }, { 0, 10 }, { K, 3 }, { 0, 24 } }, { { F | K, 3 }, { 0, 12 } },
+				{ { K, 3 }, { 0, 4 }, { K, 3 }, { 0, 10 } }, { { G, 18 } }, { { B, 10 } } };
+			static const int WEIGHTS[] = { 5, 3, 7, 5, 5, 3, 3, 3, 2, 2, 3, 2, 4, 2 };
+			int total = 0;
+			for (int w : WEIGHTS) total += w;
+			struct bot { const std::vector<step_t> *play = nullptr; size_t i = 0; int left = 0; uint8_t cur = 0; } bots[2];
+			for (int f = 0; f < n; f++) {
+				for (int k = 0; k < 2; k++) {
+					if (!who[k]) continue;
+					bot &b = bots[k];
+					if (b.left <= 0) {
+						if (b.play && ++b.i < b.play->size()) { b.cur = (*b.play)[b.i].m; b.left = (*b.play)[b.i].frames; }
+						else if (b.play) { b.play = nullptr; b.cur = 0; b.left = 2 + rnd(7); }
+						else {
+							int r = rnd(total), j = 0;
+							while (r >= WEIGHTS[j]) r -= WEIGHTS[j++];
+							b.play = &PLAYS[size_t(j)]; b.i = 0; b.cur = PLAYS[size_t(j)][0].m; b.left = PLAYS[size_t(j)][0].frames;
+						}
+					}
+					b.left--;
+					uint8_t i8 = b.cur & 0x37;
+					if (b.cur & F) i8 |= k ? 0x80 : 0x40;
+					if (b.cur & B) i8 |= k ? 0x40 : 0x80;
+					m.m_inputs[1 + k] = uint8_t(~i8);
+				}
+				step();
+			}
+			m.m_inputs[1] = m.m_inputs[2] = 0xff;
+		}
+		else { fprintf(stderr, "customtest: unknown line: %s\n", line.c_str()); return 2; }
+	}
+	if (hashes) fclose(hashes);
+	printf("done at frame %d\n", fno);
+	return 0;
+}
