@@ -842,8 +842,6 @@ T(CU_TOP, "Top")
 T(CU_BOTTOMS, "Bottoms")
 T(CU_SHOES, "Shoes")
 T(CU_OWN, "Own")   // a list's first row: the fighter's own part, moves or voice
-T(CU_MIXED, "Mixed")   // Moves: three fighters' moves dealt together
-T(CU_MIXED_OF, "Mixed: {a}, {b}, {c}")   // (the three fighters' names)
 T(CU_TOO_BIG, "Too big for {fighter}'s frame")   // a torso the fighter's stance can't carry (the info bar)
 T(CU_TOO_SMALL, "Too small for {fighter}'s frame")
 T(CU_COSTUME, "Costume")

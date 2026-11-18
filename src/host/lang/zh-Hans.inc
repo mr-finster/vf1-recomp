@@ -815,7 +815,7 @@ T(FAIL_GRAPHICS, "无法启动图形：{why}")
 T(FAIL_RECOMPILE, "无法重新编译游戏（{file} 缺失或无法使用，或没有可执行内存）：改用较慢的解释器运行。")
 // ---- Game > Customize ----
 T(G_CUSTOMISE, "自定义")
-T(G_CUSTOMISE_HELP, "Each fighter's look: heads and body parts from the whole cast, a moveset and a voice of their own, colors. Worn when that fighter's picked, offline. Wearing looks at all, or none any more, restarts the game.")   // TODO translate
+T(G_CUSTOMISE_HELP, "每个角色的造型：来自全体角色的头部和身体部位、自己的招式和声音、颜色。选择该角色时穿上（离线）。开始穿造型或全部脱下会重启游戏。")
 T(G_LOOKS_P1, "1P造型")
 T(G_LOOKS_P2, "2P造型")
 T(G_LOOKS_HELP, "这名玩家对战时穿谁的造型：自定义中的档案。")
@@ -824,24 +824,22 @@ T(CU_UPPER, "上半身")
 T(CU_LOWER, "下半身")
 T(CU_COLOURS, "颜色")
 T(CU_MOVES, "招式")
-T(CU_VOICE, "Voice")   // TODO translate
-T(CU_TAB_ALL, "All")   // TODO translate
-T(CU_TAB_TORSO, "Torso")   // TODO translate
-T(CU_TAB_ARMS, "Arms")   // TODO translate
-T(CU_TAB_HANDS, "Hands")   // TODO translate
-T(CU_TAB_HIPS, "Hips")   // TODO translate
-T(CU_TAB_LEGS, "Legs")   // TODO translate
-T(CU_TAB_FEET, "Feet")   // TODO translate
-T(CU_SKIN, "Skin")   // TODO translate
+T(CU_VOICE, "声音")
+T(CU_TAB_ALL, "全部")
+T(CU_TAB_TORSO, "躯干")
+T(CU_TAB_ARMS, "手臂")
+T(CU_TAB_HANDS, "手")
+T(CU_TAB_HIPS, "腰")
+T(CU_TAB_LEGS, "腿")
+T(CU_TAB_FEET, "脚")
+T(CU_SKIN, "皮肤")
 T(CU_HAIR, "头发")
-T(CU_TOP, "Top")   // TODO translate
-T(CU_BOTTOMS, "Bottoms")   // TODO translate
-T(CU_SHOES, "Shoes")   // TODO translate
-T(CU_OWN, "Own")   // TODO translate
-T(CU_MIXED, "Mixed")   // TODO translate
-T(CU_MIXED_OF, "Mixed: {a}, {b}, {c}")   // TODO translate
-T(CU_TOO_BIG, "Too big for {fighter}'s frame")   // TODO translate
-T(CU_TOO_SMALL, "Too small for {fighter}'s frame")   // TODO translate
+T(CU_TOP, "上衣")
+T(CU_BOTTOMS, "下装")
+T(CU_SHOES, "鞋子")
+T(CU_OWN, "原本")
+T(CU_TOO_BIG, "对{fighter}的体格来说太大")
+T(CU_TOO_SMALL, "对{fighter}的体格来说太小")
 T(CU_COSTUME, "服装")
 T(CU_TYPE_A, "A型")
 T(CU_TYPE_B, "B型")
@@ -858,12 +856,12 @@ T(HEX_LETTERS, "数字 0-9 和字母 A-F")
 T(CU_STAGE, "场景")
 T(CU_HELP_STAGE, "画面中角色身后的场景：游戏中的任意一个。按 Tab（手柄为 View）可随时切换。")
 T(CU_HELP_COSTUME, "画面中显示的服装。装扮对两套都生效。")
-T(CU_HELP_HEAD, "Move onto a head to try it on. A keeps it. Cut and secret characters: their heads only.")   // TODO translate
-T(CU_HELP_PART, "Move onto a fighter to try their parts on; the tabs choose which. A keeps them.")   // TODO translate
-T(CU_HELP_COLOUR, "A color for skin, hair, top, bottoms and shoes. The dash is the color as made.")   // TODO translate
-T(CU_HELP_CUSTOM, "A color of your own, typed as 6 hex digits. Kept with your looks, not in share codes.")   // TODO translate
-T(CU_HELP_MOVES, "R: your own moves one time in three, else each row from one of one to three fighters drawn at random.")   // TODO translate
-T(CU_HELP_VOICE, "Whose voice the fighter shouts with.")   // TODO translate
+T(CU_HELP_HEAD, "移到一个头部上即可试穿。按A保留。删除角色和隐藏角色：只有头部。")
+T(CU_HELP_PART, "移到一个角色上即可试穿其部位；标签选择哪些部位。按A保留。")
+T(CU_HELP_COLOUR, "皮肤、头发、上衣、下装和鞋子的颜色。横线是原本的颜色。")
+T(CU_HELP_CUSTOM, "自己的颜色，以6位十六进制数输入。随造型保存，不包含在分享码中。")
+T(CU_HELP_MOVES, "R：三次中有一次是原本的招式，否则每一行来自随机抽取的一到三名角色之一。")
+T(CU_HELP_VOICE, "角色喊叫时用谁的声音。")
 T(HINT_RANDOM, "随机")
 T(HINT_REMOVE, "卸下")
 T(HINT_PUT_ON, "装备")
@@ -896,62 +894,62 @@ T(CU_COPY_HELP, "把这个造型复制到下一个空位并选中它。")
 T(CU_CLEAR_HELP, "此造型恢复为游戏原本的样子，名字也清除。")
 T(CU_SHARE_HELP, "把这个造型复制成任何人都能粘贴的短码。")
 T(CU_PASTE_HELP, "把剪贴板上的造型码放到对应角色当前选中的造型上。")
-T(CU_STAGE_CANYON, "Canyon")   // TODO translate
-T(CU_STAGE_CITY, "City at Night")   // TODO translate
-T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
-T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
-T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
-T(CU_STAGE_DESERT, "Desert")   // TODO translate
-T(CU_STAGE_DUSK, "Dusk")   // TODO translate
-T(CU_STAGE_BEACH, "Beach")   // TODO translate
-T(CU_RESTART_ON_NOW, "The game restarts to put your looks on, as the menu closes")   // TODO translate
-T(CU_RESTART_OFF_NOW, "The game restarts to take your looks off, as the menu closes")   // TODO translate
-T(CU_RESTART_ON_LATER, "The game restarts to put your looks on when it's back at its title")   // TODO translate
-T(CU_RESTART_OFF_LATER, "The game restarts to take your looks off when it's back at its title")   // TODO translate
-T(CU_ONLINE, "Online look")   // TODO translate
-T(CU_ONLINE_HELP, "Online, one look goes with you, worn when you pick its fighter (Enter: this fighter's). Only players with Customize see it.")   // TODO translate
-T(CU_ONLINE_NONE, "None")   // TODO translate
-T(CU_LOOK_LOCAL_ONLY, "Your look shows only to players with Customize")   // TODO translate
-T(CU_R_STANCE, "Stance")   // TODO translate
-T(CU_R_PUNCHES, "Punches")   // TODO translate
-T(CU_R_KICKS, "Kicks")   // TODO translate
-T(CU_R_LOW, "Low attacks")   // TODO translate
-T(CU_R_THROWS, "Throws")   // TODO translate
-T(CU_R_SPECIALS, "Specials")   // TODO translate
-T(CU_R_JUMP, "Jumping attacks")   // TODO translate
-T(CU_R_DASH, "Dashes and movement")   // TODO translate
-T(CU_R_DASH_ATTACK, "Dash attacks")   // TODO translate
-T(CU_R_RISING, "Rising attacks")   // TODO translate
-T(CU_R_LUNGE, "Lunges")   // TODO translate
-T(CU_R_FLIP, "Back flips")   // TODO translate
-T(CU_R_DOWN, "Pounces and down attacks")   // TODO translate
-T(CU_D_STANCE, "How {fighter} stands and walks {keys}")   // TODO translate
-T(CU_D_PUNCHES, "{fighter}'s punches {keys} and the combos that follow")   // TODO translate
-T(CU_D_KICKS, "{fighter}'s kicks {keys}")   // TODO translate
-T(CU_D_LOW, "{fighter}'s crouch and low attacks {keys}")   // TODO translate
-T(CU_D_THROWS, "{fighter}'s throws, close in: {keys}")   // TODO translate
-T(CU_D_SPECIALS, "{fighter}'s special moves: {keys}")   // TODO translate
-T(CU_D_JUMP, "{fighter}'s attacks in the air {keys}")   // TODO translate
-T(CU_D_DASH, "{fighter}'s dashes and crouching steps {keys}")   // TODO translate
-T(CU_D_DASH_ATTACK, "{fighter}'s attacks out of a dash {keys}")   // TODO translate
-T(CU_D_RISING, "{fighter}'s attacks rising from a crouch {keys}")   // TODO translate
-T(CU_D_LUNGE, "{fighter}'s lunges {keys}")   // TODO translate
-T(CU_D_FLIP, "{fighter}'s flip back {keys}")   // TODO translate
-T(CU_D_DOWN, "{fighter}'s attacks on an opponent on the floor {keys}")   // TODO translate
-T(CU_MV_BEHIND, "and P+G from behind")   // TODO translate
-T(CU_MV_GIVES_WAY, "{keys}: {fighter}'s special")   // TODO translate
-T(CU_MV_SAME_AS, "the same as {fighter}'s own")   // TODO translate
-T(CU_MV_YOURS, "Your moveset")   // TODO translate
-T(CU_MV_OWN_OF, "{fighter}'s own")   // TODO translate
-T(CU_MV_ALL_OF, "All {fighter}'s")   // TODO translate
-T(CU_MV_RANDOM, "Random mix")   // TODO translate
-T(CU_MV_MIX, "Your mix")   // TODO translate
-T(CU_MV_MIX_OF, "Rows from {list}")   // TODO translate
-T(CU_MV_DEAL_AGAIN, "A: another random mix")   // TODO translate
-T(CU_HELP_MV_ROW, "Left and Right: this row from any fighter. The picture shows it.")   // TODO translate
-T(CU_HELP_MV_PRESET, "Left and Right: your own moves, one fighter's whole moveset, or a random mix.")   // TODO translate
-T(CU_RANDOM_LOCK, "Random changes")   // TODO translate
-T(CU_RANDOM_LOCK_HELP, "What R (Y on a pad) changes: everything, the looks only, or the moves only.")   // TODO translate
-T(CU_LOCK_ALL, "Everything")   // TODO translate
-T(CU_LOCK_LOOKS, "Looks only")   // TODO translate
-T(CU_LOCK_MOVES, "Moves only")   // TODO translate
+T(CU_STAGE_CANYON, "峡谷")
+T(CU_STAGE_CITY, "夜晚都市")
+T(CU_STAGE_LAKE, "山中湖泊")
+T(CU_STAGE_PEAKS, "喀斯特山峰")
+T(CU_STAGE_SUNSET, "日落")
+T(CU_STAGE_DESERT, "沙漠")
+T(CU_STAGE_DUSK, "黄昏")
+T(CU_STAGE_BEACH, "海滩")
+T(CU_RESTART_ON_NOW, "为穿上造型，关闭菜单时游戏会重启")
+T(CU_RESTART_OFF_NOW, "为脱下造型，关闭菜单时游戏会重启")
+T(CU_RESTART_ON_LATER, "为穿上造型，回到标题画面时游戏会重启")
+T(CU_RESTART_OFF_LATER, "为脱下造型，回到标题画面时游戏会重启")
+T(CU_ONLINE, "联机造型")
+T(CU_ONLINE_HELP, "联机时带上一个造型，选择其角色时穿上（Enter：此角色的造型）。只有拥有自定义的玩家能看到。")
+T(CU_ONLINE_NONE, "无")
+T(CU_LOOK_LOCAL_ONLY, "你的造型只有拥有自定义的玩家能看到")
+T(CU_R_STANCE, "架势")
+T(CU_R_PUNCHES, "拳")
+T(CU_R_KICKS, "踢")
+T(CU_R_LOW, "下段攻击")
+T(CU_R_THROWS, "投技")
+T(CU_R_SPECIALS, "特殊技")
+T(CU_R_JUMP, "跳跃攻击")
+T(CU_R_DASH, "冲刺与移动")
+T(CU_R_DASH_ATTACK, "冲刺攻击")
+T(CU_R_RISING, "起身攻击")
+T(CU_R_LUNGE, "突进技")
+T(CU_R_FLIP, "后空翻")
+T(CU_R_DOWN, "倒地追击")
+T(CU_D_STANCE, "{fighter}的站姿和步行 {keys}")
+T(CU_D_PUNCHES, "{fighter}的拳 {keys} 及后续连段")
+T(CU_D_KICKS, "{fighter}的踢 {keys}")
+T(CU_D_LOW, "{fighter}的蹲姿和下段攻击 {keys}")
+T(CU_D_THROWS, "{fighter}的投技，贴身时：{keys}")
+T(CU_D_SPECIALS, "{fighter}的特殊技：{keys}")
+T(CU_D_JUMP, "{fighter}的空中攻击 {keys}")
+T(CU_D_DASH, "{fighter}的冲刺和蹲步 {keys}")
+T(CU_D_DASH_ATTACK, "{fighter}冲刺中的攻击 {keys}")
+T(CU_D_RISING, "{fighter}从蹲姿起身时的攻击 {keys}")
+T(CU_D_LUNGE, "{fighter}的突进技 {keys}")
+T(CU_D_FLIP, "{fighter}的后空翻 {keys}")
+T(CU_D_DOWN, "{fighter}对倒地对手的攻击 {keys}")
+T(CU_MV_BEHIND, "以及从背后P+G")
+T(CU_MV_GIVES_WAY, "{keys}：{fighter}的特殊技")
+T(CU_MV_SAME_AS, "与{fighter}原本的相同")
+T(CU_MV_YOURS, "你的招式")
+T(CU_MV_OWN_OF, "{fighter}原本")
+T(CU_MV_ALL_OF, "全部来自{fighter}")
+T(CU_MV_RANDOM, "随机混合")
+T(CU_MV_MIX, "你的混合")
+T(CU_MV_MIX_OF, "来自{list}的行")
+T(CU_MV_DEAL_AGAIN, "A：换一个随机混合")
+T(CU_HELP_MV_ROW, "左右：这一行可来自任何角色。画面会演示。")
+T(CU_HELP_MV_PRESET, "左右：原本的招式、某一角色的全部招式，或随机混合。")
+T(CU_RANDOM_LOCK, "随机更改")
+T(CU_RANDOM_LOCK_HELP, "R（手柄为Y）更改的内容：全部、仅外观或仅招式。")
+T(CU_LOCK_ALL, "全部")
+T(CU_LOCK_LOOKS, "仅外观")
+T(CU_LOCK_MOVES, "仅招式")

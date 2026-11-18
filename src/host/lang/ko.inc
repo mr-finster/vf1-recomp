@@ -815,7 +815,7 @@ T(FAIL_GRAPHICS, "그래픽을 시작하지 못했어요: {why}")
 T(FAIL_RECOMPILE, "게임을 다시 컴파일하지 못했어요 ({file}이(가) 없거나 쓸 수 없거나, 실행 가능한 메모리가 없어요): 대신 더 느린 인터프리터로 실행해요.")
 // ---- Game > Customize ----
 T(G_CUSTOMISE, "커스터마이즈")
-T(G_CUSTOMISE_HELP, "Each fighter's look: heads and body parts from the whole cast, a moveset and a voice of their own, colors. Worn when that fighter's picked, offline. Wearing looks at all, or none any more, restarts the game.")   // TODO translate
+T(G_CUSTOMISE_HELP, "파이터마다의 룩: 모든 캐릭터의 머리와 몸 파츠, 자신만의 기술과 목소리, 색. 그 파이터를 고르면 입습니다(오프라인). 룩을 입거나 모두 벗으면 게임이 다시 시작됩니다.")
 T(G_LOOKS_P1, "1P 룩")
 T(G_LOOKS_P2, "2P 룩")
 T(G_LOOKS_HELP, "이 플레이어가 대전에서 입을 저장된 룩: 커스터마이즈의 프로필입니다.")
@@ -824,24 +824,22 @@ T(CU_UPPER, "상반신")
 T(CU_LOWER, "하반신")
 T(CU_COLOURS, "색")
 T(CU_MOVES, "기술")
-T(CU_VOICE, "Voice")   // TODO translate
-T(CU_TAB_ALL, "All")   // TODO translate
-T(CU_TAB_TORSO, "Torso")   // TODO translate
-T(CU_TAB_ARMS, "Arms")   // TODO translate
-T(CU_TAB_HANDS, "Hands")   // TODO translate
-T(CU_TAB_HIPS, "Hips")   // TODO translate
-T(CU_TAB_LEGS, "Legs")   // TODO translate
-T(CU_TAB_FEET, "Feet")   // TODO translate
-T(CU_SKIN, "Skin")   // TODO translate
+T(CU_VOICE, "목소리")
+T(CU_TAB_ALL, "전체")
+T(CU_TAB_TORSO, "몸통")
+T(CU_TAB_ARMS, "팔")
+T(CU_TAB_HANDS, "손")
+T(CU_TAB_HIPS, "허리")
+T(CU_TAB_LEGS, "다리")
+T(CU_TAB_FEET, "발")
+T(CU_SKIN, "피부")
 T(CU_HAIR, "머리")
-T(CU_TOP, "Top")   // TODO translate
-T(CU_BOTTOMS, "Bottoms")   // TODO translate
-T(CU_SHOES, "Shoes")   // TODO translate
-T(CU_OWN, "Own")   // TODO translate
-T(CU_MIXED, "Mixed")   // TODO translate
-T(CU_MIXED_OF, "Mixed: {a}, {b}, {c}")   // TODO translate
-T(CU_TOO_BIG, "Too big for {fighter}'s frame")   // TODO translate
-T(CU_TOO_SMALL, "Too small for {fighter}'s frame")   // TODO translate
+T(CU_TOP, "상의")
+T(CU_BOTTOMS, "하의")
+T(CU_SHOES, "신발")
+T(CU_OWN, "본인")
+T(CU_TOO_BIG, "{fighter}의 체격에는 너무 큽니다")
+T(CU_TOO_SMALL, "{fighter}의 체격에는 너무 작습니다")
 T(CU_COSTUME, "코스튬")
 T(CU_TYPE_A, "타입 A")
 T(CU_TYPE_B, "타입 B")
@@ -858,12 +856,12 @@ T(HEX_LETTERS, "숫자 0-9와 영문 A-F")
 T(CU_STAGE, "스테이지")
 T(CU_HELP_STAGE, "화면 속 캐릭터 뒤의 스테이지입니다. 게임의 어느 스테이지든 고를 수 있습니다. Tab(패드는 View)으로 어디서든 바꿉니다.")
 T(CU_HELP_COSTUME, "그림에 보이는 코스튬입니다. 꾸민 모습은 둘 다에 적용됩니다.")
-T(CU_HELP_HEAD, "Move onto a head to try it on. A keeps it. Cut and secret characters: their heads only.")   // TODO translate
-T(CU_HELP_PART, "Move onto a fighter to try their parts on; the tabs choose which. A keeps them.")   // TODO translate
-T(CU_HELP_COLOUR, "A color for skin, hair, top, bottoms and shoes. The dash is the color as made.")   // TODO translate
-T(CU_HELP_CUSTOM, "A color of your own, typed as 6 hex digits. Kept with your looks, not in share codes.")   // TODO translate
-T(CU_HELP_MOVES, "R: your own moves one time in three, else each row from one of one to three fighters drawn at random.")   // TODO translate
-T(CU_HELP_VOICE, "Whose voice the fighter shouts with.")   // TODO translate
+T(CU_HELP_HEAD, "머리 위로 커서를 옮기면 입어 봅니다. A로 유지합니다. 삭제·숨겨진 캐릭터는 머리만 됩니다.")
+T(CU_HELP_PART, "파이터 위로 커서를 옮기면 파츠를 입어 봅니다. 탭으로 부위를 고릅니다. A로 유지합니다.")
+T(CU_HELP_COLOUR, "피부, 머리, 상의, 하의, 신발의 색입니다. 대시는 원래 색입니다.")
+T(CU_HELP_CUSTOM, "16진수 6자리로 입력하는 나만의 색입니다. 룩과 함께 저장되고 공유 코드에는 들어가지 않습니다.")
+T(CU_HELP_MOVES, "R: 세 번에 한 번은 본인의 기술, 그 외에는 무작위로 뽑은 1~3명의 파이터 중 한 명에게서 줄마다 가져옵니다.")
+T(CU_HELP_VOICE, "파이터가 외칠 때의 목소리입니다.")
 T(HINT_RANDOM, "랜덤")
 T(HINT_REMOVE, "해제")
 T(HINT_PUT_ON, "착용")
@@ -896,62 +894,62 @@ T(CU_COPY_HELP, "이 룩을 다음 빈 룩에 복사하고 고릅니다.")
 T(CU_CLEAR_HELP, "이 룩을 게임 기본 차림으로 되돌리고 이름을 지웁니다.")
 T(CU_SHARE_HELP, "누구나 붙여넣을 수 있는 짧은 코드로 이 룩을 복사합니다.")
 T(CU_PASTE_HELP, "클립보드의 룩 코드를 해당 파이터의 선택된 룩에 넣습니다.")
-T(CU_STAGE_CANYON, "Canyon")   // TODO translate
-T(CU_STAGE_CITY, "City at Night")   // TODO translate
-T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
-T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
-T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
-T(CU_STAGE_DESERT, "Desert")   // TODO translate
-T(CU_STAGE_DUSK, "Dusk")   // TODO translate
-T(CU_STAGE_BEACH, "Beach")   // TODO translate
-T(CU_RESTART_ON_NOW, "The game restarts to put your looks on, as the menu closes")   // TODO translate
-T(CU_RESTART_OFF_NOW, "The game restarts to take your looks off, as the menu closes")   // TODO translate
-T(CU_RESTART_ON_LATER, "The game restarts to put your looks on when it's back at its title")   // TODO translate
-T(CU_RESTART_OFF_LATER, "The game restarts to take your looks off when it's back at its title")   // TODO translate
-T(CU_ONLINE, "Online look")   // TODO translate
-T(CU_ONLINE_HELP, "Online, one look goes with you, worn when you pick its fighter (Enter: this fighter's). Only players with Customize see it.")   // TODO translate
-T(CU_ONLINE_NONE, "None")   // TODO translate
-T(CU_LOOK_LOCAL_ONLY, "Your look shows only to players with Customize")   // TODO translate
-T(CU_R_STANCE, "Stance")   // TODO translate
-T(CU_R_PUNCHES, "Punches")   // TODO translate
-T(CU_R_KICKS, "Kicks")   // TODO translate
-T(CU_R_LOW, "Low attacks")   // TODO translate
-T(CU_R_THROWS, "Throws")   // TODO translate
-T(CU_R_SPECIALS, "Specials")   // TODO translate
-T(CU_R_JUMP, "Jumping attacks")   // TODO translate
-T(CU_R_DASH, "Dashes and movement")   // TODO translate
-T(CU_R_DASH_ATTACK, "Dash attacks")   // TODO translate
-T(CU_R_RISING, "Rising attacks")   // TODO translate
-T(CU_R_LUNGE, "Lunges")   // TODO translate
-T(CU_R_FLIP, "Back flips")   // TODO translate
-T(CU_R_DOWN, "Pounces and down attacks")   // TODO translate
-T(CU_D_STANCE, "How {fighter} stands and walks {keys}")   // TODO translate
-T(CU_D_PUNCHES, "{fighter}'s punches {keys} and the combos that follow")   // TODO translate
-T(CU_D_KICKS, "{fighter}'s kicks {keys}")   // TODO translate
-T(CU_D_LOW, "{fighter}'s crouch and low attacks {keys}")   // TODO translate
-T(CU_D_THROWS, "{fighter}'s throws, close in: {keys}")   // TODO translate
-T(CU_D_SPECIALS, "{fighter}'s special moves: {keys}")   // TODO translate
-T(CU_D_JUMP, "{fighter}'s attacks in the air {keys}")   // TODO translate
-T(CU_D_DASH, "{fighter}'s dashes and crouching steps {keys}")   // TODO translate
-T(CU_D_DASH_ATTACK, "{fighter}'s attacks out of a dash {keys}")   // TODO translate
-T(CU_D_RISING, "{fighter}'s attacks rising from a crouch {keys}")   // TODO translate
-T(CU_D_LUNGE, "{fighter}'s lunges {keys}")   // TODO translate
-T(CU_D_FLIP, "{fighter}'s flip back {keys}")   // TODO translate
-T(CU_D_DOWN, "{fighter}'s attacks on an opponent on the floor {keys}")   // TODO translate
-T(CU_MV_BEHIND, "and P+G from behind")   // TODO translate
-T(CU_MV_GIVES_WAY, "{keys}: {fighter}'s special")   // TODO translate
-T(CU_MV_SAME_AS, "the same as {fighter}'s own")   // TODO translate
-T(CU_MV_YOURS, "Your moveset")   // TODO translate
-T(CU_MV_OWN_OF, "{fighter}'s own")   // TODO translate
-T(CU_MV_ALL_OF, "All {fighter}'s")   // TODO translate
-T(CU_MV_RANDOM, "Random mix")   // TODO translate
-T(CU_MV_MIX, "Your mix")   // TODO translate
-T(CU_MV_MIX_OF, "Rows from {list}")   // TODO translate
-T(CU_MV_DEAL_AGAIN, "A: another random mix")   // TODO translate
-T(CU_HELP_MV_ROW, "Left and Right: this row from any fighter. The picture shows it.")   // TODO translate
-T(CU_HELP_MV_PRESET, "Left and Right: your own moves, one fighter's whole moveset, or a random mix.")   // TODO translate
-T(CU_RANDOM_LOCK, "Random changes")   // TODO translate
-T(CU_RANDOM_LOCK_HELP, "What R (Y on a pad) changes: everything, the looks only, or the moves only.")   // TODO translate
-T(CU_LOCK_ALL, "Everything")   // TODO translate
-T(CU_LOCK_LOOKS, "Looks only")   // TODO translate
-T(CU_LOCK_MOVES, "Moves only")   // TODO translate
+T(CU_STAGE_CANYON, "협곡")
+T(CU_STAGE_CITY, "밤의 도시")
+T(CU_STAGE_LAKE, "산속 호수")
+T(CU_STAGE_PEAKS, "카르스트 봉우리")
+T(CU_STAGE_SUNSET, "석양")
+T(CU_STAGE_DESERT, "사막")
+T(CU_STAGE_DUSK, "황혼")
+T(CU_STAGE_BEACH, "해변")
+T(CU_RESTART_ON_NOW, "룩을 입히려고 메뉴를 닫으면 게임이 다시 시작됩니다")
+T(CU_RESTART_OFF_NOW, "룩을 벗기려고 메뉴를 닫으면 게임이 다시 시작됩니다")
+T(CU_RESTART_ON_LATER, "룩을 입히려고 타이틀로 돌아가면 게임이 다시 시작됩니다")
+T(CU_RESTART_OFF_LATER, "룩을 벗기려고 타이틀로 돌아가면 게임이 다시 시작됩니다")
+T(CU_ONLINE, "온라인 룩")
+T(CU_ONLINE_HELP, "온라인에서는 룩 하나를 가져가고, 그 파이터를 고르면 입습니다(Enter: 이 파이터의 룩). 커스터마이즈가 있는 플레이어만 볼 수 있습니다.")
+T(CU_ONLINE_NONE, "없음")
+T(CU_LOOK_LOCAL_ONLY, "내 룩은 커스터마이즈가 있는 플레이어에게만 보입니다")
+T(CU_R_STANCE, "자세")
+T(CU_R_PUNCHES, "펀치")
+T(CU_R_KICKS, "킥")
+T(CU_R_LOW, "하단 공격")
+T(CU_R_THROWS, "잡기")
+T(CU_R_SPECIALS, "특수기")
+T(CU_R_JUMP, "점프 공격")
+T(CU_R_DASH, "대시와 이동")
+T(CU_R_DASH_ATTACK, "대시 공격")
+T(CU_R_RISING, "일어서며 공격")
+T(CU_R_LUNGE, "돌진기")
+T(CU_R_FLIP, "백 덤블링")
+T(CU_R_DOWN, "다운 공격")
+T(CU_D_STANCE, "{fighter}의 서는 자세와 걸음 {keys}")
+T(CU_D_PUNCHES, "{fighter}의 펀치 {keys}와 이어지는 콤보")
+T(CU_D_KICKS, "{fighter}의 킥 {keys}")
+T(CU_D_LOW, "{fighter}의 앉기와 하단 공격 {keys}")
+T(CU_D_THROWS, "{fighter}의 잡기, 가까이에서: {keys}")
+T(CU_D_SPECIALS, "{fighter}의 특수기: {keys}")
+T(CU_D_JUMP, "{fighter}의 공중 공격 {keys}")
+T(CU_D_DASH, "{fighter}의 대시와 앉은 걸음 {keys}")
+T(CU_D_DASH_ATTACK, "{fighter}의 대시에서 나가는 공격 {keys}")
+T(CU_D_RISING, "{fighter}의 앉은 자세에서 일어서며 공격 {keys}")
+T(CU_D_LUNGE, "{fighter}의 돌진기 {keys}")
+T(CU_D_FLIP, "{fighter}의 백 덤블링 {keys}")
+T(CU_D_DOWN, "{fighter}의 쓰러진 상대에게 하는 공격 {keys}")
+T(CU_MV_BEHIND, "그리고 뒤에서 P+G")
+T(CU_MV_GIVES_WAY, "{keys}: {fighter}의 특수기")
+T(CU_MV_SAME_AS, "{fighter} 본인과 같음")
+T(CU_MV_YOURS, "내 기술")
+T(CU_MV_OWN_OF, "{fighter} 본인")
+T(CU_MV_ALL_OF, "모두 {fighter}")
+T(CU_MV_RANDOM, "랜덤 믹스")
+T(CU_MV_MIX, "내 믹스")
+T(CU_MV_MIX_OF, "{list}의 줄")
+T(CU_MV_DEAL_AGAIN, "A: 다른 랜덤 믹스")
+T(CU_HELP_MV_ROW, "좌우: 이 줄을 아무 파이터에게서나 가져옵니다. 화면에서 보여 줍니다.")
+T(CU_HELP_MV_PRESET, "좌우: 본인의 기술, 한 파이터의 기술 전부, 또는 랜덤 믹스.")
+T(CU_RANDOM_LOCK, "랜덤이 바꾸는 것")
+T(CU_RANDOM_LOCK_HELP, "R(패드는 Y)이 바꾸는 것: 전부, 겉모습만, 기술만.")
+T(CU_LOCK_ALL, "전부")
+T(CU_LOCK_LOOKS, "겉모습만")
+T(CU_LOCK_MOVES, "기술만")

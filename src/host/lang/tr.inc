@@ -814,7 +814,7 @@ T(FAIL_GRAPHICS, "Grafik başlatılamadı: {why}")
 T(FAIL_RECOMPILE, "Oyun yeniden derlenemedi; şu dosya eksik ya da kullanılamaz, ya da çalıştırılabilir bellek yok: {file}. Onun yerine daha yavaş yorumlayıcıda çalışıyor.")
 // ---- Game > Customize ----
 T(G_CUSTOMISE, "Özelleştir")
-T(G_CUSTOMISE_HELP, "Each fighter's look: heads and body parts from the whole cast, a moveset and a voice of their own, colors. Worn when that fighter's picked, offline. Wearing looks at all, or none any more, restarts the game.")   // TODO translate
+T(G_CUSTOMISE_HELP, "Her dövüşçünün görünümü: tüm kadrodan kafalar ve vücut parçaları, kendi hareketleri ve sesi, renkler. O dövüşçü seçilince giyilir, çevrimdışı. Görünüm giymek ya da hepsini çıkarmak oyunu yeniden başlatır.")
 T(G_LOOKS_P1, "1. oyuncunun görünümleri")
 T(G_LOOKS_P2, "2. oyuncunun görünümleri")
 T(G_LOOKS_HELP, "Bu oyuncunun giydiği görünümler: Özelleştir'deki bir profil.")
@@ -823,24 +823,22 @@ T(CU_UPPER, "Üst beden")
 T(CU_LOWER, "Alt beden")
 T(CU_COLOURS, "Renkler")
 T(CU_MOVES, "Hareketler")
-T(CU_VOICE, "Voice")   // TODO translate
-T(CU_TAB_ALL, "All")   // TODO translate
-T(CU_TAB_TORSO, "Torso")   // TODO translate
-T(CU_TAB_ARMS, "Arms")   // TODO translate
-T(CU_TAB_HANDS, "Hands")   // TODO translate
-T(CU_TAB_HIPS, "Hips")   // TODO translate
-T(CU_TAB_LEGS, "Legs")   // TODO translate
-T(CU_TAB_FEET, "Feet")   // TODO translate
-T(CU_SKIN, "Skin")   // TODO translate
+T(CU_VOICE, "Ses")
+T(CU_TAB_ALL, "Tümü")
+T(CU_TAB_TORSO, "Gövde")
+T(CU_TAB_ARMS, "Kollar")
+T(CU_TAB_HANDS, "Eller")
+T(CU_TAB_HIPS, "Kalça")
+T(CU_TAB_LEGS, "Bacaklar")
+T(CU_TAB_FEET, "Ayaklar")
+T(CU_SKIN, "Ten")
 T(CU_HAIR, "Saç")
-T(CU_TOP, "Top")   // TODO translate
-T(CU_BOTTOMS, "Bottoms")   // TODO translate
-T(CU_SHOES, "Shoes")   // TODO translate
-T(CU_OWN, "Own")   // TODO translate
-T(CU_MIXED, "Mixed")   // TODO translate
-T(CU_MIXED_OF, "Mixed: {a}, {b}, {c}")   // TODO translate
-T(CU_TOO_BIG, "Too big for {fighter}'s frame")   // TODO translate
-T(CU_TOO_SMALL, "Too small for {fighter}'s frame")   // TODO translate
+T(CU_TOP, "Üst")
+T(CU_BOTTOMS, "Alt")
+T(CU_SHOES, "Ayakkabı")
+T(CU_OWN, "Kendi")
+T(CU_TOO_BIG, "{fighter} yapısı için fazla büyük")
+T(CU_TOO_SMALL, "{fighter} yapısı için fazla küçük")
 T(CU_COSTUME, "Kostüm")
 T(CU_TYPE_A, "Tip A")
 T(CU_TYPE_B, "Tip B")
@@ -857,12 +855,12 @@ T(HEX_LETTERS, "Rakamlar 0-9 ve harfler A-F")
 T(CU_STAGE, "Sahne")
 T(CU_HELP_STAGE, "Resimdeki dövüşçünün arkasındaki sahne: oyundakilerden herhangi biri. Tab (gamepad'de View) her yerden değiştirir.")
 T(CU_HELP_COSTUME, "Resimde görünen kostüm. Görünüm ikisinde de geçerli.")
-T(CU_HELP_HEAD, "Move onto a head to try it on. A keeps it. Cut and secret characters: their heads only.")   // TODO translate
-T(CU_HELP_PART, "Move onto a fighter to try their parts on; the tabs choose which. A keeps them.")   // TODO translate
-T(CU_HELP_COLOUR, "A color for skin, hair, top, bottoms and shoes. The dash is the color as made.")   // TODO translate
-T(CU_HELP_CUSTOM, "A color of your own, typed as 6 hex digits. Kept with your looks, not in share codes.")   // TODO translate
-T(CU_HELP_MOVES, "R: your own moves one time in three, else each row from one of one to three fighters drawn at random.")   // TODO translate
-T(CU_HELP_VOICE, "Whose voice the fighter shouts with.")   // TODO translate
+T(CU_HELP_HEAD, "Denemek için bir kafanın üstüne gel. A onu tutar. Çıkarılmış ve gizli karakterler: yalnızca kafaları.")
+T(CU_HELP_PART, "Parçalarını denemek için bir dövüşçünün üstüne gel; sekmeler hangilerini seçer. A onları tutar.")
+T(CU_HELP_COLOUR, "Ten, saç, üst, alt ve ayakkabı için bir renk. Çizgi, orijinal renktir.")
+T(CU_HELP_CUSTOM, "Kendi rengin, 6 onaltılık rakam olarak yazılır. Görünümlerinle kaydedilir, kodlara girmez.")
+T(CU_HELP_MOVES, "R: üç seferden birinde kendi hareketlerin, yoksa her satır rastgele çekilen bir ila üç dövüşçüden birinden.")
+T(CU_HELP_VOICE, "Dövüşçünün kimin sesiyle bağırdığı.")
 T(HINT_RANDOM, "rastgele")
 T(HINT_REMOVE, "çıkar")
 T(HINT_PUT_ON, "tak")
@@ -895,62 +893,62 @@ T(CU_COPY_HELP, "Bu görünümü sonraki boş olana kopyalar ve onu seçer.")
 T(CU_CLEAR_HELP, "Bu görünüm oyunun orijinal hâline döner, adı silinir.")
 T(CU_SHARE_HELP, "Bu görünümü herkesin yapıştırabileceği kısa bir kod olarak kopyalar.")
 T(CU_PASTE_HELP, "Panodaki kodu ilgili dövüşçünün seçili görünümüne koyar.")
-T(CU_STAGE_CANYON, "Canyon")   // TODO translate
-T(CU_STAGE_CITY, "City at Night")   // TODO translate
-T(CU_STAGE_LAKE, "Mountain Lake")   // TODO translate
-T(CU_STAGE_PEAKS, "Karst Peaks")   // TODO translate
-T(CU_STAGE_SUNSET, "Sunset")   // TODO translate
-T(CU_STAGE_DESERT, "Desert")   // TODO translate
-T(CU_STAGE_DUSK, "Dusk")   // TODO translate
-T(CU_STAGE_BEACH, "Beach")   // TODO translate
-T(CU_RESTART_ON_NOW, "The game restarts to put your looks on, as the menu closes")   // TODO translate
-T(CU_RESTART_OFF_NOW, "The game restarts to take your looks off, as the menu closes")   // TODO translate
-T(CU_RESTART_ON_LATER, "The game restarts to put your looks on when it's back at its title")   // TODO translate
-T(CU_RESTART_OFF_LATER, "The game restarts to take your looks off when it's back at its title")   // TODO translate
-T(CU_ONLINE, "Online look")   // TODO translate
-T(CU_ONLINE_HELP, "Online, one look goes with you, worn when you pick its fighter (Enter: this fighter's). Only players with Customize see it.")   // TODO translate
-T(CU_ONLINE_NONE, "None")   // TODO translate
-T(CU_LOOK_LOCAL_ONLY, "Your look shows only to players with Customize")   // TODO translate
-T(CU_R_STANCE, "Stance")   // TODO translate
-T(CU_R_PUNCHES, "Punches")   // TODO translate
-T(CU_R_KICKS, "Kicks")   // TODO translate
-T(CU_R_LOW, "Low attacks")   // TODO translate
-T(CU_R_THROWS, "Throws")   // TODO translate
-T(CU_R_SPECIALS, "Specials")   // TODO translate
-T(CU_R_JUMP, "Jumping attacks")   // TODO translate
-T(CU_R_DASH, "Dashes and movement")   // TODO translate
-T(CU_R_DASH_ATTACK, "Dash attacks")   // TODO translate
-T(CU_R_RISING, "Rising attacks")   // TODO translate
-T(CU_R_LUNGE, "Lunges")   // TODO translate
-T(CU_R_FLIP, "Back flips")   // TODO translate
-T(CU_R_DOWN, "Pounces and down attacks")   // TODO translate
-T(CU_D_STANCE, "How {fighter} stands and walks {keys}")   // TODO translate
-T(CU_D_PUNCHES, "{fighter}'s punches {keys} and the combos that follow")   // TODO translate
-T(CU_D_KICKS, "{fighter}'s kicks {keys}")   // TODO translate
-T(CU_D_LOW, "{fighter}'s crouch and low attacks {keys}")   // TODO translate
-T(CU_D_THROWS, "{fighter}'s throws, close in: {keys}")   // TODO translate
-T(CU_D_SPECIALS, "{fighter}'s special moves: {keys}")   // TODO translate
-T(CU_D_JUMP, "{fighter}'s attacks in the air {keys}")   // TODO translate
-T(CU_D_DASH, "{fighter}'s dashes and crouching steps {keys}")   // TODO translate
-T(CU_D_DASH_ATTACK, "{fighter}'s attacks out of a dash {keys}")   // TODO translate
-T(CU_D_RISING, "{fighter}'s attacks rising from a crouch {keys}")   // TODO translate
-T(CU_D_LUNGE, "{fighter}'s lunges {keys}")   // TODO translate
-T(CU_D_FLIP, "{fighter}'s flip back {keys}")   // TODO translate
-T(CU_D_DOWN, "{fighter}'s attacks on an opponent on the floor {keys}")   // TODO translate
-T(CU_MV_BEHIND, "and P+G from behind")   // TODO translate
-T(CU_MV_GIVES_WAY, "{keys}: {fighter}'s special")   // TODO translate
-T(CU_MV_SAME_AS, "the same as {fighter}'s own")   // TODO translate
-T(CU_MV_YOURS, "Your moveset")   // TODO translate
-T(CU_MV_OWN_OF, "{fighter}'s own")   // TODO translate
-T(CU_MV_ALL_OF, "All {fighter}'s")   // TODO translate
-T(CU_MV_RANDOM, "Random mix")   // TODO translate
-T(CU_MV_MIX, "Your mix")   // TODO translate
-T(CU_MV_MIX_OF, "Rows from {list}")   // TODO translate
-T(CU_MV_DEAL_AGAIN, "A: another random mix")   // TODO translate
-T(CU_HELP_MV_ROW, "Left and Right: this row from any fighter. The picture shows it.")   // TODO translate
-T(CU_HELP_MV_PRESET, "Left and Right: your own moves, one fighter's whole moveset, or a random mix.")   // TODO translate
-T(CU_RANDOM_LOCK, "Random changes")   // TODO translate
-T(CU_RANDOM_LOCK_HELP, "What R (Y on a pad) changes: everything, the looks only, or the moves only.")   // TODO translate
-T(CU_LOCK_ALL, "Everything")   // TODO translate
-T(CU_LOCK_LOOKS, "Looks only")   // TODO translate
-T(CU_LOCK_MOVES, "Moves only")   // TODO translate
+T(CU_STAGE_CANYON, "Kanyon")
+T(CU_STAGE_CITY, "Gece şehir")
+T(CU_STAGE_LAKE, "Dağ gölü")
+T(CU_STAGE_PEAKS, "Karst tepeleri")
+T(CU_STAGE_SUNSET, "Gün batımı")
+T(CU_STAGE_DESERT, "Çöl")
+T(CU_STAGE_DUSK, "Alacakaranlık")
+T(CU_STAGE_BEACH, "Plaj")
+T(CU_RESTART_ON_NOW, "Oyun, görünümlerini giydirmek için menü kapanınca yeniden başlar")
+T(CU_RESTART_OFF_NOW, "Oyun, görünümlerini çıkarmak için menü kapanınca yeniden başlar")
+T(CU_RESTART_ON_LATER, "Oyun, görünümlerini giydirmek için başlık ekranına dönünce yeniden başlar")
+T(CU_RESTART_OFF_LATER, "Oyun, görünümlerini çıkarmak için başlık ekranına dönünce yeniden başlar")
+T(CU_ONLINE, "Çevrimiçi görünüm")
+T(CU_ONLINE_HELP, "Çevrimiçi bir görünüm seninle gelir, dövüşçüsünü seçince giyilir (Enter: bu dövüşçününki). Yalnızca Özelleştir'i olan oyuncular görür.")
+T(CU_ONLINE_NONE, "Yok")
+T(CU_LOOK_LOCAL_ONLY, "Görünümünü yalnızca Özelleştir'i olan oyuncular görür")
+T(CU_R_STANCE, "Duruş")
+T(CU_R_PUNCHES, "Yumruklar")
+T(CU_R_KICKS, "Tekmeler")
+T(CU_R_LOW, "Alçak saldırılar")
+T(CU_R_THROWS, "Fırlatmalar")
+T(CU_R_SPECIALS, "Özel hareketler")
+T(CU_R_JUMP, "Zıplama saldırıları")
+T(CU_R_DASH, "Atılmalar ve hareket")
+T(CU_R_DASH_ATTACK, "Atılma saldırıları")
+T(CU_R_RISING, "Kalkarken saldırılar")
+T(CU_R_LUNGE, "Hamleler")
+T(CU_R_FLIP, "Geri taklalar")
+T(CU_R_DOWN, "Yerdekine saldırılar")
+T(CU_D_STANCE, "{fighter} nasıl durur ve yürür {keys}")
+T(CU_D_PUNCHES, "{fighter} yumrukları {keys} ve ardından gelen kombolar")
+T(CU_D_KICKS, "{fighter} tekmeleri {keys}")
+T(CU_D_LOW, "{fighter} çömelişi ve alçak saldırıları {keys}")
+T(CU_D_THROWS, "{fighter} fırlatmaları, yakından: {keys}")
+T(CU_D_SPECIALS, "{fighter} özel hareketleri: {keys}")
+T(CU_D_JUMP, "{fighter} havada saldırıları {keys}")
+T(CU_D_DASH, "{fighter} atılmaları ve çömelik adımları {keys}")
+T(CU_D_DASH_ATTACK, "{fighter} atılmadan saldırıları {keys}")
+T(CU_D_RISING, "{fighter} çömelikten kalkarken saldırıları {keys}")
+T(CU_D_LUNGE, "{fighter} hamleleri {keys}")
+T(CU_D_FLIP, "{fighter} geri taklası {keys}")
+T(CU_D_DOWN, "{fighter} yerdeki rakibe saldırıları {keys}")
+T(CU_MV_BEHIND, "ve arkadan P+G")
+T(CU_MV_GIVES_WAY, "{keys}: {fighter} özel hareketi")
+T(CU_MV_SAME_AS, "{fighter} kendininkilerle aynı")
+T(CU_MV_YOURS, "Hareketlerin")
+T(CU_MV_OWN_OF, "{fighter} kendi")
+T(CU_MV_ALL_OF, "Hepsi {fighter}")
+T(CU_MV_RANDOM, "Rastgele karışım")
+T(CU_MV_MIX, "Karışımın")
+T(CU_MV_MIX_OF, "Satırlar: {list}")
+T(CU_MV_DEAL_AGAIN, "A: başka bir rastgele karışım")
+T(CU_HELP_MV_ROW, "Sol ve sağ: bu satır herhangi bir dövüşçüden. Resim onu gösterir.")
+T(CU_HELP_MV_PRESET, "Sol ve sağ: kendi hareketlerin, bir dövüşçünün tüm hareketleri ya da rastgele bir karışım.")
+T(CU_RANDOM_LOCK, "Rastgele değiştirir")
+T(CU_RANDOM_LOCK_HELP, "R'nin (gamepad'de Y) değiştirdiği: her şey, yalnızca görünüm ya da yalnızca hareketler.")
+T(CU_LOCK_ALL, "Her şey")
+T(CU_LOCK_LOOKS, "Yalnızca görünüm")
+T(CU_LOCK_MOVES, "Yalnızca hareketler")
