@@ -1,4 +1,6 @@
 #include "vf1_netplay.h"
+#include "looks.h"
+#include "looks_model.h"
 #include "../rt/rec_rt.h"
 #include <algorithm>
 #include <cctype>
@@ -119,8 +121,27 @@ bool fighter_setting(const std::string &x, model1 &b, std::string &setting)
 	return true;
 }
 
+std::string release_form(const std::string &x)
+{
+	if (!look_form(x)) return x;
+	return x.size() > 2 && x[1] == '=' ? x.substr(2) : std::string();
+}
+
+std::string look_extra(const std::string &release, const std::string &look)
+{
+	if (!release.empty()) return "C=" + release;   // (a random or secret fighter, a seed's: no look then, as offline)
+	return look.empty() ? std::string("C") : look;
+}
+
 std::string fighter_words(const std::string &x, model1 &b)
 {
+	if (look_form(x)) {   // (Customize's: a look's fighter, or what it says after C=)
+		int f = -1;
+		looks::Look l;
+		if (x.size() > 2 && x[1] == '=') return fighter_words(x.substr(2), b);
+		if (!looks::read_online_extra(x, f, l) || f < 0) return "";
+		return std::string("LOOK: ") + looks::fighter_character(f);
+	}
 	if (x == "R") return "RANDOM";
 	if (x.size() > 1 && x[0] == 'X') {
 		const int k = atoi(x.c_str() + 1);
@@ -161,6 +182,17 @@ std::vector<uint8_t> watch_blob(const std::vector<uint8_t> &blob, const std::str
 	return out;
 }
 
+std::vector<uint8_t> watch_blob_looks(const std::vector<uint8_t> &blob, const std::string &host, const std::string &guest)
+{
+	constexpr size_t FIXED = 4 + BACKUP_SIZE + 2 * N_ASSIGN + 4 + 1;   // (start_blob's, before the host's fighter)
+	if (blob.size() < FIXED) return watch_blob(blob, guest);
+	std::vector<uint8_t> b(blob.begin(), blob.begin() + ptrdiff_t(FIXED));
+	const std::string h = host.substr(0, vfnet::MAX_EXTRA);
+	b[FIXED - 1] = uint8_t(h.size());
+	b.insert(b.end(), h.begin(), h.end());
+	return watch_blob(b, guest);
+}
+
 bool watch_parts(const std::vector<uint8_t> &w, std::vector<uint8_t> &blob, std::string fighters[2])
 {
 	constexpr size_t FIXED = 4 + BACKUP_SIZE + 2 * N_ASSIGN + 4 + 1;   // (start_blob's, before the host's fighter)
@@ -181,7 +213,7 @@ std::vector<uint8_t> Adapter::host_blob()
 {
 	uint32_t seed = uint32_t(uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()) * 2654435761u) ^ 0x9e3779b9u;
 	if (!seed) seed = 1;
-	return start_blob(board, own_extra, seed);
+	return start_blob(board, release_form(own_extra), seed);   // (a release's game takes the blob: never a look's form)
 }
 
 namespace {
@@ -312,12 +344,29 @@ bool Adapter::begin(const std::vector<uint8_t> &given)
 	if (magic != BLOB_MAGIC) return false;
 	uint32_t seed = 0;
 	memcpy(&seed, blob.data() + FIXED - 5, 4);
-	// each player's fighter: the host's (player 1's) in its blob, the guest's in its hello
+	// each player's fighter: the host's (player 1's) in its blob, the guest's in its hello. Customize's looks when both
+	// sides' extras are its form (the host's in its welcome, a watcher's in the watch blob's place for it): each one's
+	// look, or what it says after C=; else as a release's, the host's from the blob (its release form) and the guest's
+	// a look's as made
 	const std::string host_x(reinterpret_cast<const char *>(blob.data()) + FIXED, blob[FIXED - 1]);
 	refused_random = false;
 	if (no_random && !watching && (!host_x.empty() || !(hosting ? their_extra : own_extra).empty())) { refused_random = true; return false; }
-	if (!fighter_setting(host_x, board, fighters[0]) || !fighter_setting(watching ? wx[1] : hosting ? their_extra : own_extra, board, fighters[1])) return false;
-	const bool random = !fighters[0].empty() || !fighters[1].empty();
+	std::string x1 = watching ? wx[0] : hosting ? own_extra : their_extra, x2 = watching ? wx[1] : hosting ? their_extra : own_extra;
+	looks_match = look_form(x1) && look_form(x2);
+	if (!looks_match) x1 = release_form(host_x), x2 = release_form(x2);
+	int look_fighter[2] = { -1, -1 };
+	looks::Look look[2];
+	const std::string *xs[2] = { &x1, &x2 };
+	for (int p = 0; p < 2; p++) {
+		const std::string &x = *xs[p];
+		if (looks_match && !(x.size() > 1 && x[1] == '=')) {
+			if (!looks::read_online_extra(x, look_fighter[p], look[p])) return false;
+			fighters[p].clear();
+		} else if (!fighter_setting(release_form(x), board, fighters[p])) return false;
+		extras[p] = x;
+	}
+	const bool custom = look_fighter[0] >= 0 || look_fighter[1] >= 0;
+	const bool random = !fighters[0].empty() || !fighters[1].empty() || custom;
 	// (a seed's fighter: every seed's name made now, before the boot, as a named fighter's own side does at the
 	// start (fighter_extra), so the VS screen names it, fighter_words; the board as it was after)
 	if ((fighters[0].size() > 1 && fighters[0][0] == 'S') || (fighters[1].size() > 1 && fighters[1][0] == 'S')) board.random_fighter_names();
@@ -339,10 +388,19 @@ bool Adapter::begin(const std::vector<uint8_t> &given)
 	// never first made during the match on one side only; then everything Random fighter knew forgotten)
 	if (random) board.random_fighter_names();
 	board.random_fighter_forget();
+	// (every player as made: a look the player's own board wore offline (Game > Customize's) is never in a match)
+	for (int p = 0; p < 2; p++) board.set_custom_looks(p, looks::to_model(std::array<looks::Look, looks::FIGHTERS>{}));
 	// the players' fighters (Random fighter, its moves too, only when someone has one: it patches the program),
-	// made from the host's seed, the same on both sides
+	// made from the host's seed, the same on both sides; a look worn by its fighter when picked, through Random
+	// fighter's way as offline (model1::set_custom_looks: the state then has it, as offline)
 	if (random) {
 		set_players(board, fighters);
+		for (int p = 0; p < 2; p++)
+			if (look_fighter[p] >= 0) {
+				std::array<looks::Look, looks::FIGHTERS> worn{};
+				worn[size_t(look_fighter[p])] = look[p];
+				board.set_custom_looks(p, looks::to_model(worn));
+			}
 		code |= board.set_strands_moved(true);
 	}
 	if (code && program_changed) program_changed();

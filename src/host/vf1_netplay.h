@@ -59,8 +59,20 @@ std::string fighter_extra(const std::string &random_player_setting, model1 &boar
 bool fighter_setting(const std::string &extra, model1 &board, std::string &setting);
 void set_players(model1 &board, const std::string fighters[2]);
 // A fighter as a word or two under a player's name (the VS reveal): "" for Normal, "RANDOM", "SECRET: SIBA", a seed's
-// fighter by its name ("SAJACWOLF", from the board's names; "SEED 1234" for a seed no name has here)
+// fighter by its name ("SAJACWOLF", from the board's names; "SEED 1234" for a seed no name has here), a look's
+// "LOOK: LAU" (Customize's)
 std::string fighter_words(const std::string &extra, model1 &board);
+
+// Game > Customize's looks online: one look a side, Customize's own form of the extra, never sent to a game that
+// doesn't know it (a release's begin refuses an extra it can't read: Online sends it only to a peer whose version the
+// lobby says has "+looks"). "C" (no look), "C" + tag + the code's 24 letters (looks::online_extra: the look of one
+// fighter, worn when that fighter's picked, the others as made), or "C=" + one of the forms above (a random or secret
+// fighter, a seed's). A match has looks only when both sides' extras are this form; otherwise each side plays as a
+// release's: player 1 from the blob (its release form), player 2 from their extra's (a look as made)
+inline bool look_form(const std::string &extra) { return !extra.empty() && extra[0] == 'C'; }
+std::string release_form(const std::string &extra);                             // ("C=R" "R", "C..." "", others as they are)
+std::string look_extra(const std::string &release_extra, const std::string &look);   // (the look's, or "C=" + the release form)
+inline bool looks_version(const std::string &version) { return version.size() > 6 && version.find("+looks") != std::string::npos; }   // (the lobby's "them")
 
 // Watching a match (src/net/watch.h): its start as the host sends it to the lobby. A watcher has no hello, so the
 // guest's fighter (the handshake's extra, not in the session's blob) goes after the blob: [the session's blob][the
@@ -68,6 +80,9 @@ std::string fighter_words(const std::string &extra, model1 &board);
 // play each other the same); only what goes to the lobby has it. watch_parts: the session's blob and both players'
 // fighters (fighter_extra's), false if it isn't one
 std::vector<uint8_t> watch_blob(const std::vector<uint8_t> &blob, const std::string &guest_fighter);
+// (a match with looks: the host's own extra in the blob's place for it, so a watcher (only a Customize build: the
+// match's terms say "+looks") has both; the session's blob has its release form)
+std::vector<uint8_t> watch_blob_looks(const std::vector<uint8_t> &blob, const std::string &host_extra, const std::string &guest_fighter);
 bool watch_parts(const std::vector<uint8_t> &watch, std::vector<uint8_t> &blob, std::string fighters[2]);
 
 // The room at a save state's start for the coroutine's stack (its bytes, then the board's state): VF1's is a few
@@ -258,14 +273,17 @@ public:
 	SoundStats sound_stats;
 	bool failed_stack = false;   // (a stack too deep for STACK_ROOM: the save is refused, the match ends)
 	bool native;   // (the recompiled code runs the board: its stack in the states; the host's to set, the game falling back to the interpreter)
-	// The fighters (Online sets these before the session): this side's choice (fighter_extra), and whether it hosts
-	// (player 1, its choice in its blob) or joins (player 2)
+	// The fighters (Online sets these before the session): this side's choice (fighter_extra, or with a look a peer
+	// whose game knows them: look_extra), and whether it hosts (player 1, its choice in its blob, the release form) or
+	// joins (player 2)
 	std::string own_extra;
 	// (a Rooms 2 room with Random fighters off: its seat's terms "+norandom". No fighter of this side's (own_extra empty), and
 	// a match where either player has one refused at its start (begin false: the session can't start, the room moves on),
 	// never played with one: both boards make the fighters from both players' words, so one side can't drop the other's)
 	bool no_random = false;
 	bool refused_random = false;   // (begin refused a fighter for no_random: said in the log)
+	bool looks_match = false;   // (begin's: both sides' extras Customize's: each one's look worn)
+	std::string extras[2];      // (begin's: each player's extra as the match plays it: a look's only in a looks_match)
 	bool hosting = false;
 	std::vector<uint8_t> host_blob();   // (start_blob with this side's fighter and a fresh seed)
 	void peer_extra(const std::string &extra) override { their_extra = extra; }

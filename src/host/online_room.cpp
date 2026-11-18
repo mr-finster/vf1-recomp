@@ -1085,6 +1085,7 @@ void Online::room2_seat()
 		if (no_random && !vf1net::fighter_extra(started_with.fighter, board).empty()) log("Rooms 2: the room's Random fighters off: this match with the select's fighter");
 	}
 	room->set_peer(m.seat.cands, m.seat.relay, is_host);
+	peer_looks = vf1net::looks_version(m.seat.them) ? 1 : 0;   // (Customize's looks: the other's version, the lobby's word)
 	room_session(is_host);
 	ph = is_host ? Phase::hosting : Phase::joining;
 	st = Step::connecting;

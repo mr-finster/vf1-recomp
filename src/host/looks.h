@@ -53,8 +53,12 @@ struct Profile
 	std::string name;
 	std::array<std::array<Slot, SLOTS>, FIGHTERS> slots{};
 	std::array<uint8_t, FIGHTERS> active{};   // (the look each fighter wears: an index into slots)
+	// Online: one look a side (VF1's handshake holds one), the one this fighter wears (Customize's Options: Take
+	// online); -1 the first fighter, in the select's order, wearing one
+	int online = -1;
 	Look &worn(int fighter) { return slots[size_t(fighter)][active[size_t(fighter)]].look; }
 	const Look &worn(int fighter) const { return slots[size_t(fighter)][active[size_t(fighter)]].look; }
+	int online_fighter() const;   // (the fighter whose look goes online, -1 none: every one as made)
 };
 
 struct Book
@@ -90,6 +94,10 @@ uint32_t colour_of(const Look &look, int row);
 // spaces ignored. Custom colours aren't carried (a part with one goes as its palette value)
 std::string share_code(int fighter, const Look &look);
 bool read_code(const std::string &code, int &fighter, Look &look);
+// Online (vf1_netplay's extra, src/net's 32 letters at most): a look as "C" + tag + the code's 24 letters, 27 in all
+// ("C" alone: none, as made); read back, false for anything else (a release's extras, "", "R", "S..", "X..", too)
+std::string online_extra(int fighter, const Look &look);
+bool read_online_extra(const std::string &x, int &fighter, Look &look);
 constexpr int CODE_LETTERS = 24;   // (the body, without dashes: online, "C" + tag + body, within src/net's 32)
 // (tests: a code made with another game's check seed, which read_code must refuse)
 std::string share_code_seeded(int fighter, const Look &look, uint32_t seed);

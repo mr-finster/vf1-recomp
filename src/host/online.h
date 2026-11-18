@@ -40,6 +40,10 @@ struct OnlineSettings
 	// VF1: this player's fighter in a match, whichever side they're on: "" the select as ever, "*" a random fighter (a
 	// new one at every select), "#k" a secret character (model1::UNUSED_CHARACTERS), or a named fighter's name
 	std::string fighter;
+	// Game > Customize's look this player takes online (looks::online_extra: "C" + tag + code; "" none), the main
+	// program's from Player 1's looks (looks.ini): sent only to a peer whose game knows looks (the lobby's word),
+	// worn when that fighter's picked; else, and with a fighter above, as made
+	std::string look;
 	std::string seed_name;        // (the Cheats page's name last typed, offered as a choice; not saved here)
 	std::function<bool(const std::string &)> seed_ok;   // (whether a fighter has this seed: the host program's)
 	// Create room: its name (filled in from the player's), and whether it's listed in Rooms (2; 0 not: the code only, as
@@ -143,7 +147,10 @@ public:
 	std::string opponent() const;
 	std::string opponent_extra() const { return session ? session->opponent_extra() : std::string(); }   // (VF1: their fighter, as the handshake carried it)
 	// (VF1: player p's fighter, as fighter_extra has it: a match's, or a watched one's)
-	std::string player_extra(int p) const { return ph == Phase::watching ? watch_extra[p & 1] : !session ? std::string() : p == local_player() ? identity.extra : opponent_extra(); }
+	std::string player_extra(int p) const { return ph == Phase::watching ? watch_extra[p & 1] : !session ? std::string() : adapter.extras[p & 1]; }   // (as the match plays them)
+	// (this player's look not in the match: the other's game doesn't know looks (a release's, or a match by address);
+	// said as it begins: "Your look shows only to players with Customize")
+	bool look_left_out() const { return session && ph != Phase::watching && started_with.fighter.empty() && started_with.look.size() > 1 && !adapter.looks_match; }
 	static bool local_address(const std::string &address);   // (a private network's: 192.168.x.x and the like)
 	int local_player() const { return is_host ? 0 : 1; }   // (the host is player 1)
 	int delay_now() const { return session ? session->delay() : 0; }
@@ -355,6 +362,10 @@ private:
 	std::string turn_json() const;
 	std::shared_ptr<Job> job;
 	std::string lobby, code, key, peer_name;
+	// (Customize's looks: whether the other player's game knows them, by the lobby's "them" (their version, "+looks"):
+	// 1 yes, 0 no or not known (a match by address), -1 not known yet (a code's room's host, its session made before
+	// anyone's in it: its look said in its welcome, which a release's game only shows))
+	int peer_looks = 0;
 	uint64_t room_token = 0;
 	double step_at = 0, retry_at = 0;
 	int wait_errors = 0;

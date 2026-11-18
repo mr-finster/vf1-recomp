@@ -47,6 +47,23 @@ rollback, Auto input delay, keeping in time, the handshake, the lobby, privacy a
   moves tables it builds) and its maps, in key order; the build's flashes, the heads' turns and the poses' easing
   are the picture's. The VS reveal shows each one's fighter under the name, smaller ("RANDOM", "SECRET: SIBA").
 
+- **Game > Customize's looks** (vf1_netplay.h's `look_form`): one look a side, the one of Player 1's looks' online
+  fighter (Customize > Options > Online look; looks.ini's `online`), worn when that fighter's picked, the others as
+  made. The extra's own form: `C` (none), `C` + tag + the share code's 24 letters (27 of src/net's 32), or `C=` + one
+  of the forms above. A release's game refuses an extra it can't read (its begin: the match never starts), so it's
+  sent only to a game that knows looks: the lobby says (this build asks as version `v1.5.0+looks` in pool `v1.5.0`,
+  accepting `looks`: the lobby's terms the same as a release's, which it meets as ever, and each side told the
+  other's version, `them`: a Rooms 2 seat's, a Quick match's answer, a code's join answer). A code's room's host can't
+  know before anyone's in it: its welcome says its look (a release guest's game only shows that, `fighter_words`
+  "" for it), its blob the release form. A match has looks only when both sides' extras are this form; otherwise
+  every player as made and each one's setting as a release's (player 1's from the blob), and this player's told "Your
+  look shows only to players with Customize". By address: never (no lobby to say). Looks are put on in begin through
+  Random fighter's own way (model1::set_custom_looks), every player as made first (an offline look on the player's
+  own board never in a match): the save state then holds them, the same both sides. A watcher gets both (the watch
+  blob with the host's look in its fighter's place); the match's terms `v1.5.0+looks`, so a release's watcher is told
+  "another version (CUSTOMIZE)". Tests: `vf1net --p1 C... --p2 C... --watchers 2` (the VS screens' looks printed),
+  `vf1net --wear CODE` (a look worn offline on both players' boards: compat's matches' hashes as the release's).
+
 - **The character select in lockstep**, as VF3's (`vf1net::in_select`: work RAM 501138, the game's mode, 7 from
   Start to the VS screen, the challenger's select too): no frame on a guess, so a face never flashes as one is put
   right.

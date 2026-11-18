@@ -58,6 +58,22 @@ int main()
 				if (!looks::read_code(code, f2, l2) || f2 != f || !(l2 == l)) { if (bad++ < 3) fprintf(stderr, "  %s didn't come back\n", code.c_str()); }
 			}
 		check(bad == 0, "share codes read back as made: " + std::to_string(n) + " looks, every fighter, every field");
+		// (online, the handshake's extra: "C" + tag + 24, 27 letters; read back; a release's extras, none of them)
+		int bad_online = 0;
+		for (int f = 0; f < looks::FIGHTERS; f++)
+			for (int i = 0; i < 500; i++) {
+				looks::Look l = random_look(rng);
+				l.rgb = {};
+				const std::string x = looks::online_extra(f, l);
+				int f2 = -1;
+				looks::Look l2;
+				if (x.size() != (l.as_made() ? 1u : 27u) || !looks::read_online_extra(x, f2, l2) || (l.as_made() ? f2 != -1 : (f2 != f || !(l2 == l)))) bad_online++;
+			}
+		int f3 = 0;
+		looks::Look l3;
+		const bool refused = !looks::read_online_extra("", f3, l3) && !looks::read_online_extra("R", f3, l3) && !looks::read_online_extra("S1234", f3, l3) && !looks::read_online_extra("X3", f3, l3) &&
+		                     !looks::read_online_extra("C=R", f3, l3) && looks::read_online_extra("C", f3, l3) && f3 == -1 && looks::online_extra(2, looks::Look{}) == "C";
+		check(bad_online == 0 && refused, "online extras (C + tag + code, 27 letters) read back; a look as made \"C\"; a release's extras aren't one");
 		const std::string c = looks::share_code(2, looks::Look{});
 		int f = -1;
 		looks::Look l;
@@ -159,6 +175,16 @@ int main()
 		for (int p = 0; p < looks::PROFILES && same; p++)
 			same = a.profiles[size_t(p)].name == b.profiles[size_t(p)].name && a.profiles[size_t(p)].active == b.profiles[size_t(p)].active && a.profiles[size_t(p)].slots == b.profiles[size_t(p)].slots;
 		check(same, "looks.ini written and read back: 4 profiles, each fighter's 6 looks, names, custom colours, the players' profiles");
+		// (each profile's online fighter: kept; none chosen, the first wearing a look)
+		looks::Book c;
+		c.profiles[0].online = 5;
+		c.profiles[0].worn(5) = random_look(rng);
+		c.profiles[1].worn(3) = random_look(rng);
+		c.save(path);
+		looks::Book d;
+		d.load(path);
+		check(d.profiles[0].online == 5 && d.profiles[0].online_fighter() == 5 && d.profiles[1].online == -1 && d.profiles[1].online_fighter() == 3 && d.profiles[2].online_fighter() == -1,
+		      "looks.ini's online fighter kept; none chosen, the first wearing a look; none worn, none");
 		std::remove(path.c_str());
 		looks::Book none;
 		check(!none.load("build/no-such-looks.ini") && !none.any(), "no looks.ini: nothing worn, every fighter as made");

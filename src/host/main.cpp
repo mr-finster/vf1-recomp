@@ -78,6 +78,13 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 // the overall volume is the stream's gain)
 static std::atomic<uint32_t> g_match_volumes{ 0 };
 static uint32_t pack_volumes(int music, int effects) { return uint32_t(music) | uint32_t(effects) << 8; }
+// (Game > Customize's look this player takes online: Player 1's looks' online fighter's, OnlineSettings::look)
+static std::string online_look(const looks::Book &b)
+{
+	const looks::Profile &p = b.profiles[size_t(std::clamp(b.player[0], 0, looks::PROFILES - 1))];
+	const int f = p.online_fighter();
+	return f < 0 ? std::string() : looks::online_extra(f, p.worn(f));
+}
 
 // The menus' language (settings.ini's language, Auto the system's: tr), set as soon as settings.ini is read: the
 // game's own boxes (choosing the ROM, a start that failed) in it too. Only what the menus and those boxes say, never
@@ -1249,6 +1256,7 @@ int main(int argc, char **argv)
 	book.load(looks_path);
 	cfg.looks_on = book.any();
 	cfg.random_now();
+	cfg.online.look = online_look(book);
 	use_language(cfg.language, true);   // (the menus', and the game's own boxes': Game > Language)
 	// Version X is out (update_check.h): GitHub asked on a thread of its own, at most once a day; the answer taken in
 	// the loop below. Only asks: never downloads or installs anything. Tests (VF_HIDDEN, VF_QUIT_AFTER) ask nothing,
@@ -2818,6 +2826,7 @@ int main(int argc, char **argv)
 		book.save(looks_path);   // (every change kept at once, as VF4's)
 		cfg.looks_on = book.any();
 		cfg.random_now();
+		cfg.online.look = online_look(book);
 		if (m.m_random_fighter) apply_looks();   // (worn from the next pick, as made when the last's taken off; the machinery not on yet, at its restart)
 		// (the machinery to be turned on or off: the restart said at once, when it'll come; said again if it changes)
 		const bool want = cfg.random_fighter > 0, later = in_a_game();
@@ -4192,6 +4201,7 @@ int main(int argc, char **argv)
 					                   online.slow_local() ? std::string(tr::VS_MAC_LOCAL) : online.in_room2() ? std::string() : std::string(tr::VS_BOTH_PRESS_START),   // (a room's seat presses Start itself: no "Both press Start" there; the text only, the set-up round it as ever)
 					                   online.via_relay(),
 					                   online.player_country(0), online.player_country(1), ft1, ft2 });
+				if (!watching && online.look_left_out()) menu.toast(std::string(tr::CU_LOOK_LOCAL_ONLY), 6);   // (Customize's: the other's game doesn't know looks)
 			}
 			fprintf(stderr, "online: %s\n", Online::log_masked(n.text.en()).c_str());
 		}

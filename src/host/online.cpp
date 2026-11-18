@@ -634,7 +634,11 @@ std::string Online::me_json(const std::string &extra) const
 		};
 		cands.erase(std::remove_if(cands.begin(), cands.end(), lan), cands.end());
 	}
-	return "{\"game\":" + vfnet::json::quote(identity.game) + ",\"version\":" + vfnet::json::quote(identity.build) + ",\"content\":" +
+	// (Customize's looks: this game's version with "+looks", in its own pool, the online version's (the lobby's terms:
+	// the same as a release's, which it meets as ever; the other told this one's version, "them", so it sends a look
+	// only to a game that knows them))
+	return "{\"game\":" + vfnet::json::quote(identity.game) + ",\"version\":" + vfnet::json::quote(identity.build + "+looks") + ",\"pool\":" + vfnet::json::quote(identity.build) +
+	       ",\"accepts\":[\"looks\"],\"content\":" +
 	       vfnet::json::quote(hex64(identity.content)) + ",\"name\":" + vfnet::json::quote(identity.name) + ",\"cands\":" + vfnet::json::list(cands) +
 	       ",\"relay\":" + vfnet::json::quote(room ? room->relay_address() : "") + ",\"watchable\":true" +
 	       (random ? std::string(",\"qm_listed\":") + (started_with.quick_listed ? "true" : "false") : std::string()) + extra + "}";
@@ -705,7 +709,11 @@ void Online::room_session(bool host)
 	}
 	adapter.hosting = host;
 	adapter.watching = false;
+	// (this player's fighter, and Customize's look, its form only to a game that knows looks: vf1_netplay.h)
+	identity.extra = vf1net::fighter_extra(started_with.fighter, board);
+	if (peer_looks > 0 || (peer_looks < 0 && host)) identity.extra = vf1net::look_extra(identity.extra, started_with.look);
 	adapter.own_extra = identity.extra;
+	if (!started_with.look.empty() || peer_looks) log_line(std::string("Customize's looks: the other's game ") + (peer_looks > 0 ? "knows them" : peer_looks < 0 ? "not known yet (a code's room)" : "doesn't know them") + "; this side's extra \"" + identity.extra + "\"");
 	snapper.stop();
 	session = std::make_unique<vfnet::Session>(lagged(*room), adapter, identity, c, host, host ? adapter.host_blob() : std::vector<uint8_t>());
 	session->trace = log_line;
@@ -807,14 +815,18 @@ void Online::feed_begin()
 	vfnet::watch::Start s;
 	s.match = vfnet::watch::new_match_id();
 	s.meta.game = identity.game;
-	s.meta.terms = identity.build;   // (VF1 has no terms of its own: the online version both players have)
+	// (VF1 has no terms of its own: the online version both players have; a match with Customize's looks "+looks",
+	// so a release's game, which can't play its start, says it's another version's: "The players have another version
+	// (CUSTOMIZE): update the game to watch them", its build as a name shows it)
+	s.meta.terms = identity.build + (adapter.looks_match ? "+looks" : "");
 	s.meta.content = hex64(identity.content);
-	s.meta.build = identity.build;
+	s.meta.build = adapter.looks_match ? std::string("Customize") : identity.build;
 	for (int p = 0; p < 2; p++) {
 		s.meta.name[p] = player_name(p);
 		s.meta.country[p] = player_country(p);
 	}
-	s.blob = vf1net::watch_blob(session->blob(), session->opponent_extra());   // (VF1: the guest's fighter, from its hello, after the blob)
+	s.blob = adapter.looks_match ? vf1net::watch_blob_looks(session->blob(), adapter.extras[0], adapter.extras[1])
+	                             : vf1net::watch_blob(session->blob(), session->opponent_extra());   // (VF1: the guest's fighter, from its hello, after the blob)
 	s.meta.snap = adapter.snap_format() != 0;   // (a watcher come late asks for its snapshot)
 	adapter.sound_log = true;   // (the sound bytes of the frames before a snapshot go with it)
 	snapper.stop();
@@ -1123,7 +1135,7 @@ bool Online::watch_start(const vfnet::watch::Start &st, tr::line &why)
 {
 	if (st.meta.game != identity.game) { why = tr::WATCH_OTHER_GAME; return false; }
 	if (st.meta.content != hex64(identity.content)) { why = tr::WATCH_OTHER_ROM; return false; }
-	if (st.meta.terms != identity.build) { why = tr::line(tr::WATCH_OTHER_VERSION, { { "version", online_menu::clean_name(st.meta.build) } }); return false; }
+	if (st.meta.terms != identity.build && st.meta.terms != identity.build + "+looks") { why = tr::line(tr::WATCH_OTHER_VERSION, { { "version", online_menu::clean_name(st.meta.build) } }); return false; }
 	// (VF1: both players' fighters, the host's in its blob and the guest's after it, as the players' boards have them)
 	std::vector<uint8_t> blob;
 	if (!vf1net::watch_parts(st.blob, blob, watch_extra)) { why = tr::WATCH_START_BAD; return false; }
@@ -1905,6 +1917,7 @@ void Online::room_poll()
 				log_line(std::string(started_with.room_who >= 1 ? "a listed room" : "a room") + ": its matches may be watched with its code");
 			}
 			job.reset();
+			peer_looks = -1;   // (a code's room: whoever comes, not known yet)
 			room_session(true);
 			st = Step::waiting;
 			wait_errors = 0;
@@ -2016,6 +2029,7 @@ void Online::room_poll()
 				country_peer = country(v["country"].str());
 				if (lobby_code(v["wid"].str()) && lobby_hex(v["wkey"].str(), 32)) { wid = v["wid"].str(); wkey = v["wkey"].str(); }   // (watchable by its code)
 				ticket.clear();
+				peer_looks = vf1net::looks_version(v["them"].str()) ? 1 : 0;
 				room_session(true);
 				st = Step::waiting;
 				retry_at = 0;
@@ -2073,6 +2087,7 @@ void Online::joined(const vfnet::json::Value &v)
 	country_peer = country(v["country"].str());
 	if (v["wid"].str().size() == 6) wid = online_menu::clean_code(v["wid"].str());   // (the host's room may be watched: the count's asked by it)
 	room->set_peer(v["cands"].strings(), v["relay"].str(), false);
+	peer_looks = vf1net::looks_version(v["them"].str()) ? 1 : 0;
 	room_session(false);
 	st = Step::connecting;
 	log_line("found room " + room_code() + " (" + online_menu::clean_name(peer_name) + "): their addresses " + masked(v["cands"].strings()) + ", relay " +
@@ -2209,6 +2224,8 @@ void Online::begin_match(const std::string &who)
 		if (is_host && persist) hold_at = now;   // (a room that stays: held while its match is on, its line waiting)
 		else close_room();   // (the code's done its job)
 	}
+	if (adapter.looks_match) log_line("Customize's looks in this match: player 1 " + adapter.extras[0] + ", player 2 " + adapter.extras[1]);
+	else if (look_left_out()) log_line("Customize's look not in this match (the other's game doesn't know looks): this player's fighters as made");
 	notices.push_back({ Notice::joined, tr::line(tr::PLAYING_PRESS_START, { { "name", who } }) });
 	// (on one network through the relay, only because this Mac may not reach it: slower than need be, said on the
 	// versus screen)

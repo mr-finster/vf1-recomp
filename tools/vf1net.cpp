@@ -6,9 +6,13 @@
 // (the interpreter) runs the same inputs straight through, and both players' boards must have been in its state at
 // every checkpoint. Reports the rollbacks and what a frame cost each side. VF3's vf3net, for VF1.
 //   vf1net [regions dir] [--random SEED] [--frames N] [--latency MS] [--jitter MS] [--loss PERCENT] [--delay D]
-//          [--interp] [--soft] [--map FILE] [--p1 F] [--p2 F] [--no-random h|g|hg] [--hashes FILE]
+//          [--interp] [--soft] [--map FILE] [--p1 F] [--p2 F] [--no-random h|g|hg] [--hashes FILE] [--wear CODE]
 // --no-random: that side (host, guest) in a Rooms 2 room with Random fighters off (Adapter::no_random): a fighter in
 // either player's word refused at the start, both sessions ended, nothing played
+// --p1 / --p2 take Game > Customize's looks too ("C" + tag + code: vf1_netplay.h's look_form), the host's in its
+// welcome (the blob its release form, as the game's): each VS screen's fighters printed, a look's when it's worn.
+// --wear CODE: that look worn offline on both players' boards (Random fighter's machinery on) before the match,
+// sending nothing: the match must be a release's (compat's matches' hashes with it)
 // --hashes FILE: the straight board's state hash every 30 frames ("frame hash", hex): a release's file against the
 // last online release's says whether the two play each other (docs: the online version); the same every run
 // --vs-rounds N: the host's own Rounds to win (vs player), set before the match, as the menu does (the match plays the
@@ -30,6 +34,8 @@
 // every 30 frames to --hashes: another process's run against the first's --hashes from the snapshot's frame on.
 #include "../src/host/regions.h"
 #include "../src/host/vf1_netplay.h"
+#include "../src/host/looks.h"
+#include "../src/host/looks_model.h"
 #include "../src/rt/native.h"
 #include "../src/net/session.h"
 #include "../src/net/watch.h"
@@ -176,6 +182,7 @@ int main(int argc, char **argv)
 	vfnet::SimWire::Params p{ 40, 8, 0 };
 	int delay = 2;
 	bool interp = false, soft = false, names_host = false;
+	std::string wear;   // (--wear CODE: Game > Customize's look on both players' own boards, as offline, before the match)
 	int vs_rounds = 0, watchers = 0;
 	long watch_late = 1500;
 	double watch_ms = 60;
@@ -204,7 +211,8 @@ int main(int argc, char **argv)
 		else if (a == "--behind" && i + 1 < argc) g_behind = atof(argv[++i]);
 		else if (a == "--cap" && i + 1 < argc) g_cap = atof(argv[++i]);
 		else if (a == "--from-start") g_from_start = true;
-		else if (a == "--names-host") names_host = true;   // (the host has looked up the seeds' names before: Random fighter's history on one side only)
+		else if (a == "--names-host") names_host = true;
+		else if (a == "--wear" && i + 1 < argc) wear = argv[++i];   // (the host has looked up the seeds' names before: Random fighter's history on one side only)
 		else if (a == "--random" && i + 1 < argc) seed = uint32_t(strtoul(argv[++i], nullptr, 10));
 		else if (a == "--latency" && i + 1 < argc) p.latency_ms = atof(argv[++i]);
 		else if (a == "--jitter" && i + 1 < argc) p.jitter_ms = atof(argv[++i]);
@@ -318,17 +326,30 @@ int main(int argc, char **argv)
 
 	// (the host's NVRAM: a fresh board's, as on a first run)
 	if (names_host) A.m->random_fighter_names();
+	if (!wear.empty()) {   // (the players' boards as Game > Customize leaves them offline: the machinery on, the look worn by both)
+		int f = -1;
+		looks::Look l;
+		if (!looks::read_code(wear, f, l)) { fprintf(stderr, "vf1net: --wear: not a look's code: %s\n", wear.c_str()); return 2; }
+		std::array<looks::Look, looks::FIGHTERS> worn{};
+		worn[size_t(f)] = l;
+		for (Board *b : { &A, &B }) {
+			b->m->set_strands_moved(true);
+			b->m->set_random_fighter(true, true, false);
+			for (int pl = 0; pl < 2; pl++) b->m->set_custom_looks(pl, looks::to_model(worn));
+		}
+		printf("both players' boards wear %s's look %s offline (Random fighter's machinery on)\n", looks::fighter_name(f), wear.c_str());
+	}
 	A.adapter->hosting = true;
 	A.adapter->own_extra = p1;
 	B.adapter->own_extra = p2;
 	A.adapter->no_random = no_random.find('h') != std::string::npos;
 	B.adapter->no_random = no_random.find('g') != std::string::npos;
 	if (vs_rounds) {   // (the host's settings as its own game wrote them, then the round count changed, as the menu does)
-		if (!A.adapter->begin(vf1net::start_blob(*A.m, p1, 1))) { fprintf(stderr, "vf1net: the host's board didn't start\n"); return 1; }
+		if (!A.adapter->begin(vf1net::start_blob(*A.m, vf1net::release_form(p1), 1))) { fprintf(stderr, "vf1net: the host's board didn't start\n"); return 1; }
 		A.m->set_assignment(model1::game_assignment::match_vs, vs_rounds);
 		printf("the host's Rounds to win (vs player): %d\n", A.m->assignment(model1::game_assignment::match_vs));
 	}
-	std::vector<uint8_t> blob = vf1net::start_blob(*A.m, p1, seed * 2654435761u + 1);
+	std::vector<uint8_t> blob = vf1net::start_blob(*A.m, vf1net::release_form(p1), seed * 2654435761u + 1);   // (as host_blob: a look's form never in it)
 	if (blob_in) {
 		FILE *f = fopen(blob_in, "rb");
 		if (!f) { fprintf(stderr, "vf1net: can't read %s\n", blob_in); return 1; }
@@ -469,7 +490,7 @@ int main(int argc, char **argv)
 				vw::Start st;
 				st.match = 0x5eed;
 				st.meta = { "vf1", "test", vw::hex(content), "test", { "HOST", "GUEST" }, { "", "" } };
-				st.blob = vf1net::watch_blob(sa.blob(), sa.opponent_extra());
+				st.blob = A.adapter->looks_match ? vf1net::watch_blob_looks(sa.blob(), A.adapter->extras[0], A.adapter->extras[1]) : vf1net::watch_blob(sa.blob(), sa.opponent_extra());
 				feed.begin(st, t);
 				feed_on = true;
 				A.adapter->sound_log = watch_snap;
@@ -555,7 +576,7 @@ int main(int argc, char **argv)
 	if (!failed) {
 		auto pc = std::make_unique<Board>();
 		Board &C = *pc;
-		if (!C.open(dir, false, map_path, error) || (C.adapter->own_extra = p2, !C.adapter->begin(blob))) { fprintf(stderr, "vf1net: the straight board didn't start\n"); return 1; }
+		if (!C.open(dir, false, map_path, error) || (C.adapter->own_extra = p2, C.adapter->peer_extra(p1), !C.adapter->begin(blob))) { fprintf(stderr, "vf1net: the straight board didn't start\n"); return 1; }
 		C.adapter->checkpoint_every = hashes_path ? 30 : 300;
 		C.adapter->keep_states = true;
 		C.adapter->sound_out = [&](const std::vector<uint8_t> &b) { straight_sound.insert(straight_sound.end(), b.begin(), b.end()); midi_live[2] = C.adapter->frame_now(); midi_log(2, midi_live[2], b); };
@@ -567,6 +588,24 @@ int main(int argc, char **argv)
 			sound_at.push_back(straight_sound.size());
 			C.adapter->advance(in, false);
 			score_c.frame(*C.m);
+			{   // (the fighters each player picked, at each VS screen; a Customize look's worn then: its fighter's record made)
+				static int scene_was = -1;
+				const int sc = C.m->work_ram()[0x1138];
+				if (sc == 8 && scene_was != 8) {
+					std::string who;
+					for (int pl = 0; pl < 2; pl++) {
+						const int ch = C.m->work_ram()[0x6b5 + 0x1800 * pl];
+						const bool look = C.m->m_player_mode[pl] == model1::MODE_CUSTOM && C.m->m_custom_picked[pl] && C.m->custom_look_of(pl).custom;
+						char b[96];
+						const bool custom = C.m->m_player_mode[pl] == model1::MODE_CUSTOM;
+						snprintf(b, sizeof b, "%s player %d character %d%s%s", pl ? "," : "", pl + 1, ch, custom ? (std::string(" (") + looks::fighter_name(C.m->m_custom_fighter[pl]) + ")").c_str() : "",
+						         look ? " wearing their look" : custom ? " as made" : "");
+						who += b;
+					}
+					printf("frame %u, the VS screen:%s\n", f, who.c_str());
+				}
+				scene_was = sc;
+			}
 			if (score_c.matches[0] + score_c.matches[1] != won[0] + won[1]) {
 				printf("a versus match over at frame %u: player %d won it, rounds %d-%d\n", f, score_c.matches[0] != won[0] ? 1 : 2,
 				       score_c.rounds[0] - by[0], score_c.rounds[1] - by[1]);
@@ -624,7 +663,8 @@ int main(int argc, char **argv)
 				if (C.adapter->checkpoints[f] != h) { printf("watcher %zu's board differs from a straight run after frame %u\n", i + 1, f); failed = true; break; }
 				same++;
 			}
-			const bool fighters = w.b->adapter->fighters[0] == C.adapter->fighters[0] && w.b->adapter->fighters[1] == C.adapter->fighters[1];
+			const bool fighters = w.b->adapter->fighters[0] == C.adapter->fighters[0] && w.b->adapter->fighters[1] == C.adapter->fighters[1] &&
+			                      w.b->adapter->extras[0] == C.adapter->extras[0] && w.b->adapter->extras[1] == C.adapter->extras[1] && w.b->adapter->looks_match == C.adapter->looks_match;   // (and Customize's looks)
 			const bool whole = w.sp->frame() + 60 >= n;
 			// (one come late ran the match from its start: every one of the players' hashes in it checked, none skipped; and
 			// every watcher, at the live edge, every one that reached it before it ran the hash's frame: one made a few
@@ -654,7 +694,7 @@ int main(int argc, char **argv)
 			} else if (watch_snap && w.join) { printf("watcher %zu: no snapshot taken\n", i + 1); failed = true; }
 			const bool all = w.sp->hashes_checked >= there;
 			printf("watcher %zu (from frame %ld): fighters %s/%s%s, ran %u frames (%llu unseen, catching up), the straight run's board at %u checkpoints, %u of the players' hashes matched%s%s\n",
-			       i + 1, w.join, w.b->adapter->fighters[0].empty() ? "-" : w.b->adapter->fighters[0].c_str(), w.b->adapter->fighters[1].empty() ? "-" : w.b->adapter->fighters[1].c_str(),
+			       i + 1, w.join, w.b->adapter->extras[0].empty() ? "-" : w.b->adapter->extras[0].c_str(), w.b->adapter->extras[1].empty() ? "-" : w.b->adapter->extras[1].c_str(),
 			       fighters ? " (the players')" : " (NOT the players')", w.sp->frame(), (unsigned long long)w.sp->frames_unseen, same, w.sp->hashes_checked,
 			       w.join ? (" (all " + std::to_string(there) + " that reached it before it ran their frames: from the match's start)").c_str() : "", whole ? "" : " (NOT to the end)");
 			if (!fighters || !whole || !same || !w.sp->hashes_checked || !all || w.sp->state() == vw::Spectator::State::out_of_step) failed = true;
@@ -689,6 +729,9 @@ int main(int argc, char **argv)
 		       (unsigned long long)x.late, (unsigned long long)x.stray, (unsigned long long)x.held, x.held_most, (unsigned long long)x.waited);
 	}
 	const auto &xa = sa.stats(), &xb = sb.stats();
+	printf("Customize's looks: %s (as the host's board plays them: \"%s\", \"%s\"; the guest's: \"%s\", \"%s\")\n", A.adapter->looks_match ? "in this match" : "none",
+	       A.adapter->extras[0].c_str(), A.adapter->extras[1].c_str(), B.adapter->extras[0].c_str(), B.adapter->extras[1].c_str());
+	if (A.adapter->looks_match != B.adapter->looks_match || A.adapter->extras[0] != B.adapter->extras[0] || A.adapter->extras[1] != B.adapter->extras[1]) failed = true;
 	printf("%s: %u frames confirmed, %u checkpoints against a straight run; %.0f ms each way, jitter %.0f, %.0f%% lost; delay %d\n",
 	       failed ? "FAILED" : "in step", n, checked, p.latency_ms, p.jitter_ms, p.loss * 100, delay);
 	for (int s = 0; s < 2; s++) {
