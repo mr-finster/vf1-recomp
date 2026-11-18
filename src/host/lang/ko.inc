@@ -906,6 +906,8 @@ T(CU_RESTART_ON_NOW, "룩을 입히려고 메뉴를 닫으면 게임이 다시 �
 T(CU_RESTART_OFF_NOW, "룩을 벗기려고 메뉴를 닫으면 게임이 다시 시작됩니다")
 T(CU_RESTART_ON_LATER, "룩을 입히려고 타이틀로 돌아가면 게임이 다시 시작됩니다")
 T(CU_RESTART_OFF_LATER, "룩을 벗기려고 타이틀로 돌아가면 게임이 다시 시작됩니다")
+T(CU_PENDING_NOW, "메뉴를 닫으면 다시 시작됩니다")
+T(CU_PENDING_LATER, "타이틀로 돌아가면 다시 시작됩니다")
 T(CU_ONLINE, "온라인 룩")
 T(CU_ONLINE_HELP, "온라인에서는 룩 하나를 가져가고, 그 파이터를 고르면 입습니다(Enter: 이 파이터의 룩). 커스터마이즈가 있는 플레이어만 볼 수 있습니다.")
 T(CU_ONLINE_NONE, "없음")

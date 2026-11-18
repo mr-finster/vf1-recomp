@@ -153,6 +153,7 @@
 .cu-onword { color: #f2d14b; }
 .cu-trying { color: #8fd0ff; }
 .cu-where { position: absolute; right: 0; top: 0; line-height: 40dp; font-size: 16dp; font-weight: 600; color: #7f89b8; }
+.cu-pending { position: absolute; left: 0; top: 40dp; right: 0; line-height: 16dp; font-size: 13dp; font-weight: 500; color: #7f89b8; white-space: nowrap; overflow: hidden; }
 
 /* along the bottom: what it is, and the keys */
 .cu-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 48dp; decorator: vertical-gradient(#070b1c00 #070b1ce0); }

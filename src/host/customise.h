@@ -38,7 +38,17 @@ struct Host
 	// frames), the other fighter drawn for a throw; none: standing)
 	using DemoStep = customise_demo::Step;
 	std::function<void(const std::vector<DemoStep> &steps, bool opponent, int prelude, const float *safe)> demo;   // (prelude: the first run's alone; safe: customise_demo.h's SAFE)
+	// (the restart the looks need (main.cpp's: the game's Random fighter machinery on for the first look worn, off when
+	// the last's taken off), due: restart_due's; a quiet line under the info bar while one is, not the toast)
+	std::function<int()> restart_due;
 };
+
+// The looks' restart: 0 none due, 1 to put them on as the menu closes, 2 to take them off as it closes, 3 and 4 the
+// same once the game's back at its title (in a game). Its words (the toast's), and the toast to show for a change:
+// once as one becomes due or a different one does (on / off, now / later), none for the changes after (`said`: the
+// one last said, kept by the caller); empty: no toast
+std::string restart_words(int due);
+std::string restart_toast(int &said, int due);
 
 // The screen (a page to push: menu.push(customise::page(host)))
 menu_page page(Host &host);

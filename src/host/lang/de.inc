@@ -906,6 +906,8 @@ T(CU_RESTART_ON_NOW, "Das Spiel startet neu, um deine Looks anzulegen, sobald da
 T(CU_RESTART_OFF_NOW, "Das Spiel startet neu, um deine Looks abzulegen, sobald das Menü schließt")
 T(CU_RESTART_ON_LATER, "Das Spiel startet neu, um deine Looks anzulegen, wenn es wieder beim Titel ist")
 T(CU_RESTART_OFF_LATER, "Das Spiel startet neu, um deine Looks abzulegen, wenn es wieder beim Titel ist")
+T(CU_PENDING_NOW, "Startet neu, sobald das Menü schließt")
+T(CU_PENDING_LATER, "Startet neu, wenn es wieder beim Titel ist")
 T(CU_ONLINE, "Online-Look")
 T(CU_ONLINE_HELP, "Online geht ein Look mit dir, getragen, wenn du seinen Kämpfer wählst (Enter: der dieses Kämpfers). Nur Spieler mit Anpassen sehen ihn.")
 T(CU_ONLINE_NONE, "Keiner")

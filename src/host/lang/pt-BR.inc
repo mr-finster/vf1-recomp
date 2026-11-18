@@ -906,6 +906,8 @@ T(CU_RESTART_ON_NOW, "O jogo reinicia para aplicar seus visuais ao fechar o menu
 T(CU_RESTART_OFF_NOW, "O jogo reinicia para tirar seus visuais ao fechar o menu")
 T(CU_RESTART_ON_LATER, "O jogo vai reiniciar para aplicar seus visuais quando voltar à tela de título")
 T(CU_RESTART_OFF_LATER, "O jogo vai reiniciar para tirar seus visuais quando voltar à tela de título")
+T(CU_PENDING_NOW, "Reinicia ao fechar o menu")
+T(CU_PENDING_LATER, "Vai reiniciar quando voltar à tela de título")
 T(CU_ONLINE, "Visual online")
 T(CU_ONLINE_HELP, "Online, um visual vai com você, usado quando você escolhe o lutador dele (Enter: o deste lutador). Só jogadores com Personalizar o veem.")
 T(CU_ONLINE_NONE, "Nenhum")

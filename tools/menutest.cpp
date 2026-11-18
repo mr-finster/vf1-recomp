@@ -2118,6 +2118,42 @@ int main(int argc, char **argv)
 					if (x.rfind("#.cu-fade over", 0) && x.rfind("#.cu-swatch over", 0) && x.rfind("#.cu-shade", 0)) { check(false, (name + ": " + x).c_str()); n++; }
 				if (!n) printf("ok   %s: no words over others\n", name.c_str());
 			}
+		{   // (the looks' restart: a toast once as it becomes due (main.cpp's customise::restart_toast), not for each change
+			// after; said again when a different one's due (looks all taken off: off), none when none is; while one is, a
+			// quiet line under the info bar, in the Moves' two-line bar's case too)
+			int said = 0;
+			const std::string first = customise::restart_toast(said, 1);
+			std::string after;
+			for (int i = 0; i < 6; i++) after += customise::restart_toast(said, 1);
+			const std::string off = customise::restart_toast(said, 2), none = customise::restart_toast(said, 0), again = customise::restart_toast(said, 3);
+			check(first == std::string(tr::CU_RESTART_ON_NOW) && after.empty() && off == std::string(tr::CU_RESTART_OFF_NOW) && none.empty()
+			          && again == std::string(tr::CU_RESTART_ON_LATER),
+			      "the looks' restart: toasted once as it's due, not for the six changes after, again for off, none for none, again for later");
+			int due = 0;
+			cu.restart_due = [&due] { return due; };
+			for (const int d : { 1, 3 })
+				for (const int c : { 0, 4 }) {
+					due = d;
+					gm.close();
+					gm.open(root());
+					customise::test_show(2, c, 0);
+					gm.push(customise::page(cu));
+					if (c == 4) { key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); }   // (Kicks: the bar's two lines)
+					const std::string name = std::string("customize_pending_") + (d == 1 ? "now" : "later") + (c == 4 ? "_moves" : "") + ".png";
+					for (int i = 0; i < 4; i++) shot("", w, h);
+					shot(name.c_str(), w, h);
+					int n = 0;
+					for (const std::string &x : gm.clashes())
+						if (x.rfind("#.cu-fade over", 0) && x.rfind("#.cu-swatch over", 0) && x.rfind("#.cu-shade", 0)) { check(false, (name + ": " + x).c_str()); n++; }
+					check(gm.toast_text().empty(), (name + ": no toast of its own").c_str());
+					if (!n) printf("ok   %s: no words over others\n", name.c_str());
+				}
+			due = 0;
+			gm.close();
+			gm.open(root());
+			customise::test_show(2, 0, 0);
+			gm.push(customise::page(cu));
+		}
 		const looks::Look &lau = book.profiles[0].worn(2);
 		key(SDL_SCANCODE_R);
 		check(!lau.as_made() && saves > 0, ("R: a random look for Lau, saved (" + looks::share_code(2, lau) + ")").c_str());

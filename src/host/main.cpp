@@ -2415,15 +2415,24 @@ int main(int argc, char **argv)
 	// back there, the game over. Never in the test menu
 	bool looks_pending = false;
 	auto in_a_game = [&] { return m.work_ram()[0x1138] != 3 || g_test_menu_up; };
+	// (the restart due for the looks, customise::restart_words's: 0 none, 1 on / 2 off as the menu closes, 3 / 4 at the title)
+	auto looks_due = [&]() -> int {
+		const bool want = cfg.random_fighter > 0;
+		return want == m.m_random_fighter ? 0 : (want ? 1 : 2) + (in_a_game() ? 2 : 0);
+	};
 	static const bool log_playing = getenv("VF_TEST_LOOKS_LOG") != nullptr;   // (tests: the scene and the game's mode as they change)
-	bool looks_told = false;   // (Customize's notice of that restart up)
+	int looks_said = 0;   // (Customize's toast of that restart: the one last said, customise::restart_toast's)
+	auto looks_toast_down = [&] {   // (that toast taken down if it's still up: the restart done, or none due any more)
+		if (looks_said && menu.toast_text() == customise::restart_words(looks_said)) menu.toast("");
+		looks_said = 0;
+	};
 	auto reset_game = [&](bool keep_coins = true) {
 		// (never on a match's board: the host's backup booted, the same on both sides; end_match gives this player's
 		// back first)
 		if (g_match_board) { fprintf(stderr, "(no restart: an online match's board)\n"); return; }
 		assign_before.reset();   // a restart applies them
 		looks_pending = false;   // (and the looks' machinery: its notice done with)
-		if (std::exchange(looks_told, false)) menu.toast("");
+		looks_toast_down();
 		if (keep_coins) keep_arcade_coins();     // (Arcade: as the service menu may have left them)
 		menu.close();
 		paused = false;
@@ -2828,14 +2837,13 @@ int main(int argc, char **argv)
 		cfg.random_now();
 		cfg.online.look = online_look(book);
 		if (m.m_random_fighter) apply_looks();   // (worn from the next pick, as made when the last's taken off; the machinery not on yet, at its restart)
-		// (the machinery to be turned on or off: the restart said at once, when it'll come; said again if it changes)
-		const bool want = cfg.random_fighter > 0, later = in_a_game();
-		if (want != m.m_random_fighter) {
-			menu.toast(std::string(want ? (later ? tr::CU_RESTART_ON_LATER : tr::CU_RESTART_ON_NOW) : (later ? tr::CU_RESTART_OFF_LATER : tr::CU_RESTART_OFF_NOW)), 6);
-			looks_told = true;
-		}
-		else if (std::exchange(looks_told, false)) menu.toast("");
+		// (the machinery to be turned on or off: the restart said once as it becomes due, a toast, then a quiet line on the
+		// screen while it is (cu.restart_due); said again only if it changes (on / off), never for each change)
+		const int due = looks_due();
+		if (const std::string t = customise::restart_toast(looks_said, due); !t.empty()) menu.toast(t, 4);
+		else if (!due) looks_toast_down();
 	};
+	cu.restart_due = looks_due;
 	// (the picture: a second board of the game, customise_preview.h, started when the Game page first opens, so it's
 	// ready by the time Customize is, and held while the screen isn't shown)
 	std::unique_ptr<customise_preview::Preview> preview;
@@ -4922,13 +4930,15 @@ int main(int argc, char **argv)
 				assign_before.reset();
 				if (changed || (machinery && !in_a_game())) {   // (the cheats' code patches with it)
 					const uint64_t t0 = SDL_GetTicksNS();
+					const int due = looks_due();
 					reset_game();
+					if (machinery && due) menu.toast(customise::restart_words(due), 4);   // (the restart the toast said: said as it comes)
 					if (!changed) fprintf(stderr, "Customize: the game restarted for the looks (at its title), in %.0f ms\n", double(SDL_GetTicksNS() - t0) / 1e6);
 				}
-				else if (machinery) {   // (below; said again over the game)
+				else if (machinery) {   // (below; said again over the game, once)
 					looks_pending = true;
-					menu.toast(std::string(cfg.random_fighter > 0 ? tr::CU_RESTART_ON_LATER : tr::CU_RESTART_OFF_LATER), 5);
-					looks_told = true;
+					looks_said = looks_due();
+					menu.toast(customise::restart_words(looks_said), 4);
 					fprintf(stderr, "Customize: the looks' restart held till the game's back at its title\n");
 				}
 			}

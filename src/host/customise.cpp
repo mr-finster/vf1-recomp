@@ -667,6 +667,7 @@ menu_page page(Host &h)
 		if (h.picture) h.picture(r, box);
 	};
 
+	p.timed_note = true;   // (its toasts for their 2-5 s, as VF4's, not up till the menu closes)
 	p.screen = [&h, look, exists, is_on, profile, slot_name, guard, guard_why](int sel, bool pad) {
 		const int f = fighter();
 		std::string r = "<div class=\"cu\">";
@@ -866,7 +867,10 @@ menu_page page(Host &h)
 		}
 		// (a moves row's words: two lines in the bar, a smaller font, never past it)
 		const bool two = cat == C_MOVES && sel > TILE && sel <= TILE + looks::MOVE_ROWS;
-		r += "<div class=\"cu-info\"><div class=\"cu-what" + std::string(two ? " two" : "") + "\">" + what + "</div><div class=\"cu-where\">" + where + "</div></div>";
+		// (the looks' restart while it's due: a quiet line under the bar; the toast said it once)
+		const int due = h.restart_due ? h.restart_due() : 0;
+		const std::string pending = due ? "<div class=\"cu-pending\">" + E(due <= 2 ? tr::CU_PENDING_NOW : tr::CU_PENDING_LATER) + "</div>" : std::string();
+		r += "<div class=\"cu-info\"><div class=\"cu-what" + std::string(two ? " two" : "") + "\">" + what + "</div><div class=\"cu-where\">" + where + "</div>" + pending + "</div>";
 		const tr::text help = sel == TYPE_A || sel == TYPE_B ? tr::CU_HELP_COSTUME
 		                      : sel == PROFILE ? tr::CU_HELP_PROFILE
 		                      : sel == STAGE ? tr::CU_HELP_STAGE
@@ -895,5 +899,23 @@ menu_page page(Host &h)
 }
 
 const char *fighter_name(int fighter) { return fighter >= 0 && fighter < looks::FIGHTERS ? NAMES[fighter] : ""; }
+
+std::string restart_words(int due)
+{
+	switch (due) {
+	case 1: return tr::CU_RESTART_ON_NOW;
+	case 2: return tr::CU_RESTART_OFF_NOW;
+	case 3: return tr::CU_RESTART_ON_LATER;
+	case 4: return tr::CU_RESTART_OFF_LATER;
+	default: return std::string();
+	}
+}
+
+std::string restart_toast(int &said, int due)
+{
+	if (due == said) return std::string();
+	said = due;
+	return restart_words(due);
+}
 
 } // namespace customise
