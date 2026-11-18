@@ -4,6 +4,7 @@
 // online extra's room (C + the code within src/net's 32 letters), and looks.ini written and read back.
 #include "../src/host/looks.h"
 #include <cstdio>
+#include <filesystem>
 #include <random>
 #include <string>
 
@@ -281,6 +282,39 @@ int main()
 		d.load(path);
 		check(d.profiles[0].online == 5 && d.profiles[0].online_fighter() == 5 && d.profiles[1].online == -1 && d.profiles[1].online_fighter() == 3 && d.profiles[2].online_fighter() == -1,
 		      "looks.ini's online fighter kept; none chosen, the first wearing a look; none worn, none");
+		{   // (saved again and again over the file that's there (Windows' std::rename wouldn't replace it), each read back;
+			// a save that can't be written (its .new a folder; a disk full: .new to /dev/full) false, the file as it was)
+			auto same_as = [&](const looks::Book &x) {
+				looks::Book y;
+				if (!y.load(path)) return false;
+				for (int p = 0; p < looks::PROFILES; p++)
+					if (x.profiles[size_t(p)].slots != y.profiles[size_t(p)].slots || x.profiles[size_t(p)].active != y.profiles[size_t(p)].active) return false;
+				return true;
+			};
+			looks::Book e1, e2;
+			e1.profiles[0].worn(2) = random_look(rng, 2);
+			e2.profiles[0].worn(2) = random_look(rng, 2);
+			e2.profiles[1].worn(6) = random_look(rng, 6);
+			const bool s1 = e1.save(path), r1 = same_as(e1), s2 = e2.save(path), r2 = same_as(e2);
+			std::error_code ec;
+			const bool no_new = !std::filesystem::exists(path + ".new", ec);
+			check(s1 && r1 && s2 && r2 && no_new, "looks.ini saved twice over itself: each save true, each read back as saved, no .new left");
+			std::filesystem::create_directory(path + ".new", ec);
+			looks::Book e3;
+			e3.profiles[0].worn(4) = random_look(rng, 4);
+			const bool s3 = e3.save(path);
+			std::filesystem::remove(path + ".new", ec);
+			check(!s3 && same_as(e2), "looks.ini not writable (its .new a folder): the save false, the file the last save's");
+#ifndef _WIN32
+			if (std::filesystem::exists("/dev/full", ec)) {
+				std::filesystem::create_symlink("/dev/full", path + ".new", ec);
+				const bool s4 = !ec && e3.save(path);
+				const bool gone = !std::filesystem::is_symlink(path + ".new", ec);
+				std::filesystem::remove(path + ".new", ec);
+				check(!ec && !s4 && same_as(e2) && gone, "looks.ini on a full disk (.new to /dev/full: the write's flush fails): the save false, the file the last save's, the .new removed");
+			}
+#endif
+		}
 		// (the last build's lines, "look" with the moves by groups: read as rows; and the first's, "slot")
 		{
 			FILE *o = fopen(path.c_str(), "w");
@@ -310,6 +344,14 @@ int main()
 		std::remove(path.c_str());
 		looks::Book none;
 		check(!none.load("build/no-such-looks.ini") && !none.any(), "no looks.ini: nothing worn, every fighter as made");
+	}
+	{   // (random_mix's xorshift once stuck at 0: seed 0x74597a89 drew forever; now a mix like any, every row one of n)
+		looks::Look l;
+		looks::random_mix(l, 2, 2, 0x74597a89u);
+		int givers = 0;
+		bool seen[looks::FIGHTERS + 1] = {};
+		for (uint8_t r : l.row) if (r && !seen[r]) seen[r] = true, givers++;
+		check(givers >= 1 && givers <= 2, "random_mix with seed 0x74597a89 (its stream was stuck at 0): made, two fighters' rows at most");
 	}
 	if (fails) { fprintf(stderr, "lookstest: %d failed\n", fails); return 1; }
 	printf("lookstest: all passed\n");

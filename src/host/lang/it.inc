@@ -908,6 +908,8 @@ T(CU_RESTART_ON_LATER, "Il gioco si riavvierà per mettere i tuoi look quando to
 T(CU_RESTART_OFF_LATER, "Il gioco si riavvierà per togliere i tuoi look quando torna al titolo")
 T(CU_PENDING_NOW, "Si riavvia alla chiusura del menu")
 T(CU_PENDING_LATER, "Si riavvierà quando torna al titolo")
+T(CU_NOT_SAVED, "Impossibile salvare i tuoi look")
+T(CU_VS_LOOK, "LOOK: {name}")
 T(CU_ONLINE, "Look online")
 T(CU_ONLINE_HELP, "Online porti con te un look, indossato quando scegli il suo lottatore (Invio: quello di questo lottatore). Lo vedono solo i giocatori con Personalizza.")
 T(CU_ONLINE_NONE, "Nessuno")

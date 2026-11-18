@@ -908,6 +908,8 @@ T(CU_RESTART_ON_LATER, "Gra zrestartuje się, by założyć twoje wyglądy, gdy 
 T(CU_RESTART_OFF_LATER, "Gra zrestartuje się, by zdjąć twoje wyglądy, gdy wróci do ekranu tytułowego")
 T(CU_PENDING_NOW, "Restart po zamknięciu menu")
 T(CU_PENDING_LATER, "Restart po powrocie do ekranu tytułowego")
+T(CU_NOT_SAVED, "Nie udało się zapisać twoich wyglądów")
+T(CU_VS_LOOK, "WYGLĄD: {name}")
 T(CU_ONLINE, "Wygląd online")
 T(CU_ONLINE_HELP, "Online jeden wygląd idzie z tobą, noszony, gdy wybierzesz jego wojownika (Enter: tego wojownika). Widzą go tylko gracze z Wyglądem.")
 T(CU_ONLINE_NONE, "Brak")

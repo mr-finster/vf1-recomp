@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <string>
 #include <thread>
+#include <memory>
 #include <vector>
 
 int main(int argc, char **argv)
@@ -18,6 +19,35 @@ int main(int argc, char **argv)
 	const std::string out = argv[2];
 	std::vector<std::string> codes;
 	for (int i = 3; i < argc; i++) codes.push_back(argv[i]);
+	// VF_QUIT_EARLY=MS: the preview opened, then closed MS ms later, during its boot: how long the close waits for its
+	// thread, and the longest the screen's picture() waited on the board meanwhile (the boot checks for a close between
+	// frames, its frames run outside the lock)
+	if (const char *qe = getenv("VF_QUIT_EARLY")) {
+		using sc = std::chrono::steady_clock;
+		double close_ms = 0, longest_ms = 0;
+		int asked = 0;
+		{
+			auto early = std::make_unique<customise_preview::Preview>();
+			early->open(load_regions(argv[1]));
+			const auto until = sc::now() + std::chrono::milliseconds(atoi(qe));
+			std::vector<uint32_t> px;
+			int w = 0, h = 0;
+			uint64_t seq = 0;
+			while (sc::now() < until) {
+				const auto a = sc::now();
+				early->picture(px, w, h, seq);
+				longest_ms = std::max(longest_ms, std::chrono::duration<double, std::milli>(sc::now() - a).count());
+				asked++;
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
+			const auto c0 = sc::now();
+			early.reset();
+			close_ms = std::chrono::duration<double, std::milli>(sc::now() - c0).count();
+		}
+		printf("the preview closed %.1f ms after it was asked to, %d ms into its boot; picture() asked %d times meanwhile, the longest wait %.2f ms\n",
+		       close_ms, atoi(qe), asked, longest_ms);
+		return 0;
+	}
 	customise_preview::Preview pv;
 	if (const char *s = getenv("VF_SCALE")) pv.scale = atoi(s);
 	const auto t0 = std::chrono::steady_clock::now();

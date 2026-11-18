@@ -815,18 +815,17 @@ void Online::feed_begin()
 	vfnet::watch::Start s;
 	s.match = vfnet::watch::new_match_id();
 	s.meta.game = identity.game;
-	// (VF1 has no terms of its own: the online version both players have; a match with Customize's looks "+looks3",
+	// (VF1 has no terms of its own: the online version both players have; a match with a Customize look worn "+looks3",
 	// so a release's game, which can't play its start, says it's another version's: "The players have another version
 	// (CUSTOMIZE): update the game to watch them", its build as a name shows it)
-	s.meta.terms = identity.build + (adapter.looks_match ? "+" + std::string(vf1net::LOOKS_FLAG) : std::string());
+	s.meta.terms = identity.build + (adapter.looks_worn ? "+" + std::string(vf1net::LOOKS_FLAG) : std::string());
 	s.meta.content = hex64(identity.content);
-	s.meta.build = adapter.looks_match ? std::string("Customize") : identity.build;
+	s.meta.build = adapter.looks_worn ? std::string("Customize") : identity.build;
 	for (int p = 0; p < 2; p++) {
 		s.meta.name[p] = player_name(p);
 		s.meta.country[p] = player_country(p);
 	}
-	s.blob = adapter.looks_match ? vf1net::watch_blob_looks(session->blob(), adapter.extras[0], adapter.extras[1])
-	                             : vf1net::watch_blob(session->blob(), session->opponent_extra());   // (VF1: the guest's fighter, from its hello, after the blob)
+	s.blob = vf1net::watch_start(adapter, session->blob(), session->opponent_extra());   // (VF1: the guest's fighter, from its hello, after the blob)
 	s.meta.snap = adapter.snap_format() != 0;   // (a watcher come late asks for its snapshot)
 	adapter.sound_log = true;   // (the sound bytes of the frames before a snapshot go with it)
 	snapper.stop();

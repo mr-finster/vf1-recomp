@@ -908,6 +908,8 @@ T(CU_RESTART_ON_LATER, "El juego se reinicia para aplicar tus aspectos cuando vu
 T(CU_RESTART_OFF_LATER, "El juego se reinicia para quitar tus aspectos cuando vuelva a su título")
 T(CU_PENDING_NOW, "Se reinicia al cerrar el menú")
 T(CU_PENDING_LATER, "Se reinicia cuando vuelva a su título")
+T(CU_NOT_SAVED, "No se pudieron guardar tus aspectos")
+T(CU_VS_LOOK, "ASPECTO: {name}")
 T(CU_ONLINE, "Aspecto online")
 T(CU_ONLINE_HELP, "Online, un aspecto va contigo, puesto al elegir a su luchador (Enter: el de este luchador). Solo lo ven los jugadores con Personalizar.")
 T(CU_ONLINE_NONE, "Ninguno")

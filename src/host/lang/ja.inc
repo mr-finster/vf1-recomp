@@ -908,6 +908,8 @@ T(CU_RESTART_ON_LATER, "ルックを装備するため、タイトル画面に�
 T(CU_RESTART_OFF_LATER, "ルックを外すため、タイトル画面に戻るとゲームが再起動します")
 T(CU_PENDING_NOW, "メニューを閉じると再起動します")
 T(CU_PENDING_LATER, "タイトル画面に戻ると再起動します")
+T(CU_NOT_SAVED, "ルックを保存できませんでした")
+T(CU_VS_LOOK, "ルック：{name}")
 T(CU_ONLINE, "オンラインのルック")
 T(CU_ONLINE_HELP, "オンラインではルックを1つ持っていけます。そのキャラを選ぶと装備されます（Enter：このキャラのルック）。見えるのはカスタマイズを持つプレイヤーだけです。")
 T(CU_ONLINE_NONE, "なし")

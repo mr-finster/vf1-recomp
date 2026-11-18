@@ -907,6 +907,8 @@ T(CU_RESTART_ON_LATER, "Oyun, görünümlerini giydirmek için başlık ekranın
 T(CU_RESTART_OFF_LATER, "Oyun, görünümlerini çıkarmak için başlık ekranına dönünce yeniden başlar")
 T(CU_PENDING_NOW, "Menü kapanınca yeniden başlar")
 T(CU_PENDING_LATER, "Başlık ekranına dönünce yeniden başlar")
+T(CU_NOT_SAVED, "Görünümlerin kaydedilemedi")
+T(CU_VS_LOOK, "GÖRÜNÜM: {name}")
 T(CU_ONLINE, "Çevrimiçi görünüm")
 T(CU_ONLINE_HELP, "Çevrimiçi bir görünüm seninle gelir, dövüşçüsünü seçince giyilir (Enter: bu dövüşçününki). Yalnızca Özelleştir'i olan oyuncular görür.")
 T(CU_ONLINE_NONE, "Yok")

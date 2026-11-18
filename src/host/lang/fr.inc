@@ -908,6 +908,8 @@ T(CU_RESTART_ON_LATER, "Le jeu se relancera pour mettre vos tenues une fois reve
 T(CU_RESTART_OFF_LATER, "Le jeu se relancera pour retirer vos tenues une fois revenu à son titre")
 T(CU_PENDING_NOW, "Se relance à la fermeture du menu")
 T(CU_PENDING_LATER, "Se relancera une fois revenu à son titre")
+T(CU_NOT_SAVED, "Impossible d'enregistrer vos tenues")
+T(CU_VS_LOOK, "TENUE\xC2\xA0: {name}")
 T(CU_ONLINE, "Tenue en ligne")
 T(CU_ONLINE_HELP, "En ligne, une tenue vous suit, portée quand vous choisissez son combattant (Entrée\xC2\xA0: celle de ce combattant). Seuls les joueurs avec Personnaliser la voient.")
 T(CU_ONLINE_NONE, "Aucune")

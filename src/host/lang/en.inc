@@ -912,6 +912,8 @@ T(CU_RESTART_ON_LATER, "The game restarts to put your looks on when it's back at
 T(CU_RESTART_OFF_LATER, "The game restarts to take your looks off when it's back at its title")
 T(CU_PENDING_NOW, "Restarts when the menu closes")   // Customize: a quiet line under the info bar while that restart is due (the toast says it once)
 T(CU_PENDING_LATER, "Restarts when the game's back at its title")   // (the same, in a game: the restart held till the title)
+T(CU_NOT_SAVED, "Your looks couldn't be saved")   // Customize: a toast when looks.ini couldn't be written (the last saved file kept)
+T(CU_VS_LOOK, "LOOK: {name}")   // (the VS screen, under a player's name, small capitals: their Customize look's fighter, {name} as the game writes it)
 T(CU_ONLINE, "Online look")
 T(CU_ONLINE_HELP, "Online, one look goes with you, worn when you pick its fighter (Enter: this fighter's). Only players with Customize see it.")
 T(CU_ONLINE_NONE, "None")

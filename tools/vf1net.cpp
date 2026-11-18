@@ -490,7 +490,7 @@ int main(int argc, char **argv)
 				vw::Start st;
 				st.match = 0x5eed;
 				st.meta = { "vf1", "test", vw::hex(content), "test", { "HOST", "GUEST" }, { "", "" } };
-				st.blob = A.adapter->looks_match ? vf1net::watch_blob_looks(sa.blob(), A.adapter->extras[0], A.adapter->extras[1]) : vf1net::watch_blob(sa.blob(), sa.opponent_extra());
+				st.blob = vf1net::watch_start(*A.adapter, sa.blob(), sa.opponent_extra());
 				feed.begin(st, t);
 				feed_on = true;
 				A.adapter->sound_log = watch_snap;
@@ -663,8 +663,14 @@ int main(int argc, char **argv)
 				if (C.adapter->checkpoints[f] != h) { printf("watcher %zu's board differs from a straight run after frame %u\n", i + 1, f); failed = true; break; }
 				same++;
 			}
+			// (and Customize's looks: the players' as they are when one's worn; else the watcher's start a release's, the
+			// extras' release forms the players')
+			auto same_extra = [&](int p) {
+				return C.adapter->looks_worn ? w.b->adapter->extras[p] == C.adapter->extras[p]
+				                             : vf1net::release_form(w.b->adapter->extras[p]) == vf1net::release_form(C.adapter->extras[p]);
+			};
 			const bool fighters = w.b->adapter->fighters[0] == C.adapter->fighters[0] && w.b->adapter->fighters[1] == C.adapter->fighters[1] &&
-			                      w.b->adapter->extras[0] == C.adapter->extras[0] && w.b->adapter->extras[1] == C.adapter->extras[1] && w.b->adapter->looks_match == C.adapter->looks_match;   // (and Customize's looks)
+			                      same_extra(0) && same_extra(1) && w.b->adapter->looks_worn == C.adapter->looks_worn;
 			const bool whole = w.sp->frame() + 60 >= n;
 			// (one come late ran the match from its start: every one of the players' hashes in it checked, none skipped; and
 			// every watcher, at the live edge, every one that reached it before it ran the hash's frame: one made a few

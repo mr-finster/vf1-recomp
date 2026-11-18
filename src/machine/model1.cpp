@@ -520,9 +520,8 @@ void model1::io_write16(uint32_t a, uint16_t v) { bus_write16(a, v, 0xffff); }
 void model1::set_render_scale(int scale)
 {
 	m_scale = std::clamp(scale, 1, 12);       // up to 6x, or less with antialiasing on top
-	s_moire_blend = m_scale > 1 && !m_arcade_shadows;
-	s_checker = m_arcade_shadows ? m_scale : 1;
-	s_hd_raster = m_scale > 1 && !getenv("VF_MAME_RASTER");
+	// (the rasterizer's statics, s_moire_blend, s_checker, s_hd_raster, are every board's: screen_update sets them from
+	// this board's scale under its lock, never here, where Customize's preview board's thread would race the game's)
 	resize_frame();
 }
 
@@ -902,7 +901,12 @@ void model1::random_fighter_forget()
 	m_look_share = 1;
 	m_look_same_body = false;
 	m_custom_base.clear(); m_custom_id.clear(); m_custom_colour.clear();
-	for (int pl = 0; pl < 2; pl++) { m_custom_fighter[pl] = 0; m_custom_from[pl] = 0; m_custom_picked[pl] = false; m_custom_parts[pl].clear(); }
+	for (int pl = 0; pl < 2; pl++) {
+		m_custom_fighter[pl] = 0; m_custom_from[pl] = 0; m_custom_picked[pl] = false; m_custom_parts[pl].clear(); m_custom_worn[pl] = Look{};
+		// (a look taken off while picked: Normal now, set_custom_looks held it back)
+		if (m_player_mode[pl] == MODE_CUSTOM && std::none_of(m_player_looks[pl].begin(), m_player_looks[pl].end(), [](const Look &l) { return l.custom; }))
+			m_player_mode[pl] = 0;
+	}
 }
 
 // (the special commands' lists by character, fdb820, and ours: see random_fighter_make)
@@ -1265,7 +1269,7 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		bool used = false;
 		for (uint32_t o : GROUPS[size_t(gi)])
 			if (model(src, o) && model(base, o)) { wr(rec + o, orig(src, o)); used = true; }
-		if (used && look.part_of[gi] >= 0) made_of[three[look.part_of[gi]]] += WEIGHT[gi];
+		if (used && look.part_of[gi] >= 0 && look.part_of[gi] < 3) made_of[three[look.part_of[gi]]] += WEIGHT[gi];
 		if (gi == 0) log_torso = record_name(src);
 		lk[used ? record_name(src) : record_name(base)] += LOOK_WEIGHT[gi];
 		if (static const bool pl = getenv("VF_PARTLOG") != nullptr; pl)   // TESTONLY
@@ -1315,7 +1319,7 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 			log_head = record_name(one);
 			akira_portrait_of_head(rec, orig(one, 0x16));   // (a player's: a select portrait of it, else none)
 		}
-		if (look.head_of >= 0) made_of[three[look.head_of]] += 4;
+		if (look.head_of >= 0 && look.head_of < 3) made_of[three[look.head_of]] += 4;
 		lk[log_head] += 4;
 	}
 	if (const char *fh = getenv("VF_FORCE_HEAD")) {   // TESTONLY (the head, the rest made as ever; "dural": hers)
@@ -1614,6 +1618,10 @@ void model1::random_fighter_roll()
 			m_custom_fighter[pl] = 0;
 			m_custom_from[pl] = 0;
 			m_custom_picked[pl] = false;
+			m_custom_worn[pl] = Look{};
+			// (their looks taken off while they played: Normal now, set_custom_looks held it back)
+			if (m_player_mode[pl] == MODE_CUSTOM && std::none_of(m_player_looks[pl].begin(), m_player_looks[pl].end(), [](const Look &l) { return l.custom; }))
+				m_player_mode[pl] = 0;
 		}
 	m_custom_base.clear();
 	m_custom_id.clear();
@@ -1913,7 +1921,9 @@ void model1::set_custom_looks(int pl, const std::array<Look, SELECT_FIGHTERS> &l
 	}
 	const bool any = std::any_of(looks.begin(), looks.end(), [](const Look &l) { return l.custom; });
 	if (any && !m_player_mode[pl]) { m_player_mode[pl] = MODE_CUSTOM; m_player_seed[pl] = 0; }
-	else if (!any && m_player_mode[pl] == MODE_CUSTOM) m_player_mode[pl] = 0;
+	// (none any more: Normal again, but not mid-run: a player who picked plays on as picked till their next pick,
+	// random_fighter_roll's)
+	else if (!any && m_player_mode[pl] == MODE_CUSTOM && !m_custom_picked[pl]) m_player_mode[pl] = 0;
 }
 
 // What a player's Akira record is to hold: their mode and seed; a Customize player's, the look of the fighter they
@@ -2136,6 +2146,7 @@ void model1::random_fighter_picks()
 			const uint8_t want = wanted[pl] == 0xfd4f99 ? 0 : 9;
 			if (!m_custom_picked[pl]) {
 				m_custom_picked[pl] = true;
+				m_custom_worn[pl] = m_player_looks[pl][0];   // (Akira's look, their record's till now: kept for a fighter without one)
 				const int fighter = ch < 18 ? ch % 9 : -1;
 				if (fighter < 0 || (fighter && !m_player_looks[pl][size_t(fighter)].custom)) continue;
 				auto &rom = m_regions.maincpu;
@@ -2143,6 +2154,7 @@ void model1::random_fighter_picks()
 				const uint32_t at = 0xfd2e8f + 4 * slot;
 				const uint32_t from = slot < 26 && at + 4 <= rom.size() ? uint32_t(rom[at] | rom[at + 1] << 8 | rom[at + 2] << 16 | uint32_t(rom[at + 3]) << 24) : 0;
 				m_custom_fighter[pl] = fighter;
+				m_custom_worn[pl] = m_player_looks[pl][size_t(fighter)];   // (the look picked with, kept as it is till the next pick)
 				m_custom_from[pl] = fighter && random_fighter_cast().orig.count(from) ? from : 0;
 				m_akira_held[pl] = wanted[pl];
 				const auto made = m_akira_made.find(wanted[pl]);

@@ -34,6 +34,7 @@
 #include "../src/host/looks_model.h"
 #include "../src/rt/native.h"
 #include <fstream>
+#include <functional>
 #include <set>
 #include <sstream>
 
@@ -154,6 +155,39 @@ int main(int argc, char **argv)
 			worn[pl & 1][size_t(f & 7)] = l;
 			m.set_custom_looks(pl & 1, looks::to_model(worn[pl & 1]));
 			printf("player %d wears %s's look %s (mode %d)\n", (pl & 1) + 1, looks::fighter_name(f & 7), looks::share_code(f & 7, l).c_str(), m.m_player_mode[pl & 1]);
+		}
+		else if (cmd == "insane") {   // (a state from elsewhere, a watcher's snapshot, holding what indexes things out of range: each refused)
+			std::vector<uint8_t> good, bad;
+			m.save_state(good);
+			struct Case { const char *what; std::function<void()> make; };
+			const std::vector<Case> cases = {
+				{ "a look's part_of 5", [&] { m.m_player_looks[0][2].part_of[0] = 5; } },
+				{ "a look's head_of 3", [&] { m.m_player_looks[1][0].head_of = 3; } },
+				{ "the picked look's part_of -2", [&] { m.m_custom_worn[0].part_of[3] = -2; } },
+				{ "the picked look's head_of 9", [&] { m.m_custom_worn[0].head_of = 9; } },
+				{ "an Akira record held that isn't one", [&] { m.m_akira_held[0] = 0x123456; } },
+				{ "a held moves table's record past the ROM (and wrapping)", [&] { m.m_moves_held[0xfffffffcu] = 0; } },
+				{ "a strands list longer than VF's", [&] { m.m_strands_orig.assign(200, 0); } },
+				{ "a player's mode past Customize's", [&] { m.m_player_mode[0] = 9; } },
+				{ "a secret character past the list", [&] { m.m_akira_which = 99; } },
+			};
+			int refused = 0;
+			for (const Case &c : cases) {
+				m.load_state(good.data(), good.size());
+				c.make();
+				m.save_state(bad);
+				const bool loaded = m.load_state(bad.data(), bad.size());
+				printf("insane: %s: %s\n", c.what, loaded ? "LOADED (not refused)" : "refused");
+				refused += !loaded;
+			}
+			// (and Random fighter's apply given them anyway: the name's counts skip a who[] past 2, nothing read past it)
+			m.load_state(good.data(), good.size());
+			for (int8_t &w : m.m_custom_worn[0].part_of) w = 5;
+			m.m_custom_worn[0].head_of = 7;
+			if (const uint32_t r = m.akira_record_of(0)) m.custom_akira_record(r, 0);
+			printf("insane: the picked look's part_of 5 and head_of 7 made into a record all the same: made, no crash\n");
+			const bool back = m.load_state(good.data(), good.size());
+			printf("insane: %d of %zu refused; the state as it was %s\n", refused, cases.size(), back ? "loads" : "FAILS to load");
 		}
 		else if (cmd == "forget") {
 			for (int pl = 0; pl < 2; pl++) m.set_custom_looks(pl, looks::to_model(std::array<looks::Look, looks::FIGHTERS>{}));

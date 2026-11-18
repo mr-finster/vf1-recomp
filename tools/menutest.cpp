@@ -13,6 +13,7 @@
 #include "../src/host/vf1_netplay.h"
 #include "../src/host/png.h"
 #include "../src/host/customise.h"
+#include "../src/host/looks_model.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <atomic>
@@ -417,7 +418,7 @@ void pages(game_menu &gm, int w, int h)
 	for (const std::string &t : { fill(CPU_NOTICE_CUT, { { "why", CPU_WHY_COMPOSE_SIZE }, { "todo", CPU_TODO_LOWER_SCALE } }),
 	                              fill(CPU_NOTICE, { { "why", CPU_WHY_NO_DRIVER }, { "todo", CPU_TODO_INSTALL } }), std::string(SETUP_HELD),
 	                              fill(SETUP_DONE_BOTH, { { "player", "1" }, { "other", "2" } }), std::string(CTL_RESET_FORGOTTEN), std::string(SETUP_STEAM),
-	                              std::string(LINK_FINISH_FIRST), fill(UPD_TOAST, { { "v", "1.9.0" } }) }) {
+	                              std::string(LINK_FINISH_FIRST), fill(UPD_TOAST, { { "v", "1.9.0" } }), std::string(CU_NOT_SAVED), std::string(CU_RESTART_OFF_LATER) }) {
 		gm.toast(t);
 		shot("", w, h);
 		for (const std::string &o : gm.overflow()) overflows.push_back("a toast: " + o);
@@ -1535,6 +1536,11 @@ int main(int argc, char **argv)
 	                 "SAJACWOLF", tr::fill(tr::VS_FIGHTER_SEED, { { "n", "1234" } }) });
 	for (int i = 0; i < 20; i++) { shot("", w, h); SDL_Delay(20); }
 	shot("versus_long.png", w, h);
+	// (Customize's looks, in the language on: main.cpp's fighter_shown of vf1net::fighter_words' "LOOK: JEFFRY")
+	gm.show_versus({ tr::VS_PLAYER_1_HOST, "WWWWWWWWWW", tr::VS_PLAYER_2, "AAAAAAAAAA", tr::fill(tr::VS_DIRECT_MS, { { "ms", "19" } }), tr::VS_BOTH_PRESS_START, true, "AU", "JP",
+	                 tr::fill(tr::CU_VS_LOOK, { { "name", "JEFFRY" } }), tr::fill(tr::CU_VS_LOOK, { { "name", "SARAH" } }) });
+	for (int i = 0; i < 20; i++) { shot("", w, h); SDL_Delay(20); }
+	shot("versus_look.png", w, h);
 	for (int i = 0; i < 20; i++) { shot("", w, h); SDL_Delay(200); }   // (gone after its 3.5 s)
 	{   // a note as a match starts (a Rooms 2 room's, the longest; the room's banner HERE COMES A NEW CHALLENGER): held
 		// back while the versus screen is up, its words not over "Connected directly / Both press Start"; then over the game
@@ -2194,6 +2200,39 @@ int main(int argc, char **argv)
 			}
 			book.profiles[0].random_lock = 0;
 			check(kept && moves_kept, "Random changes Moves only: the looks kept; Looks only: the moves kept");
+			// (the looks only, on a stance whose frame doesn't take the fighter's own torso: a torso it takes, or the one
+			// worn, never the stance changed; 300 times)
+			int gf = -1, gs = -1;
+			for (int f = 0; f < looks::FIGHTERS && gf < 0; f++)
+				for (int st = 0; st < looks::FIGHTERS && gf < 0; st++) {
+					looks::Look x;
+					x.row[looks::R_STANCE] = uint8_t(st + 1);
+					looks::moves_tidy(x, f);
+					if (looks::size_guard(x, f)) gf = f, gs = st;
+				}
+			if (gf >= 0) {
+				gm.close();
+				gm.open(root());
+				customise::test_show(gf, 0, 0);
+				looks::Look &g = book.profiles[0].worn(gf);
+				g = looks::Look{};
+				g.row[looks::R_STANCE] = uint8_t(gs + 1);
+				g.row[looks::R_KICKS] = uint8_t((gs + 3) % looks::FIGHTERS + 1);
+				looks::moves_tidy(g, gf);
+				for (int tries = 1; looks::size_guard(g, gf) && tries <= looks::CAST; tries++) g.part[looks::P_TORSO] = uint8_t(tries);   // (a torso it takes, worn)
+				gm.push(customise::page(cu));
+				book.profiles[0].random_lock = 1;
+				const auto rows = g.row;
+				bool same = true, fits = true;
+				for (int i = 0; i < 300; i++) {
+					key(SDL_SCANCODE_R);
+					same = same && g.row == rows;
+					fits = fits && !looks::size_guard(g, gf);
+				}
+				book.profiles[0].random_lock = 0;
+				check(same && fits, ("Random, the looks only, " + std::string(looks::fighter_name(gf)) + " on " + looks::fighter_name(gs) +
+				                     "'s stance (their own torso too big or small for it): the moves never changed, every torso one the frame takes, 300 times").c_str());
+			}
 		}
 		{   // (the moves' panel: the preset turned, a row turned and taken off, a random mix, the stance's frames)
 			gm.close();

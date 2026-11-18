@@ -188,6 +188,7 @@ template <class IO> void model1::state(IO &io)
 			io.pod(m_custom_fighter);
 			io.pod(m_custom_from);
 			io.pod(m_custom_picked);
+			for (Look &l : m_custom_worn) field(io, l);
 			field(io, m_custom_base);
 			field(io, m_custom_id);
 			field(io, m_custom_colour);
@@ -195,7 +196,7 @@ template <class IO> void model1::state(IO &io)
 			m_custom_base.clear();
 			m_custom_id.clear();
 			m_custom_colour.clear();
-			for (int pl = 0; pl < 2; pl++) { m_custom_fighter[pl] = 0; m_custom_from[pl] = 0; m_custom_picked[pl] = false; }
+			for (int pl = 0; pl < 2; pl++) { m_custom_fighter[pl] = 0; m_custom_from[pl] = 0; m_custom_picked[pl] = false; m_custom_worn[pl] = Look{}; }
 		}
 	}
 
@@ -224,12 +225,24 @@ bool model1::state_sane() const
 	for (const int64_t r : m_timer_remain) if (r < -most || r > most) return out_of_range(__LINE__);
 	if (m_io_ack < -most || m_io_ack > most) return out_of_range(__LINE__);
 	if (m_mat_stack_pos < 0 || m_mat_stack_pos > MAT_STACK_SIZE) return out_of_range(__LINE__);
+	// (Random fighter's and Customize's, what indexes, addresses or sizes anything: a look's three it's made of (its
+	// name's parts and head counted by who[0-2]), the players' modes and Akira records, the records whose moves table is
+	// held back (written at +4), the strands' list (written over the ROM's), the secret character)
+	for (const int mode : m_player_mode) if (mode < 0 || mode > MODE_CUSTOM) return out_of_range(__LINE__);
+	for (const uint32_t r : m_akira_held) if (r != 0 && r != 0xfd4f99 && r != 0xfd3f6f) return out_of_range(__LINE__);
+	for (const auto &[r, t] : m_moves_held) if (uint64_t(r) + 8 > m_regions.maincpu.size()) return out_of_range(__LINE__);
+	if (m_strands_orig.size() > 76 || (!m_strands_orig.empty() && m_strands_orig.size() % 5 != 1)) return out_of_range(__LINE__);
+	if (m_akira_which < 0 || m_akira_which >= int(std::size(UNUSED_CHARACTERS))) return out_of_range(__LINE__);
 	for (const int f : m_custom_fighter) if (f < 0 || f >= SELECT_FIGHTERS) return out_of_range(__LINE__);
+	auto look_sane = [](const Look &l) {
+		if (l.moves < MOVES_OWN || l.moves > MOVES_ROWS) return false;
+		for (int8_t r : l.rows) if (r < 0 || r > 7) return false;
+		for (int8_t w : l.part_of) if (w < -1 || w > 2) return false;
+		return l.head_of >= -1 && l.head_of <= 2;
+	};
 	for (const auto &looks : m_player_looks)
-		for (const Look &l : looks) {
-			if (l.moves < MOVES_OWN || l.moves > MOVES_ROWS) return out_of_range(__LINE__);
-			for (int8_t r : l.rows) if (r < 0 || r > 7) return out_of_range(__LINE__);
-		}
+		for (const Look &l : looks) if (!look_sane(l)) return out_of_range(__LINE__);
+	for (const Look &l : m_custom_worn) if (!look_sane(l)) return out_of_range(__LINE__);
 	return true;
 }
 

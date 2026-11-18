@@ -21,6 +21,7 @@
 #include "controls.h"
 #include "free_cam_path.h"
 #include "customise.h"
+#include "safe_file.h"
 #include "customise_preview.h"
 #include "looks_model.h"
 #include "../machine/parallel.h"
@@ -516,26 +517,7 @@ bool load_blob(const std::string &path, uint8_t *dst, size_t n)
 }
 
 // Saves are written beside the old file and then swapped in, so a crash or power-off mid-save
-// leaves the previous one whole.
-// Writes a file's data through to the disk before it replaces the old one: a rename alone can reach
-// the disk first, and a power cut (the Deck's button) would then leave an empty file.
-bool flush_to_disk(FILE *f)
-{
-	if (fflush(f) != 0) return false;
-#ifdef _WIN32
-	return _commit(_fileno(f)) == 0;
-#else
-	return fsync(fileno(f)) == 0;
-#endif
-}
-
-bool replace_file(const std::string &path, const std::string &tmp)
-{
-	std::error_code ec;
-	std::filesystem::rename(tmp, path, ec);
-	if (ec) { std::filesystem::remove(tmp, ec); return false; }
-	return true;
-}
+// leaves the previous one whole: safe_file.h's flush_to_disk and replace_file
 
 bool save_blob(const std::string &path, const uint8_t *src, size_t n)
 {
@@ -2832,7 +2814,7 @@ int main(int argc, char **argv)
 	// Game > Customize: its screen (customise.cpp), the fighter drawn live by a second board (customise_preview.h)
 	customise::Host cu{ menu, book };
 	cu.changed = [&] {
-		book.save(looks_path);   // (every change kept at once, as VF4's)
+		const bool saved = book.save(looks_path);   // (every change kept at once, as VF4's)
 		cfg.looks_on = book.any();
 		cfg.random_now();
 		cfg.online.look = online_look(book);
@@ -2842,6 +2824,10 @@ int main(int argc, char **argv)
 		const int due = looks_due();
 		if (const std::string t = customise::restart_toast(looks_said, due); !t.empty()) menu.toast(t, 4);
 		else if (!due) looks_toast_down();
+		if (!saved) {   // (not saved: said over anything else, the old file left as it was; tried again at the next change)
+			menu.toast(std::string(tr::CU_NOT_SAVED), 4);
+			fprintf(stderr, "Customize: couldn't save the looks to %s\n", looks_path.c_str());
+		}
 	};
 	cu.restart_due = looks_due;
 	// (the picture: a second board of the game, customise_preview.h, started when the Game page first opens, so it's
@@ -4144,12 +4130,13 @@ int main(int argc, char **argv)
 		menu.set_net("", 0);
 		step_carry = 0;
 	};
-	// A fighter on the VS screen (vf1net::fighter_words: RANDOM, SECRET: SIBA, a seed's name or SEED 1234) in the language
+	// A fighter on the VS screen (vf1net::fighter_words: RANDOM, SECRET: SIBA, a seed's name or SEED 1234, LOOK: LAU) in the language
 	// on: the words translated, the names as they are
 	auto fighter_shown = [](const std::string &w) -> std::string {
 		if (w == "RANDOM") return tr::VS_FIGHTER_RANDOM;
 		if (w.rfind("SECRET: ", 0) == 0) return tr::fill(tr::VS_FIGHTER_SECRET, { { "name", w.substr(8) } });
 		if (w.rfind("SEED ", 0) == 0) return tr::fill(tr::VS_FIGHTER_SEED, { { "n", w.substr(5) } });
+		if (w.rfind("LOOK: ", 0) == 0) return tr::fill(tr::CU_VS_LOOK, { { "name", w.substr(6) } });   // (Customize's: the look's fighter)
 		return w;
 	};
 	// The button this player presses for Start, as their pad or keyboard has it (online, Player 1's controls)

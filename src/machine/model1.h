@@ -290,11 +290,13 @@ public:
 	int m_custom_fighter[2] = { 0, 0 };            // (the fighter whose look a Customize player's record holds: Akira till a pick)
 	uint32_t m_custom_from[2] = { 0, 0 };          // (... made from that costume's record, 0: their Akira record's own)
 	bool m_custom_picked[2] = { false, false };    // (their pick seen at this select)
+	Look m_custom_worn[2];                         // (the look they picked with, kept till their next pick: a change in
+	                                               // Customize mid-run, or their looks all taken off, waits for it)
 	std::map<uint32_t, uint32_t> m_custom_base;    // (each Customize record's base: its lean, its number in a match)
 	std::map<uint32_t, uint8_t> m_custom_id;       // (... its character number in a match: its moves' character's)
 	std::map<uint32_t, std::array<uint32_t, LOOK_COLOURS>> m_custom_colour;   // (... its colours, drawn: model1_video.cpp)
 	std::unordered_map<uint32_t, int> m_custom_parts[2];   // (each player's Customize record's models, by poly address: 0 the head, 1 the top, 2 the bottoms, 3 the feet; random_fighter_heads)
-	const Look &custom_look_of(int pl) const { return m_player_looks[pl & 1][std::clamp(m_custom_fighter[pl & 1], 0, SELECT_FIGHTERS - 1)]; }
+	const Look &custom_look_of(int pl) const { return m_custom_picked[pl & 1] ? m_custom_worn[pl & 1] : m_player_looks[pl & 1][std::clamp(m_custom_fighter[pl & 1], 0, SELECT_FIGHTERS - 1)]; }
 	std::pair<int, uint32_t> akira_made_want(int pl) const;   // (what a player's Akira record is to hold: mode, seed or look's key)
 	// (a player the select picks for: a random, seed or secret fighter; not Normal, nor Customize's, who pick as ever)
 	bool select_picks_for(int pl) const { return m_player_mode[pl & 1] && m_player_mode[pl & 1] != MODE_CUSTOM; }

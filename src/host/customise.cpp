@@ -293,6 +293,7 @@ menu_page page(Host &h)
 		// (each place: the fighter's own a third of the time, else any of the cast's, all equally likely; the arms one
 		// place, the legs one)
 		auto pick = [&] { return uint8_t(rng() % 3 == 0 ? 0 : 1 + rng() % looks::CAST); };
+		const uint8_t torso_was = l.part[looks::P_TORSO];
 		l.head = pick();
 		for (const auto &tabs : PLACES)
 			for (int k = 1; k < TABS; k++) {
@@ -301,7 +302,12 @@ menu_page page(Host &h)
 			}
 		for (int tries = 0; looks::size_guard(l, f) && tries < 50; tries++) l.part[looks::P_TORSO] = pick();   // (a torso its frame takes)
 		if (looks::size_guard(l, f)) l.part[looks::P_TORSO] = 0;
-		if (looks::size_guard(l, f)) l.row[looks::R_STANCE] = 0;
+		// (none taken: everything changing, the stance the fighter's own too; the looks only, the moves (the stance)
+		// never changed: the torso it wore, which its frame took)
+		if (looks::size_guard(l, f)) {
+			if (lock == 1) l.part[looks::P_TORSO] = torso_was;
+			else l.row[looks::R_STANCE] = 0;
+		}
 		l.voice = uint8_t(rng() % 3 == 0 ? 0 : 1 + rng() % looks::FIGHTERS);
 		for (uint8_t &c : l.colour) c = uint8_t(rng() % looks::VALUES);
 		l.rgb = {};

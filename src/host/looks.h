@@ -85,7 +85,8 @@ struct Book
 	std::array<int, 2> player{0, 1};   // (each player's profile)
 	Book();
 	bool load(const std::string &path);          // looks.ini; false if there was none
-	void save(const std::string &path) const;    // (to looks.ini.new, then renamed over it)
+	bool save(const std::string &path) const;    // (to looks.ini.new, through to the disk, then put in its place; false:
+	                                             // not saved, the old file as it was)
 	std::array<Look, FIGHTERS> worn_by(int player) const;   // what player 0 or 1 wears, by fighter
 	bool any() const;                            // anything not as made worn by either player
 };

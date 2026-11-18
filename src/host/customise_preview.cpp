@@ -265,21 +265,27 @@ bool Preview::Impl::boot()
 	b.set_hud_hidden(true);
 	b.set_free_cam_view(std::tan(22.5f * PI / 180));   // (VF4's preview's view: 45 degrees tall)
 	b.m_fc_pilot = [this](model1::free_cam_pose &pose, const model1::free_cam_scene &sc) { aim(pose, sc); };
+	// (the screen closed meanwhile, the game quitting: the boot given up at once, not after its 1,800 frames; checked
+	// between frames, the frames run outside the lock, so the screen's picture() and want() never wait on them)
+	auto quitting = [this] { std::lock_guard<std::mutex> g(m); return quit; };
 	for (int pass = 0; pass < 2; pass++) {
 		b.reset();
 		std::fill_n(&b.work_ram()[0x17f0], 4, 0);
 		b.set_drawing(false);
-		for (int i = 0; i < 900 && !b.past_boot(); i++) b.run_frame();
+		for (int i = 0; i < 900 && !b.past_boot(); i++) {
+			if (i % 30 == 0 && quitting()) return false;
+			b.run_frame();
+		}
 		if (!b.force_free_play()) break;
 	}
+	if (quitting()) return false;
 	// (both in, so neither is the computer's: no one moves once the round's begun)
 	frames(60);
 	frames(5, uint8_t(~0x10));
 	frames(8);
 	frames(5, uint8_t(~0x20));
 	for (int i = 0; i < 600 && !(scene() == SELECT && (backup()[IN] & 0x08) && (backup()[IN + 0x80] & 0x08)); i++) {
-		std::lock_guard<std::mutex> g(m);
-		if (quit) return false;
+		if (quitting()) return false;
 		frames(1);
 	}
 	if (scene() != SELECT) return false;
@@ -296,7 +302,9 @@ void Preview::open(model1::regions regions)
 		Impl &x = *d;
 		x.board = std::make_unique<model1>(std::move(*r));
 		if (!x.boot()) {
-			if (!x.quit) fprintf(stderr, "customize: no preview (the board didn't reach the select)\n");
+			bool quit_asked;
+			{ std::lock_guard<std::mutex> g(x.m); quit_asked = x.quit; }
+			if (!quit_asked) fprintf(stderr, "customize: no preview (the board didn't reach the select)\n");
 			state_ = State::failed;
 			return;
 		}

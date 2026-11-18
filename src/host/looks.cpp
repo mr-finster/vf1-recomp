@@ -1,5 +1,6 @@
 // Game > Customize's saved looks (looks.h)
 #include "looks.h"
+#include "safe_file.h"
 
 #include <algorithm>
 #include <cctype>
@@ -195,43 +196,56 @@ bool Book::load(const std::string &path)
 	return true;
 }
 
-void Book::save(const std::string &path) const
+bool Book::save(const std::string &path) const
 {
-	const std::string tmp = path + ".new";
-	FILE *f = fopen(tmp.c_str(), "w");
-	if (!f) return;
-	fprintf(f, "# Game > Customize's looks: each profile, its look worn by each fighter (active: Akira, Pai, Lau, Wolf, Jeffry,\n");
-	fprintf(f, "# Kage, Sarah, Jacky), and its looks (slot = fighter, slot, head, 8 parts (torso, upper arms, forearms, hands,\n");
-	fprintf(f, "# hips, thighs, shins, feet), 13 rows of moves (stance, punches, kicks, low attacks, throws, specials, jumping\n");
-	fprintf(f, "# attacks, dashes, dash attacks, rising attacks, lunges, back flips, pounces and down attacks: 0 own, 1-8 a\n");
-	fprintf(f, "# fighter's), voice, 5 colours (skin, hair, top, bottoms, shoes), name; rgb = fighter, slot, each colour's own:\n");
-	fprintf(f, "# RRGGBB or -; online = the fighter whose look goes online; random = 0 everything, 1 looks, 2 moves)\n");
-	fprintf(f, "player1 = %d\nplayer2 = %d\n", player[0], player[1]);
+	// (the whole file made first, then written once beside the old one, through to the disk, and swapped in: every
+	// step checked; on any failure the old file's left as it was and false said, the caller tells the player)
+	std::string text;
+	auto put = [&text](const char *fmt, auto... a) {
+		if constexpr (sizeof...(a) == 0) text += fmt;
+		else {
+			char buf[512];
+			const int n = snprintf(buf, sizeof buf, fmt, a...);
+			if (n > 0) text.append(buf, size_t(std::min(n, int(sizeof buf) - 1)));
+		}
+	};
+	put("# Game > Customize's looks: each profile, its look worn by each fighter (active: Akira, Pai, Lau, Wolf, Jeffry,\n");
+	put("# Kage, Sarah, Jacky), and its looks (slot = fighter, slot, head, 8 parts (torso, upper arms, forearms, hands,\n");
+	put("# hips, thighs, shins, feet), 13 rows of moves (stance, punches, kicks, low attacks, throws, specials, jumping\n");
+	put("# attacks, dashes, dash attacks, rising attacks, lunges, back flips, pounces and down attacks: 0 own, 1-8 a\n");
+	put("# fighter's), voice, 5 colours (skin, hair, top, bottoms, shoes), name; rgb = fighter, slot, each colour's own:\n");
+	put("# RRGGBB or -; online = the fighter whose look goes online; random = 0 everything, 1 looks, 2 moves)\n");
+	put("player1 = %d\nplayer2 = %d\n", player[0], player[1]);
 	for (const Profile &p : profiles) {
-		fprintf(f, "\nprofile = %s\nactive =", p.name.c_str());
-		for (uint8_t a : p.active) fprintf(f, " %d", a);
-		fprintf(f, "\n");
-		if (p.online >= 0) fprintf(f, "online = %d\n", p.online);
-		if (p.random_lock) fprintf(f, "random = %d\n", p.random_lock);
+		put("\nprofile = %s\nactive =", p.name.c_str());
+		for (uint8_t a : p.active) put(" %d", a);
+		put("\n");
+		if (p.online >= 0) put("online = %d\n", p.online);
+		if (p.random_lock) put("random = %d\n", p.random_lock);
 		for (int fi = 0; fi < FIGHTERS; fi++)
 			for (int si = 0; si < SLOTS; si++)
 				if (const Slot &s = p.slots[size_t(fi)][size_t(si)]; !(s == Slot{})) {
 					const Look &l = s.look;
-					fprintf(f, "slot = %d %d %d", fi, si, l.head);
-					for (uint8_t x : l.part) fprintf(f, " %d", x);
-					for (uint8_t r : l.row) fprintf(f, " %d", r);
-					fprintf(f, " %d", l.voice);
-					for (uint8_t c : l.colour) fprintf(f, " %d", c);
-					fprintf(f, " %s\n", s.name.c_str());
+					put("slot = %d %d %d", fi, si, l.head);
+					for (uint8_t x : l.part) put(" %d", x);
+					for (uint8_t r : l.row) put(" %d", r);
+					put(" %d", l.voice);
+					for (uint8_t c : l.colour) put(" %d", c);
+					put(" %s\n", s.name.c_str());
 					if (std::any_of(l.rgb.begin(), l.rgb.end(), [](uint32_t c) { return c != 0; })) {
-						fprintf(f, "rgb = %d %d", fi, si);
-						for (uint32_t c : l.rgb) c ? fprintf(f, " %06X", unsigned(c & 0xFFFFFF)) : fprintf(f, " -");
-						fprintf(f, "\n");
+						put("rgb = %d %d", fi, si);
+						for (uint32_t c : l.rgb) c ? put(" %06X", unsigned(c & 0xFFFFFF)) : put(" -");
+						put("\n");
 					}
 				}
 	}
-	fclose(f);
-	std::rename(tmp.c_str(), path.c_str());
+	const std::string tmp = path + ".new";
+	FILE *f = fopen(tmp.c_str(), "w");
+	if (!f) return false;
+	const bool written = fwrite(text.data(), 1, text.size(), f) == text.size();
+	const bool flushed = written && flush_to_disk(f);
+	if (fclose(f) != 0 || !flushed) { std::error_code ec; std::filesystem::remove(tmp, ec); return false; }
+	return replace_file(path, tmp);
 }
 
 std::array<Look, FIGHTERS> Book::worn_by(int pl) const
@@ -291,6 +305,7 @@ void moves_from_groups(Look &l, int count, const std::array<uint8_t, 3> &src, co
 void random_mix(Look &l, int fighter, int n, uint32_t seed)
 {
 	uint32_t x = seed * 2654435761u ^ 0x9e3779b9u;
+	if (!x) x = 1;   // (xorshift's one stuck state: seed 0x74597a89 made it 0, and the draws below never ended)
 	auto next = [&](uint32_t k) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return int(x % k); };
 	n = std::clamp(n, 1, 3);
 	int who[3];

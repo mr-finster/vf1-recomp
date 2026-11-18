@@ -193,6 +193,11 @@ std::vector<uint8_t> watch_blob_looks(const std::vector<uint8_t> &blob, const st
 	return watch_blob(b, guest);
 }
 
+std::vector<uint8_t> watch_start(const Adapter &a, const std::vector<uint8_t> &blob, const std::string &guest_extra)
+{
+	return a.looks_worn ? watch_blob_looks(blob, a.extras[0], a.extras[1]) : watch_blob(blob, release_form(guest_extra));
+}
+
 bool watch_parts(const std::vector<uint8_t> &w, std::vector<uint8_t> &blob, std::string fighters[2])
 {
 	constexpr size_t FIXED = 4 + BACKUP_SIZE + 2 * N_ASSIGN + 4 + 1;   // (start_blob's, before the host's fighter)
@@ -366,6 +371,7 @@ bool Adapter::begin(const std::vector<uint8_t> &given)
 		extras[p] = x;
 	}
 	const bool custom = look_fighter[0] >= 0 || look_fighter[1] >= 0;
+	looks_worn = looks_match && custom;
 	const bool random = !fighters[0].empty() || !fighters[1].empty() || custom;
 	// (a seed's fighter: every seed's name made now, before the boot, as a named fighter's own side does at the
 	// start (fighter_extra), so the VS screen names it, fighter_words; the board as it was after)

@@ -94,6 +94,12 @@ std::vector<uint8_t> watch_blob(const std::vector<uint8_t> &blob, const std::str
 // (a match with looks: the host's own extra in the blob's place for it, so a watcher (only a Customize build: the
 // match's terms say "+looks") has both; the session's blob has its release form)
 std::vector<uint8_t> watch_blob_looks(const std::vector<uint8_t> &blob, const std::string &host_extra, const std::string &guest_fighter);
+// The watchers' start for a match (Online::feed_begin's, vf1net's): Customize's form (watch_blob_looks, the lobby told
+// "+looks3", a release's game refused) only when a look's worn by either side; otherwise a release's (watch_blob, the
+// guest's extra's release form), which a release's game watches: two Customize builds with no look worn play a
+// release's game
+class Adapter;
+std::vector<uint8_t> watch_start(const Adapter &a, const std::vector<uint8_t> &blob, const std::string &guest_extra);
 bool watch_parts(const std::vector<uint8_t> &watch, std::vector<uint8_t> &blob, std::string fighters[2]);
 
 // The room at a save state's start for the coroutine's stack (its bytes, then the board's state): VF1's is a few
@@ -294,6 +300,7 @@ public:
 	bool no_random = false;
 	bool refused_random = false;   // (begin refused a fighter for no_random: said in the log)
 	bool looks_match = false;   // (begin's: both sides' extras Customize's: each one's look worn)
+	bool looks_worn = false;    // (begin's: a looks_match where a look's worn, either side: watch_start's Customize form)
 	std::string extras[2];      // (begin's: each player's extra as the match plays it: a look's only in a looks_match)
 	bool hosting = false;
 	std::vector<uint8_t> host_blob();   // (start_blob with this side's fighter and a fresh seed)
