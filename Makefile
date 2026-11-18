@@ -300,6 +300,11 @@ $(BIN)/customtest: $(call objs,tools/customtest.cpp src/host/looks.cpp src/rt/re
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
+# movelist: Game > Customize's move lists found on the game (tools/movelist.cpp): each fighter's commands' inputs, verified
+$(BIN)/movelist: $(call objs,tools/movelist.cpp src/host/looks.cpp src/rt/rec_table_none.cpp $(CORE) $(MACHINE) $(SOUND) $(RT) $(NATIVE)) $(SLJIT_OBJ) $(MUSASHI_OBJ) $(Z80_OBJ) $(patsubst %.S,$(OBJ)/%.o,$(CORO_ASM))
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
+
 # previewtest: Game > Customize's preview (src/host/customise_preview.h) on its own: looks shown, each one's time to show
 $(BIN)/previewtest: $(call objs,tools/previewtest.cpp src/host/customise_preview.cpp src/host/looks.cpp src/rt/rec_table_none.cpp $(CORE) $(MACHINE) $(SOUND) $(RT) $(NATIVE)) $(SLJIT_OBJ) $(MUSASHI_OBJ) $(Z80_OBJ) $(patsubst %.S,$(OBJ)/%.o,$(CORO_ASM))
 	@mkdir -p $(dir $@)

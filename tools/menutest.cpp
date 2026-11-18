@@ -13,6 +13,7 @@
 #include "../src/host/vf1_netplay.h"
 #include "../src/host/png.h"
 #include "../src/host/customise.h"
+#include "../src/host/customise_moves.h"
 #include "../src/host/looks_model.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -2233,6 +2234,63 @@ int main(int argc, char **argv)
 				check(same && fits, ("Random, the looks only, " + std::string(looks::fighter_name(gf)) + " on " + looks::fighter_name(gs) +
 				                     "'s stance (their own torso too big or small for it): the moves never changed, every torso one the frame takes, 300 times").c_str());
 			}
+		}
+		// a row's list (A on it): Wolf's throws, a line each (its inputs, its plain name, what it does), the list's
+		// fighter turned with Left / Right as the row's, B / Esc back to the row; the longest row's list too
+		{
+			const size_t depth = gm.depth();
+			gm.close();
+			gm.open(root());
+			customise::test_show(3, 4, 0);   // (Wolf, Moves)
+			book.profiles[0].worn(3) = looks::Look{};
+			looks::Look &wolf = book.profiles[0].worn(3);
+			gm.push(customise::page(cu));
+			key(SDL_SCANCODE_RIGHT);   // (into the panel: the preset)
+			for (int i = 0; i < 1 + looks::R_THROWS; i++) key(SDL_SCANCODE_DOWN);
+			key(SDL_SCANCODE_RETURN);
+			const auto count = [](int who, int row) {
+				int n = 0;
+				for (const customise_moves::Entry &e : customise_moves::MOVES[who]) n += e.move.row == row;
+				return n;
+			};
+			check(customise::test_list() == looks::R_THROWS, "A on Throws: its list, Wolf's throws, the first selected");
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_list.png", w, h);
+			int n = 0;
+			for (const std::string &x : gm.clashes())
+				if (x.rfind("#.cu-fade over", 0) && x.rfind("#.cu-swatch over", 0) && x.rfind("#.cu-shade", 0)) { check(false, ("customize_moves_list.png: " + x).c_str()); n++; }
+			if (!n) printf("ok   customize_moves_list.png: no words over others\n");
+			for (int i = 0; i < count(3, looks::R_THROWS) + 2; i++) key(SDL_SCANCODE_DOWN);   // (past its end: stays on its last)
+			check(customise::test_list() == looks::R_THROWS, "Down past the list's end: still the list");
+			for (int i = 0; i < count(3, looks::R_THROWS) + 2; i++) key(SDL_SCANCODE_UP);   // (up to its fighter)
+			key(SDL_SCANCODE_LEFT);
+			check(wolf.row[looks::R_THROWS] == 3 && customise::test_list() == looks::R_THROWS, "Left on the list's fighter: Lau's throws, worn as the row's, the list still open");
+			key(SDL_SCANCODE_RIGHT);
+			check(wolf.as_made(), "Right: Wolf's own again");
+			key(SDL_SCANCODE_ESCAPE);
+			check(customise::test_list() < 0 && gm.depth() == depth, "Esc: back to the rows, still in Customize");
+			// (the longest of Wolf's rows: its list drawn shorter, every line in the panel)
+			int longest = 0;
+			for (int k = 0; k < looks::MOVE_ROWS; k++) if (count(3, k) > count(3, longest)) longest = k;
+			gm.close();
+			gm.open(root());
+			customise::test_show(3, 4, 0);
+			book.profiles[0].worn(3) = looks::Look{};
+			gm.push(customise::page(cu));
+			key(SDL_SCANCODE_RIGHT);
+			for (int i = 0; i < 1 + longest; i++) key(SDL_SCANCODE_DOWN);
+			pad(SDL_GAMEPAD_BUTTON_SOUTH);
+			check(customise::test_list() == longest, ("A (the pad's) on the longest row (" + std::to_string(count(3, longest)) + " moves): its list").c_str());
+			for (int i = 0; i < count(3, longest); i++) key(SDL_SCANCODE_DOWN);   // (its last)
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_list_long.png", w, h);
+			n = 0;
+			for (const std::string &x : gm.clashes())
+				if (x.rfind("#.cu-fade over", 0) && x.rfind("#.cu-swatch over", 0) && x.rfind("#.cu-shade", 0)) { check(false, ("customize_moves_list_long.png: " + x).c_str()); n++; }
+			if (!n) printf("ok   customize_moves_list_long.png: no words over others\n");
+			pad(SDL_GAMEPAD_BUTTON_EAST);
+			check(customise::test_list() < 0, "B (the pad's): back to the rows");
+			book.profiles[0].worn(3) = looks::Look{};
 		}
 		{   // (the moves' panel: the preset turned, a row turned and taken off, a random mix, the stance's frames)
 			gm.close();

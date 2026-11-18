@@ -57,6 +57,9 @@ struct Preview::Impl
 	std::vector<Preview::Step> demo_steps;   // (asked for: under m)
 	bool demo_opponent = false;
 	int demo_prelude = 0;
+	uint8_t demo_other = 0;     // (the other's input held all through: a crouching other's)
+	unsigned demo_expect = 0;   // (the move the fighter must come out with, checked unseen first: 0 none)
+	std::atomic<int> demo_state{ 0 };   // (demo_status: 0 none asked, 1 checking, 2 shown, 3 not shown)
 	float demo_safe[6] = {};
 	uint64_t demo_gen = 0;
 	std::atomic<bool> demo_on{ false }, demo_side{ false };   // (a demonstration running; side: a throw's, from the side, both fighters framed)
@@ -371,20 +374,26 @@ bool Preview::demo_measured(float out[6])
 	return true;
 }
 
-void Preview::demo(const std::vector<Step> &steps, bool opponent, int prelude, const float *safe)
+void Preview::demo(const std::vector<Step> &steps, bool opponent, int prelude, const float *safe, uint8_t other, unsigned expect)
 {
 	std::lock_guard<std::mutex> g(d->m);
-	const bool same = steps.size() == d->demo_steps.size() && opponent == d->demo_opponent && prelude == d->demo_prelude &&
+	const bool same = steps.size() == d->demo_steps.size() && opponent == d->demo_opponent && prelude == d->demo_prelude && other == d->demo_other &&
+	                  expect == d->demo_expect &&
 	                  std::equal(steps.begin(), steps.end(), d->demo_steps.begin(), [](const Step &a, const Step &b) { return a.in == b.in && a.frames == b.frames; });
 	if (same) return;
 	d->demo_steps = steps;
 	d->demo_opponent = opponent;
 	d->demo_prelude = prelude;
+	d->demo_other = other;
+	d->demo_expect = expect;
+	d->demo_state = steps.empty() ? 0 : expect ? 1 : 2;
 	d->told_any = false;
 	d->demo_asked = clk::now();
 	for (int j = 0; j < 6; j++) d->demo_safe[j] = safe ? safe[j] : (j < 3 ? -1.5f : 1.5f) + (j == 1 ? 1.5f : j == 4 ? 1.2f : 0.0f);
 	d->demo_gen++;
 }
+
+int Preview::demo_status() const { return d->demo_state.load(); }
 
 void Preview::hold(bool on)
 {
@@ -486,10 +495,14 @@ void Preview::Impl::loop()
 		const auto t_load = clk::now();
 		int ran = 0;
 		// (at the Ready save: the same fighter, costume and stage, and the same head and stance (the frame the animation's
-		// made for: its loading sets the skeleton up, the head's neck and strands too); else the replay)
+		// made for: its loading sets the skeleton up, the head's neck and strands too), the same throws and specials (their
+		// special commands' list is the round's own from its start: put on at the Ready save, a throw or special of the
+		// list before didn't come out (previewtest VF_MOVE_CHECK=borrow); else the replay)
 		const bool fast_path = !no_fast && !s_ready.empty() && fighter == ready_fighter && costume == ready_costume && stage == ready_stage
 		                       && look.head == ready_look.head
 		                       && looks::row_fighter(look, fighter, looks::R_STANCE) == looks::row_fighter(ready_look, fighter, looks::R_STANCE)
+		                       && looks::row_fighter(look, fighter, looks::R_THROWS) == looks::row_fighter(ready_look, fighter, looks::R_THROWS)
+		                       && looks::row_fighter(look, fighter, looks::R_SPECIALS) == looks::row_fighter(ready_look, fighter, looks::R_SPECIALS)
 		                       && put_on_ready(built);
 		if (!fast_path) {
 			ran = replay();
@@ -566,6 +579,9 @@ void Preview::Impl::loop()
 		std::vector<Preview::Step> steps;
 		bool opponent = false;
 		int prelude = 0;
+		uint8_t other_in = 0;
+		unsigned expect = 0;
+		std::map<uint64_t, bool> checked;   // (each move's demonstration checked once for this look: it came out or not)
 		uint64_t demo_seen = 0;
 		bool measure = false;
 		clk::time_point demo_shown_at = clk::now();
@@ -588,10 +604,36 @@ void Preview::Impl::loop()
 					steps = demo_steps;
 					opponent = demo_opponent;
 					prelude = demo_prelude;
+					other_in = demo_other;
+					expect = demo_expect;
 					demo_len = 0;
 					for (const Preview::Step &st : steps) demo_len += st.frames;
 					if (!steps.empty()) demo_len += DEMO_REST;
 					demo_t = 0;
+					if (!steps.empty() && expect) {   // (a move of a list: its first run unseen, as fast as it goes; shown only if it came out)
+						uint64_t key = uint64_t(expect) * 0x9e3779b97f4a7c15ull ^ uint64_t(other_in) << 40 ^ uint64_t(prelude) << 20;
+						for (const Preview::Step &st : steps) key = (key ^ (uint64_t(st.in) << 16 | uint64_t(st.frames))) * 1099511628211ull;
+						auto c = checked.find(key);
+						if (c == checked.end()) {
+							b.load_state(s_ready.data(), s_ready.size());
+							b.set_drawing(false);
+							bool out = false;
+							for (int t = 0, at = 0; t < demo_len && !out; t++) {
+								uint8_t in = 0;
+								at = t;
+								for (const Preview::Step &st : steps) { if (at < st.frames) { in = st.in; break; } at -= st.frames; }
+								if (shown == 1 && (in & 0xc0) && (in & 0xc0) != 0xc0) in ^= 0xc0;
+								frames(1, 0xff, shown == 0 ? uint8_t(~in) : uint8_t(~other_in), shown == 1 ? uint8_t(~in) : uint8_t(~other_in));
+								const uint32_t o = 0x6c8 + 0x1800 * uint32_t(shown);
+								out = unsigned(backup()[o] | backup()[o + 1] << 8) == expect;
+							}
+							b.set_drawing(true);
+							c = checked.emplace(key, out).first;
+							if (getenv("VF_TEST_LOG")) fprintf(stderr, "(test) preview demo: move %03x checked unseen: %s\n", expect, out ? "it came out" : "it didn't: not shown");
+						}
+						demo_state = c->second ? 2 : 3;
+						if (!c->second) steps.clear(), demo_len = 0;
+					}
 					if (was || !steps.empty()) b.load_state(s_ready.data(), s_ready.size()), fwd_known = false;   // (from the round's start, or back to it)
 					env_now = env_seen = Box{};
 					cam_snap = true;
@@ -622,6 +664,19 @@ void Preview::Impl::loop()
 					env_seen.add(lo, hi);
 					s_demo.clear();
 					measured = false;
+					if (prelude > 0) {   // (its set-up (a walk in, the other knocked down or turned) run unseen: the move shown from its start)
+						b.set_drawing(false);
+						for (int t = 0; t < prelude; t++) {
+							work()[CLOCK] = uint8_t(ROUND_START & 0xff);
+							work()[CLOCK + 1] = uint8_t(ROUND_START >> 8);
+							const uint8_t pin = input_at(t);
+							frames(1, 0xff, shown == 0 ? uint8_t(~pin) : uint8_t(~other_in), shown == 1 ? uint8_t(~pin) : uint8_t(~other_in));
+						}
+						b.set_drawing(true);
+						b.save_state(s_demo);
+						demo_t = prelude;
+						fwd_known = false;
+					}
 				}
 				env_now = Box{};
 				cam_snap = true;
@@ -676,7 +731,8 @@ void Preview::Impl::loop()
 				}
 			}
 			if (!steps.empty()) demo_t++;
-			frames(1, 0xff, shown == 0 ? uint8_t(~in) : 0xff, shown == 1 ? uint8_t(~in) : 0xff);
+			const uint8_t held_other = steps.empty() ? 0 : other_in;
+			frames(1, 0xff, shown == 0 ? uint8_t(~in) : uint8_t(~held_other), shown == 1 ? uint8_t(~in) : uint8_t(~held_other));
 			// (the first two: the free camera's anchor found, its pose then the preview's)
 			if (++shown_frames < 3 || !b.free_cam_shown()) { next = clk::now(); continue; }
 			{

@@ -2857,6 +2857,13 @@ int main(int argc, char **argv)
 		for (const auto &x : steps) st.push_back({ x.in, x.frames });
 		preview->demo(st, opponent, prelude, safe);
 	};
+	cu.demo_move = [&](const std::vector<customise::Host::DemoStep> &steps, bool opponent, int prelude, const float *safe, uint8_t other, unsigned expect) {
+		if (!preview) return;
+		std::vector<customise_preview::Preview::Step> st;
+		for (const auto &x : steps) st.push_back({ x.in, x.frames });
+		preview->demo(st, opponent, prelude, safe, other, expect);
+	};
+	cu.demo_status = [&] { return preview ? preview->demo_status() : 0; };
 	cu.camera = [&](float yaw, float d, float h) {   // (nearer than 1.6: the picture enlarged instead, moved up or down by the height)
 		preview_zoom = d < 1.6f ? 1.6f / d : 1;
 		preview_pan = h;

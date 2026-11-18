@@ -38,6 +38,10 @@ struct Host
 	// frames), the other fighter drawn for a throw; none: standing)
 	using DemoStep = customise_demo::Step;
 	std::function<void(const std::vector<DemoStep> &steps, bool opponent, int prelude, const float *safe)> demo;   // (prelude: the first run's alone; safe: customise_demo.h's SAFE)
+	// (one move of a row's list: the other's input held all through, the move number that must come out (checked unseen
+	// first); its status: 1 checking, 2 shown, 3 it didn't come out: none shown)
+	std::function<void(const std::vector<DemoStep> &steps, bool opponent, int prelude, const float *safe, uint8_t other, unsigned expect)> demo_move;
+	std::function<int()> demo_status;
 	// (the restart the looks need (main.cpp's: the game's Random fighter machinery on for the first look worn, off when
 	// the last's taken off), due: restart_due's; a quiet line under the info bar while one is, not the toast)
 	std::function<int()> restart_due;
@@ -61,5 +65,7 @@ void test_show(int fighter, int category, int tab);
 // (tests: a clipboard of the screen's own, set and read: Ctrl+C / Ctrl+V and Options' Copy / Paste use it)
 void test_clipboard(const std::string &text);
 std::string test_clipboard();
+// (tests: the moves row whose list is open (A on the row), -1 the rows)
+int test_list();
 
 } // namespace customise

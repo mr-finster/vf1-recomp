@@ -205,3 +205,17 @@
 /* under Throws: an input the specials' fighter has for a special instead */
 .cu-mrnote { display: block; height: 13dp; line-height: 12dp; margin-top: -1dp; padding-left: 158dp; font-size: 12dp; font-weight: 600; color: #d8b54a; white-space: nowrap; overflow: hidden; }
 .cu-mrnote .cu-keys { font-size: 11dp; color: #d8b54a; }
+/* a moves row's list (A on the row): every move a line, its inputs (grey), its plain name, what it does (small, grey);
+   one the picture can't show dimmed, "no demo" for its tags. 13 lines fit; a longer list draws them shorter */
+.cu-mline .cu-mlkeys { position: absolute; left: 6dp; top: 0; width: 100dp; line-height: 21dp; font-family: "JetBrains Mono"; font-size: 12dp; color: #8a93c4; white-space: nowrap; overflow: hidden; }
+.cu-mline .cu-mlname { position: absolute; left: 110dp; right: 120dp; top: 0; line-height: 21dp; font-size: 15dp; font-weight: 600; color: #d8ddf5; white-space: nowrap; overflow: hidden; }
+.cu-mline .cu-mltags { position: absolute; right: 4dp; top: 0; width: 114dp; line-height: 21dp; font-size: 12dp; font-weight: 600; color: #7f89b8; text-align: right; white-space: nowrap; overflow: hidden; }
+.cu-ml.tight .cu-mline { height: 17dp; }
+.cu-ml.tight .cu-mline .cu-mlkeys, .cu-ml.tight .cu-mline .cu-mlname, .cu-ml.tight .cu-mline .cu-mltags { line-height: 17dp; }
+.cu-ml.tight .cu-mline .cu-mlname { font-size: 14dp; }
+.cu-ml.tight .cu-mline .cu-mlkeys, .cu-ml.tight .cu-mline .cu-mltags { font-size: 11dp; }
+.cu-mline.nodemo .cu-mlname, .cu-mline.nodemo .cu-mlkeys, .cu-mline.nodemo .cu-mltags { color: #4c5379; }
+.cu .cu-mline.selected .cu-mlname { color: #ffffff; }
+.cu .cu-mline.selected .cu-mlkeys, .cu .cu-mline.selected .cu-mltags { color: #b8c0e6; }
+.cu .cu-mline.nodemo.selected .cu-mlname { color: #8a93c4; }
+.cu .cu-mline.nodemo.selected .cu-mlkeys, .cu .cu-mline.nodemo.selected .cu-mltags { color: #6f79a8; }

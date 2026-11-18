@@ -4,6 +4,7 @@
 //   previewtest <regions dir> <out dir> [code ...]   (looks' share codes: each shown in turn; default a few)
 #include "../src/host/customise_preview.h"
 #include "../src/host/customise_demo.h"
+#include "../src/host/customise_moves.h"
 #include "../src/host/regions.h"
 #include "../src/host/png.h"
 #include <chrono>
@@ -167,6 +168,51 @@ int main(int argc, char **argv)
 			}
 		}
 		return bad ? 1 : 0;
+	}
+	// VF_MOVE_CHECK=1: every move of every fighter's lists (customise_moves.h) as the screen asks for it (customise_demo::
+	// move_demo, the move's number expected): checked unseen by the preview, shown or not, counted a fighter at a time;
+	// =borrow: each fighter wearing each other's throws and specials too (a list of a row from another fighter)
+	if (const char *mc = getenv("VF_MOVE_CHECK")) {
+		pv.unpaced(true);
+		const bool borrow = std::string(mc) == "borrow";
+		std::vector<uint32_t> px;
+		int w = 0, h = 0, total_ok = 0, total = 0;
+		for (int f = 0; f < looks::FIGHTERS; f++)
+			for (int src = 0; src < looks::FIGHTERS; src++) {
+				if (src != f && !borrow) continue;
+				looks::Look l;
+				if (src != f) l.row[looks::R_THROWS] = l.row[looks::R_SPECIALS] = uint8_t(src + 1);
+				const uint64_t gen = pv.want(f, 0, l);
+				if (!wait_for(gen, px, w, h)) { fprintf(stderr, "previewtest: fighter %d never showed\n", f); return 1; }
+				int ok = 0, n = 0, none = 0;
+				std::string failed;
+				for (const customise_moves::Entry &e : customise_moves::MOVES[src]) {
+					if (src != f && e.move.row != looks::R_THROWS && e.move.row != looks::R_SPECIALS) continue;
+					bool opp = false;
+					int prelude = 0;
+					uint8_t other = 0;
+					const customise_demo::Steps st = customise_demo::move_demo(e.move, customise_moves::DOWN_PRELUDE[src], customise_moves::BEHIND_PRELUDE[src], opp, prelude, other);
+					if (st.empty()) { none++; continue; }
+					std::vector<customise_preview::Preview::Step> ps;
+					for (const auto &x : st) ps.push_back({ x.in, x.frames });
+					pv.demo(ps, opp, prelude, nullptr, other, e.number);
+					int stt = 1;
+					for (int i = 0; i < 60000 && (stt = pv.demo_status()) == 1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+					n++;
+					if (stt == 2) ok++;
+					else {
+						char t[24];
+						snprintf(t, sizeof t, " %d:%03x", e.move.row, unsigned(e.number));
+						failed += t;
+					}
+					pv.demo({}, false, 0, nullptr);
+				}
+				printf("%s%s%s: %d of %d demonstrated, the check passed (%d with no inputs: no demo)%s%s\n", looks::fighter_name(f), src != f ? " wearing " : "",
+				       src != f ? looks::fighter_name(src) : "", ok, n, none, failed.empty() ? "" : "; failed (row:move):", failed.c_str());
+				total_ok += ok, total += n;
+			}
+		printf("all: %d of %d passed the check\n", total_ok, total);
+		return total_ok == total ? 0 : 1;
 	}
 	// VF_DEMO_TABLE=1: every row's demonstration on each of the eight as made, unpaced, its measured box (customise_demo.h's
 	// SAFE: the most of the eight's, a margin round it, printed as its table); VF_DEMO_COSTUME=1 player 2's side

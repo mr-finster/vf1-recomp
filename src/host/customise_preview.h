@@ -50,8 +50,12 @@ public:
 	// follows the fighter (a throw's, the two), as near as keeps everything the demonstration does in the picture's box:
 	// shown at once, framed by `safe` (the row's box, customise_demo.h's SAFE: VF4's units, the fighter's frame), then
 	// eased to the look's own as its first run measures it. None: the round held at its start, as ever
+	// One move of a row's list (Customize's every move): `other` the other's input held all through (0x10: crouching),
+	// `expect` the move number the fighter shown must come out with: its first run played unseen first, and shown only if
+	// that move came out (demo_status: 1 checking, 2 shown, 3 it didn't: none shown, the round held at its start)
 	struct Step { uint8_t in; int frames; };
-	void demo(const std::vector<Step> &steps, bool opponent, int prelude = 0, const float *safe = nullptr);
+	void demo(const std::vector<Step> &steps, bool opponent, int prelude = 0, const float *safe = nullptr, uint8_t other = 0, unsigned expect = 0);
+	int demo_status() const;
 	// (tests: the demonstration's measured box, VF4's units in the fighter's frame (lo forward, up, right, hi ...): false
 	// till its first run's done; run unpaced, as fast as it goes)
 	bool demo_measured(float out[6]);
