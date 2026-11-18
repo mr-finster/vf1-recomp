@@ -943,7 +943,7 @@ T(CU_D_LUNGE, "{fighter}'s lunges {keys}")
 T(CU_D_FLIP, "{fighter}'s flip back {keys}")
 T(CU_D_DOWN, "{fighter}'s attacks on an opponent on the floor {keys}")
 T(CU_MV_BEHIND, "and P+G from behind")   // after a fighter's throws: they have throws from behind too
-T(CU_MV_GIVES_WAY, "{keys} is {fighter}'s special here")   // a throw's input that the specials row's fighter uses for a special
+T(CU_MV_GIVES_WAY, "{keys}: {fighter}'s special")   // a throw's input that the specials row's fighter uses for a special
 T(CU_MV_SAME_AS, "the same as {fighter}'s own")   // a row whose moves are the fighter's own already
 T(CU_MV_YOURS, "Your moveset")   // the heading over the moves' rows
 T(CU_MV_OWN_OF, "{fighter}'s own")   // the moves' top row: the fighter's own moveset

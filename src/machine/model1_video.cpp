@@ -2437,9 +2437,13 @@ void model1::free_cam_frame()
 			if ((sc.have_pl[k] = m_pl_seen[k])) {
 				for (int j = 0; j < 3; j++) sc.pl[k][j] = R[0][j] * (m_pl_view[k][0] - t[0]) + R[1][j] * (m_pl_view[k][1] - t[1]) + R[2][j] * (m_pl_view[k][2] - t[2]);
 				sc.pl_lo[k] = 1e30, sc.pl_hi[k] = -1e30;
+				for (int j = 0; j < 3; j++) sc.pl_min[k][j] = 1e30, sc.pl_max[k][j] = -1e30;
 				for (const auto &b : own[k]) {
-					const double y = R[0][1] * (b[0] - t[0]) + R[1][1] * (b[1] - t[1]) + R[2][1] * (b[2] - t[2]);
-					sc.pl_lo[k] = std::min(sc.pl_lo[k], y), sc.pl_hi[k] = std::max(sc.pl_hi[k], y);
+					for (int j = 0; j < 3; j++) {
+						const double v = R[0][j] * (b[0] - t[0]) + R[1][j] * (b[1] - t[1]) + R[2][j] * (b[2] - t[2]);
+						sc.pl_min[k][j] = std::min(sc.pl_min[k][j], v), sc.pl_max[k][j] = std::max(sc.pl_max[k][j], v);
+					}
+					sc.pl_lo[k] = sc.pl_min[k][1], sc.pl_hi[k] = sc.pl_max[k][1];
 				}
 			}
 		sc.reset = was_reset;

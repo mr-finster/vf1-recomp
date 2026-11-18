@@ -6,6 +6,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <thread>
 
@@ -23,8 +24,11 @@ constexpr double FRAME_HZ = 57.524;   // (the board's: model1.h)
 constexpr float PI = 3.14159265f;
 constexpr double MIDDLE = 0.85;       // (the point looked at: a fighter's whole body's middle, up from their floor, VF4's units)
 constexpr int DEMO_REST = 50;         // (a demonstration's rest after its inputs, before it starts again)
-constexpr float DEMO_SIDE_YAW = 160, DEMO_SIDE_DIST = 3.6f;   // (a throw's: from the fighter's left, a little in front, further back)
-constexpr float DEMO_DIST = 3.4f;     // (any other's: further back, a dash or a jump kept in the picture)
+// (a demonstration's view: a throw's from the fighter's left, a little in front, looking down a little; the box round
+// what the fighters do (their models' places over its first run, a guess meanwhile: their start, wide), these margins
+// round it in VF4's units, all of it kept inside the picture's box)
+constexpr double DEMO_SIDE_YAW = 160, DEMO_SIDE_PITCH = -12, DEMO_PITCH = -4;
+constexpr double DEMO_SIDE_M = 0.3, DEMO_TOP_M = 0.35, DEMO_GUESS_FWD = 1.6, DEMO_GUESS_SIDE = 0.9, DEMO_GUESS_TOP = 2.7;
 } // namespace
 
 struct Preview::Impl
@@ -51,10 +55,22 @@ struct Preview::Impl
 	std::atomic<bool> hide_all{ false };
 	std::vector<Preview::Step> demo_steps;   // (asked for: under m)
 	bool demo_opponent = false;
+	int demo_prelude = 0;
 	uint64_t demo_gen = 0;
-	std::atomic<bool> demo_on{ false }, demo_side{ false };   // (side: a throw's, seen from the side, further back: both fighters)   // (a demonstration running: the camera keeps the fighter's forward as the round started)
-	double fwd[2] = { 0, 1 };
+	std::atomic<bool> demo_on{ false }, demo_side{ false };   // (a demonstration running; side: a throw's, from the side, both fighters framed)
+	double fwd[2] = { 0, 1 };   // (the camera keeps the fighter's forward as the round started)
 	bool fwd_known = false;
+	// (a demonstration's framing: the box round the fighters' models seen this run and in the runs before (the world's,
+	// lo and hi), the camera's point and distance eased toward the box's fit; snap: the first picture's taken at once)
+	struct Box { double lo[3] = { 1e30, 1e30, 1e30 }, hi[3] = { -1e30, -1e30, -1e30 }; bool any = false;
+	             void add(const double *a, const double *b) { for (int j = 0; j < 3; j++) lo[j] = std::min(lo[j], a[j]), hi[j] = std::max(hi[j], b[j]); any = true; } };
+	Box env_now, env_seen;
+	struct Measured { Box box; std::vector<uint8_t> start; };
+	std::map<uint64_t, Measured> boxes;   // (each demonstration's measured box and start, for the look shown: a row come back to at once)
+	std::vector<uint8_t> s_demo;   // (where a demonstration starts each run: the round's start, or after its prelude (a throw's walk in))
+	double cam_at[3] = { 0, 0, 0 }, cam_r = 0;
+	bool cam_snap = true;
+	std::atomic<float> half_w{ 0.45f }, half_h{ 0.8f };
 	int log_left = 0;         // (tests: the camera's numbers logged for a change's first pictures)
 	std::vector<uint8_t> s_select, s_ready;
 	int shown = 0;            // (the player shown: 0 costume A's, 1 B's)
@@ -75,6 +91,79 @@ struct Preview::Impl
 	}
 	bool boot();
 	void loop();
+	// A demonstration's camera: the box round what's done in it (the fighter shown, a throw's both), with margins, its
+	// middle looked at from the view's angle (the player's turn; a throw's from the side, higher), as near as keeps every
+	// corner inside the picture's box (half_w, half_h round where across and down put it); eased there from the last
+	void demo_aim(model1::free_cam_pose &pose, const model1::free_cam_scene &sc, double fx, double fz, double bx, double bz, double sd)
+	{
+		// (followed: the fighter's middle (a throw's, the two's), the floor's height; the box round their models' places
+		// from there, over the demonstration: framed the same however far a move takes them)
+		const bool both = demo_side;
+		if (!sc.have_pl[shown] || (both && !sc.have_pl[shown ^ 1])) return;
+		double c[3] = { sc.pl[shown][0], 0, sc.pl[shown][2] };
+		if (both) c[0] = (c[0] + sc.pl[shown ^ 1][0]) / 2, c[2] = (c[2] + sc.pl[shown ^ 1][2]) / 2;
+		for (int k = 0; k < 2; k++)
+			if (k == shown || both) {
+				const double lo[3] = { sc.pl_min[k][0] - c[0], sc.pl_min[k][1], sc.pl_min[k][2] - c[2] }, hi[3] = { sc.pl_max[k][0] - c[0], sc.pl_max[k][1], sc.pl_max[k][2] - c[2] };
+				env_now.add(lo, hi);
+			}
+		Box box = env_seen;
+		box.add(env_now.lo, env_now.hi);
+		if (!env_seen.any)   // (its first run, measuring cut short: wide, till the box is known)
+			for (double fw : { -DEMO_GUESS_FWD, DEMO_GUESS_FWD })
+				for (double g : { -DEMO_GUESS_SIDE, DEMO_GUESS_SIDE }) {
+					const double q[3] = { units * (fw * fx + g * bx), 0, units * (fw * fz + g * bz) }, t[3] = { q[0], DEMO_GUESS_TOP * units, q[2] };
+					box.add(q, t);
+				}
+		for (int j : { 0, 2 }) box.lo[j] -= DEMO_SIDE_M * units, box.hi[j] += DEMO_SIDE_M * units;
+		box.lo[1] = std::min(box.lo[1], 0.0);
+		box.hi[1] += DEMO_TOP_M * units;
+		const double P[3] = { c[0] + (box.lo[0] + box.hi[0]) / 2, (box.lo[1] + box.hi[1]) / 2, c[2] + (box.lo[2] + box.hi[2]) / 2 };
+		for (int j : { 0, 2 }) box.lo[j] += c[j], box.hi[j] += c[j];
+		const double a = (both ? DEMO_SIDE_YAW : yaw.load()) * PI / 180, p = (both ? DEMO_SIDE_PITCH : DEMO_PITCH) * PI / 180;
+		const double vx = -(std::sin(a) * fx + std::cos(a) * bx), vz = -(std::sin(a) * fz + std::cos(a) * bz);   // (the look, level)
+		const double f[3] = { vx * std::cos(p), std::sin(p), vz * std::cos(p) }, rt[3] = { sd * vz, 0, -sd * vx }, up[3] = { -vx * std::sin(p), std::cos(p), -vz * std::sin(p) };
+		const double zx = board->free_cam_zoom(0), zy = board->free_cam_zoom(1);
+		if (zx <= 0 || zy <= 0) return;
+		const double ax = board->free_cam_axis(0), ay = board->free_cam_axis(1);
+		const double tx = side.load() * board->arcade_width() / 2.0, ty = down.load() * model1::SCREEN_H / 2.0;
+		const double HX = half_w.load() * board->arcade_width() / 2.0, HY = half_h.load() * model1::SCREEN_H / 2.0;
+		auto eye_of = [&](const double *at, double r, double *e) {
+			const double sx = (ax - tx) * r / zx, sy = (ay - ty) * r / zy;
+			for (int j = 0; j < 3; j++) e[j] = at[j] - r * f[j] + rt[j] * sx - up[j] * sy;
+		};
+		auto fits = [&](double r) {
+			double e[3];
+			eye_of(P, r, e);
+			for (int c = 0; c < 8; c++) {
+				const double X[3] = { c & 1 ? box.hi[0] : box.lo[0], c & 2 ? box.hi[1] : box.lo[1], c & 4 ? box.hi[2] : box.lo[2] };
+				const double d[3] = { X[0] - e[0], X[1] - e[1], X[2] - e[2] };
+				const double zf = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+				if (zf < 0.2 * units) return false;
+				const double px = ax + zx * (d[0] * rt[0] + d[2] * rt[2]) / zf, py = ay - zy * (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / zf;
+				if (std::fabs(px - tx) > HX || std::fabs(py - ty) > HY) return false;
+			}
+			return true;
+		};
+		double lo = 1.0 * units, hi = 14.0 * units;
+		for (int i = 0; i < 28; i++) { const double m = (lo + hi) / 2; (fits(m) ? hi : lo) = m; }
+		const double r = hi;
+		if (cam_snap) { for (int j = 0; j < 3; j++) cam_at[j] = P[j]; cam_r = r; cam_snap = false; }
+		else {
+			for (int j = 0; j < 3; j++) cam_at[j] += (P[j] - cam_at[j]) * 0.4;   // (following them, a little smoothed)
+			cam_r += (r - cam_r) * (r > cam_r ? 0.35 : 0.08);   // (out quickly, in slowly)
+		}
+		double e[3];
+		eye_of(cam_at, cam_r, e);
+		for (int j = 0; j < 3; j++) pose.pos[j] = e[j];
+		pose.yaw = std::atan2(vx, vz);
+		pose.pitch = p;
+		if (log_left > 0 && getenv("VF_TEST_LOG")) {
+			log_left--;
+			fprintf(stderr, "(test) preview demo: box %.2f..%.2f %.2f..%.2f %.2f..%.2f (%s), distance %.2f, the box %.2f x %.2f\n", box.lo[0], box.hi[0], box.lo[1], box.hi[1],
+			        box.lo[2], box.hi[2], env_seen.any ? "seen" : "a guess", r / units, half_w.load(), half_h.load());
+		}
+	}
 	// the free camera's pose each picture, round the player shown (the game's own camera's sweep left out)
 	void aim(model1::free_cam_pose &pose, const model1::free_cam_scene &sc)
 	{
@@ -98,8 +187,8 @@ struct Preview::Impl
 		// left (0), in front (90), their right (180); VF1's the mirror of it, from their right (0), so its 135 shows
 		// what VF4's does: the face and the chest, three-quarters from the front
 		const double sd = board->free_cam_mirrored() ? -1 : 1, bx = fz * sd, bz = -fx * sd;
-		const double a = (demo_side ? DEMO_SIDE_YAW : yaw.load()) * PI / 180;
-		const double r = (demo_side ? std::max(dist.load(), DEMO_SIDE_DIST) : demo_on ? std::max(dist.load(), DEMO_DIST) : dist.load()) * units;
+		if (demo_on) { demo_aim(pose, sc, fx, fz, bx, bz, sd); return; }
+		const double a = yaw.load() * PI / 180, r = dist.load() * units;
 		const double ex = r * (std::sin(a) * fx + std::cos(a) * bx), ez = r * (std::sin(a) * fz + std::cos(a) * bz);
 		const double vx = -ex / r, vz = -ez / r;      // (the look, level: the eye at the height it looks at)
 		const double rx = sd * vz, rz = -sd * vx;     // (the picture's right in the world: free_cam_move's)
@@ -226,18 +315,24 @@ uint64_t Preview::stage(int number)
 }
 
 void Preview::camera(float yaw, float distance, float) { d->yaw = yaw; d->dist = distance; }
-void Preview::across(float x, float down) { d->side = x, d->down = down; }
+void Preview::across(float x, float down, float half_w, float half_h)
+{
+	d->side = x, d->down = down;
+	if (half_w > 0) d->half_w = half_w;
+	if (half_h > 0) d->half_h = half_h;
+}
 void Preview::shape(float aspect) { d->want_aspect = aspect; }
 void Preview::hide_both(bool on) { d->hide_all = on; }
 
-void Preview::demo(const std::vector<Step> &steps, bool opponent)
+void Preview::demo(const std::vector<Step> &steps, bool opponent, int prelude)
 {
 	std::lock_guard<std::mutex> g(d->m);
-	const bool same = steps.size() == d->demo_steps.size() && opponent == d->demo_opponent &&
+	const bool same = steps.size() == d->demo_steps.size() && opponent == d->demo_opponent && prelude == d->demo_prelude &&
 	                  std::equal(steps.begin(), steps.end(), d->demo_steps.begin(), [](const Step &a, const Step &b) { return a.in == b.in && a.frames == b.frames; });
 	if (same) return;
 	d->demo_steps = steps;
 	d->demo_opponent = opponent;
+	d->demo_prelude = prelude;
 	d->demo_gen++;
 }
 
@@ -330,6 +425,10 @@ void Preview::Impl::loop()
 		if (changed) continue;
 		if (ran >= GAVE_UP) { p.state_ = State::failed; continue; }
 		b.save_state(s_ready);
+		fwd_known = false;
+		boxes.clear();
+		env_now = env_seen = Box{};
+		cam_snap = true;
 		// The showroom: the round held at its start (its clock kept from running: neither moves), drawn through the
 		// preview's own camera, the other fighter and its shadow not, the HUD off; over and over till something changes
 		b.set_drawing(true);
@@ -341,7 +440,9 @@ void Preview::Impl::loop()
 		// (a demonstration: from the round's start, the inputs, a rest, again; its own generation, so a new one starts over)
 		std::vector<Preview::Step> steps;
 		bool opponent = false;
+		int prelude = 0;
 		uint64_t demo_seen = 0;
+		bool measure = false;
 		int demo_t = 0, demo_len = 0;
 		for (;;) {
 			{
@@ -360,14 +461,73 @@ void Preview::Impl::loop()
 					const bool was = !steps.empty();
 					steps = demo_steps;
 					opponent = demo_opponent;
+					prelude = demo_prelude;
 					demo_len = 0;
 					for (const Preview::Step &st : steps) demo_len += st.frames;
 					if (!steps.empty()) demo_len += DEMO_REST;
 					demo_t = 0;
-					if (was || !steps.empty()) b.load_state(s_ready.data(), s_ready.size());   // (from the round's start, or back to it)
+					if (was || !steps.empty()) b.load_state(s_ready.data(), s_ready.size()), fwd_known = false;   // (from the round's start, or back to it)
+					env_now = env_seen = Box{};
+					cam_snap = true;
+					measure = !steps.empty();
 				}
 			}
-			if (!steps.empty() && demo_t >= demo_len) { b.load_state(s_ready.data(), s_ready.size()); demo_t = 0; }
+			auto input_at = [&](int t) {   // (the demonstration's input at its frame t, the shown player's way round)
+				uint8_t in = 0;
+				for (int i = 0; i < int(steps.size()); t -= steps[size_t(i)].frames, i++)
+					if (t < steps[size_t(i)].frames) { in = steps[size_t(i)].in; break; }
+				if (shown == 1 && (in & 0xc0) && (in & 0xc0) != 0xc0) in ^= 0xc0;   // (player 2 faces the other way)
+				return in;
+			};
+			uint64_t demo_key = 1469598103934665603ull;   // (the demonstration's: its steps, whether both are drawn)
+			for (const Preview::Step &st : steps) demo_key = (demo_key ^ (uint64_t(st.in) << 16 | uint64_t(st.frames))) * 1099511628211ull;
+			demo_key ^= uint64_t(opponent) | uint64_t(prelude) << 1;
+			if (measure && boxes.count(demo_key)) {
+				measure = false;
+				env_seen = boxes[demo_key].box;
+				s_demo = boxes[demo_key].start;
+				b.load_state(s_demo.data(), s_demo.size());
+				demo_t = prelude;
+			}
+			if (measure) {   // (a new demonstration: run once unseen, its models' places only (no drawing), for the box it fills)
+				measure = false;
+				demo_on = true;
+				demo_side = opponent;
+				b.m_hide_pl = !opponent || hide_all ? other | (hide_all ? 2 : 0) : -1;
+				b.m_scan_only = true;
+				bool cut = false;
+				const auto t0 = clk::now();
+				s_demo = s_ready;
+				for (int t = 0; t < demo_len && !cut; t++) {
+					if (t % 16 == 0) { std::lock_guard<std::mutex> g(m); cut = quit || want_gen != gen || demo_gen != demo_seen; }
+					if (t == prelude && prelude) b.save_state(s_demo), env_now = Box{};   // (each run from here: the box only of what's shown)
+					work()[CLOCK] = uint8_t(ROUND_START & 0xff);
+					work()[CLOCK + 1] = uint8_t(ROUND_START >> 8);
+					const uint8_t in = input_at(t);
+					frames(1, 0xff, shown == 0 ? uint8_t(~in) : 0xff, shown == 1 ? uint8_t(~in) : 0xff);
+				}
+				b.m_scan_only = false;
+				if (cut) s_demo = s_ready;
+				b.load_state(s_demo.data(), s_demo.size());
+				fwd_known = false;
+				if (!cut && env_now.any) { env_seen = env_now; boxes[demo_key] = { env_now, s_demo }; }
+				if (getenv("VF_TEST_LOG"))
+					fprintf(stderr, "(test) preview demo measured: %d frames in %.0f ms%s, the box %.2f..%.2f %.2f..%.2f %.2f..%.2f\n", demo_len,
+					        std::chrono::duration<double, std::milli>(clk::now() - t0).count(), cut ? " (cut short)" : "", env_seen.lo[0], env_seen.hi[0], env_seen.lo[1], env_seen.hi[1], env_seen.lo[2], env_seen.hi[2]);
+				env_now = Box{};
+				cam_snap = true;
+				demo_t = cut ? 0 : prelude;
+				next = clk::now();
+				if (cut) continue;
+			}
+			if (!steps.empty() && demo_t >= demo_len) {
+				const bool from_prelude = !s_demo.empty() && prelude;
+				b.load_state(from_prelude ? s_demo.data() : s_ready.data(), from_prelude ? s_demo.size() : s_ready.size());
+				demo_t = from_prelude ? prelude : 0;
+				fwd_known = false;
+				if (env_now.any) env_seen.add(env_now.lo, env_now.hi);   // (the run's box: the next runs framed by it)
+				env_now = Box{};
+			}
 			demo_on = !steps.empty();
 			demo_side = !steps.empty() && opponent;
 			if (scene() != FIGHT) b.load_state(s_ready.data(), s_ready.size());   // (should the round go on after all)
@@ -375,10 +535,7 @@ void Preview::Impl::loop()
 			b.m_hide_pl = steps.empty() || !opponent || hide_all ? other | (hide_all ? 2 : 0) : -1;   // (a throw's: both drawn)
 			work()[CLOCK] = uint8_t(ROUND_START & 0xff);
 			work()[CLOCK + 1] = uint8_t(ROUND_START >> 8);
-			uint8_t in = 0;
-			for (int t = demo_t, i = 0; !steps.empty() && i < int(steps.size()); t -= steps[size_t(i)].frames, i++)
-				if (t < steps[size_t(i)].frames) { in = steps[size_t(i)].in; break; }
-			if (shown == 1 && (in & 0xc0) && (in & 0xc0) != 0xc0) in ^= 0xc0;   // (player 2 faces the other way)
+			const uint8_t in = steps.empty() ? 0 : input_at(demo_t);
 			if (!steps.empty()) demo_t++;
 			frames(1, 0xff, shown == 0 ? uint8_t(~in) : 0xff, shown == 1 ? uint8_t(~in) : 0xff);
 			// (the first two: the free camera's anchor found, its pose then the preview's)

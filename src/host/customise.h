@@ -36,7 +36,7 @@ struct Host
 	// over (customise_preview.h's demo: 0x40 forward, 0x80 back, 0x20 up, 0x10 down, 1 P, 2 K, 4 G, each for its
 	// frames), the other fighter drawn for a throw; none: standing)
 	struct DemoStep { uint8_t in; int frames; };
-	std::function<void(const std::vector<DemoStep> &steps, bool opponent)> demo;
+	std::function<void(const std::vector<DemoStep> &steps, bool opponent, int prelude)> demo;   // (prelude: frames run unseen first)
 };
 
 // The screen (a page to push: menu.push(customise::page(host)))

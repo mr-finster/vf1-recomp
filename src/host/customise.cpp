@@ -221,25 +221,43 @@ std::string preset_words(const looks::Look &l, int f)
 }
 // (a row's demonstration: the moves table's rows' own steps; the throws' (walked in close, the other fighter drawn) and the
 // specials' the first two of that fighter's commands whose inputs are known (P+G first), from the round's start)
-Steps row_demo(const Host &h, int row, int who, bool &opponent)
+Steps row_demo(const Host &h, int row, int who, bool &opponent, int &prelude)
 {
 	opponent = row == looks::R_THROWS;
+	prelude = 0;
 	if (row != looks::R_THROWS && row != looks::R_SPECIALS) return ROW_DEMO[row];
 	if (!h.specials) return {};
 	std::vector<int> cs = h.specials(who, row == looks::R_THROWS);
 	std::stable_partition(cs.begin(), cs.end(), [](int c) { return c == 39; });
-	Steps out, done;
+	Steps out;
+	if (row == looks::R_THROWS) out = { { 0, 8 }, { F, 80 }, { 0, 2 } }, prelude = 90;   // (walked in unseen: each run starts close)
 	int n = 0;
 	for (int c : cs) {
 		Steps st = special_steps(c);
-		if (st.empty() || n >= 2) continue;
-		out.push_back({ 0, 8 });
-		if (row == looks::R_THROWS) out.push_back({ F, 80 }), out.push_back({ 0, 2 });
+		if (st.empty() || n >= (row == looks::R_THROWS ? 1 : 2)) continue;   // (a throw: the first, P+G if they have it)
+		if (row != looks::R_THROWS) out.push_back({ 0, 8 });
 		out.insert(out.end(), st.begin(), st.end());
-		out.push_back({ 0, 110 });
+		out.push_back({ 0, row == looks::R_THROWS ? 130 : 110 });
 		n++;
 	}
-	return out;
+	return n ? out : Steps{};
+}
+// (the throws' inputs the specials' fighter has a special on: the specials' wins, one command an input; "" none:
+// "→→P: Akira's special", HTML)
+std::string gives_way(const Host &h, const looks::Look &l, int f)
+{
+	if (!h.specials) return "";
+	const int tw = looks::row_fighter(l, f, looks::R_THROWS), sw = looks::row_fighter(l, f, looks::R_SPECIALS);
+	if (tw == sw) return "";
+	const std::vector<int> th = h.specials(tw, true), sp = h.specials(sw, false);
+	std::string keys;
+	for (int c : th)
+		if (*SPECIAL_KEYS[c] && std::find(sp.begin(), sp.end(), c) != sp.end()) keys += (keys.empty() ? "" : " ") + std::string(SPECIAL_KEYS[c]);
+	if (keys.empty()) return "";
+	std::string g = menu_escape(tr::fill(tr::CU_MV_GIVES_WAY, { { "fighter", looks::fighter_name(sw) } }));
+	const size_t at = g.find("{keys}");
+	if (at != std::string::npos) g.replace(at, 6, "<span class=\"cu-keys\">" + menu_escape(keys) + "</span>");
+	return g;
 }
 // (a row's inputs: the moves table's rows' own; the throws' and specials' those of the fighter's list (the board's),
 // up to `most`)
@@ -698,8 +716,9 @@ menu_page page(Host &h)
 			const int who = row >= 0 ? looks::row_fighter(look(), fighter(), row) : -1;
 			if ((row != demo_row || who != demo_who) && h.demo) {
 				bool opponent = false;
-				const Steps steps = row >= 0 ? row_demo(h, row, who, opponent) : Steps{};
-				h.demo(steps, opponent);
+				int prelude = 0;
+				const Steps steps = row >= 0 ? row_demo(h, row, who, opponent, prelude) : Steps{};
+				h.demo(steps, opponent, prelude);
 				demo_row = row, demo_who = who;
 			}
 		}
@@ -784,6 +803,8 @@ menu_page page(Host &h)
 				r += "<div " + menu_row(TILE + 1 + k, sel, "cu-mrow" + std::string(lm.row[size_t(k)] ? " set" : "")) + "><div class=\"cu-mrname\">" + E(MOVE_ROW_NAME[k]) + "</div>";
 				r += "<div class=\"cu-mrkeys\">" + E(row_keys(h, k, who, 3)) + "</div>";
 				r += "<div class=\"cu-mrsrc\"><span class=\"tri back\"></span>" + E(looks::fighter_name(who)) + "<span class=\"tri\"></span></div></div>";
+				if (k == looks::R_THROWS)   // (a throw's input the specials' fighter has for a special: said under the row)
+					if (const std::string note = gives_way(h, lm, f); !note.empty()) r += "<div class=\"cu-mrnote\">" + note + "</div>";
 			}
 			r += "</div>";
 		}
@@ -844,21 +865,15 @@ menu_page page(Host &h)
 			}
 			else {   // (a row: from whom, what it holds in words with its inputs, the same as the fighter's own or not)
 				const int k = t - 1, who = looks::row_fighter(l, f, k);
-				const std::string keys = "<span class=\"cu-keys\">" + E(row_keys(h, k, who, 8)) + "</span>";
+				const std::string keys = "<span class=\"cu-keys\">" + E(row_keys(h, k, who, 6)) + "</span>";
 				std::string desc = E(tr::fill(MOVE_ROW_DESC[k], { { "fighter", looks::fighter_name(who) } }));
 				const size_t at = desc.find("{keys}");
 				if (at != std::string::npos) desc.replace(at, 6, keys);
 				what = E(MOVE_ROW_NAME[k]) + " · " + desc;
 				if (k == looks::R_THROWS && h.specials) {   // (behind the opponent too; a throw's input the specials' fighter has for a special)
-					const std::vector<int> th = h.specials(who, true), sp = h.specials(looks::row_fighter(l, f, looks::R_SPECIALS), false);
+					const std::vector<int> th = h.specials(who, true);
 					if (std::any_of(th.begin(), th.end(), [](int c) { return c == BEHIND[0] || c == BEHIND[1]; })) what += " " + E(tr::CU_MV_BEHIND);
-					for (int c : th)
-						if (*SPECIAL_KEYS[c] && std::find(sp.begin(), sp.end(), c) != sp.end()) {
-							std::string g = E(tr::fill(tr::CU_MV_GIVES_WAY, { { "fighter", looks::fighter_name(looks::row_fighter(l, f, looks::R_SPECIALS)) } }));
-							const size_t ka = g.find("{keys}");
-							if (ka != std::string::npos) g.replace(ka, 6, "<span class=\"cu-keys\">" + E(SPECIAL_KEYS[c]) + "</span>");
-							what += " <span class=\"cu-guard\">(" + g + ")</span>";
-						}
+					if (const std::string note = gives_way(h, l, f); !note.empty()) what += " <span class=\"cu-guard\">(" + note + ")</span>";
 				}
 				if (who != f && h.row_same && h.row_same(who, f, k)) what += " <span class=\"cu-guard\">" + E(tr::fill(tr::CU_MV_SAME_AS, { { "fighter", looks::fighter_name(f) } })) + "</span>";
 				if (k == looks::R_STANCE) {   // (the frames that can't take the torso worn: passed by)
@@ -870,7 +885,6 @@ menu_page page(Host &h)
 					}
 					if (!no.empty()) what += " <span class=\"cu-guard\">· " + E(no) + "</span>";
 				}
-				what = "<span class=\"cu-mvwhat\">" + what + "</span>";
 				where = std::to_string(t) + " / " + std::to_string(looks::MOVE_ROWS);
 			}
 		}
@@ -912,7 +926,9 @@ menu_page page(Host &h)
 			for (uint8_t x : l.part) set += x != 0;
 			where = std::to_string(set) + " / " + std::to_string(looks::PARTS + 3);
 		}
-		r += "<div class=\"cu-info\"><div class=\"cu-what\">" + what + "</div><div class=\"cu-where\">" + where + "</div></div>";
+		// (a moves row's words: two lines in the bar, a smaller font, never past it)
+		const bool two = cat == C_MOVES && sel > TILE && sel <= TILE + looks::MOVE_ROWS;
+		r += "<div class=\"cu-info\"><div class=\"cu-what" + std::string(two ? " two" : "") + "\">" + what + "</div><div class=\"cu-where\">" + where + "</div></div>";
 		const tr::text help = sel == TYPE_A || sel == TYPE_B ? tr::CU_HELP_COSTUME
 		                      : sel == PROFILE ? tr::CU_HELP_PROFILE
 		                      : sel == STAGE ? tr::CU_HELP_STAGE
@@ -931,7 +947,7 @@ menu_page page(Host &h)
 	};
 	sent_fighter = -1;
 	show();
-	if (h.demo) h.demo({}, false);
+	if (h.demo) h.demo({}, false, 0);
 	demo_row = demo_who = -1;
 	cam_sent = Cam{ -1, -1, -1 };
 	cam_last = 0;

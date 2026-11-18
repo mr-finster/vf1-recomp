@@ -37,17 +37,20 @@ public:
 	// Where in the picture the fighter stands, their whole body's middle: across, -1 the left edge, 0 the middle, 1 the
 	// right; down, -1 the top, 1 the bottom (the camera moved with them, as a lens is shifted: the picture's still full,
 	// the fighter seen from the same angle; Customize's screen puts them in its picture box, beside its panel)
-	void across(float x, float down = 0);
+	// (half_w, half_h: the picture's box, half its width and height in the same measure: a demonstration framed inside it)
+	void across(float x, float down = 0, float half_w = 0, float half_h = 0);
 	// The picture's shape (the window's, 4:3 to 21:9): a change draws the next picture so
 	void shape(float aspect);
 	// (tests: the fighter shown not drawn, their shadow still, to find where they were, comparing two pictures)
 	void hide_both(bool on);
 	// A demonstration, over and over: the fighter shown let go from the round's start and given these inputs (each held
 	// for its frames: 0x40 forward, 0x80 back, 0x20 up, 0x10 down, 1 P, 2 K, 4 G; the picture's side turned for player
-	// 2's), then a moment's rest, then the start again; `opponent`: the other fighter drawn meanwhile (a throw's). None:
-	// the round held at its start, as ever
+	// 2's), then a moment's rest, then the start again; `opponent`: the other fighter drawn meanwhile (a throw's); the
+	// first `prelude` frames of it run once unseen (a throw's walk in: each run starts close). The camera follows the
+	// fighter (a throw's, the two), as near as keeps everything the demonstration does in the picture's box (measured
+	// first, unseen). None: the round held at its start, as ever
 	struct Step { uint8_t in; int frames; };
-	void demo(const std::vector<Step> &steps, bool opponent);
+	void demo(const std::vector<Step> &steps, bool opponent, int prelude = 0);
 	// The newest picture, if newer than `seq` (which it updates): 0x00RRGGBB
 	bool picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq);
 	// Held, it stops between pictures (the screen closed)

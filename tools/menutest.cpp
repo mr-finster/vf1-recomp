@@ -2207,6 +2207,26 @@ int main(int argc, char **argv)
 			for (int i = 0; i < 4; i++) shot("", w, h);
 			shot("customize_moves_stance_guard.png", w, h);
 			book.profiles[0].worn(2) = looks::Look{};
+			// (the longest words: Kage's specials; and a throw's input that's another's special, said under Throws)
+			gm.close();
+			gm.open(root());
+			customise::test_show(5, 4, 0);
+			gm.push(customise::page(cu));
+			key(SDL_SCANCODE_RIGHT);
+			for (int i = 0; i < 6; i++) key(SDL_SCANCODE_DOWN);   // (Specials)
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_kage_specials.png", w, h);
+			gm.close();
+			gm.open(root());
+			book.profiles[0].worn(2).row[looks::R_THROWS] = 7;   // (Sarah's throws, Akira's specials: f,f+P his)
+			book.profiles[0].worn(2).row[looks::R_SPECIALS] = 1;
+			customise::test_show(2, 4, 0);
+			gm.push(customise::page(cu));
+			key(SDL_SCANCODE_RIGHT);
+			for (int i = 0; i < 5; i++) key(SDL_SCANCODE_DOWN);   // (Throws)
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_throws_note.png", w, h);
+			book.profiles[0].worn(2) = looks::Look{};
 		}
 		gm.close();
 		gm.open(root());

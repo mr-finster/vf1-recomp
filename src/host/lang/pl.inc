@@ -939,7 +939,7 @@ T(CU_D_LUNGE, "{fighter}'s lunges {keys}")   // TODO translate
 T(CU_D_FLIP, "{fighter}'s flip back {keys}")   // TODO translate
 T(CU_D_DOWN, "{fighter}'s attacks on an opponent on the floor {keys}")   // TODO translate
 T(CU_MV_BEHIND, "and P+G from behind")   // TODO translate
-T(CU_MV_GIVES_WAY, "{keys} is {fighter}'s special here")   // TODO translate
+T(CU_MV_GIVES_WAY, "{keys}: {fighter}'s special")   // TODO translate
 T(CU_MV_SAME_AS, "the same as {fighter}'s own")   // TODO translate
 T(CU_MV_YOURS, "Your moveset")   // TODO translate
 T(CU_MV_OWN_OF, "{fighter}'s own")   // TODO translate

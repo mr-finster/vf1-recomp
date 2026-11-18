@@ -4009,6 +4009,7 @@ void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 	}
 	m_screen_now = m_wide_frame ? nullptr : known;
 	free_cam_frame();   // (the free camera's view for this picture, before the sky it turns)
+	if (m_scan_only) return;
 	draw_tiles(bitmap, cliprect, 6, segas24_tile::DRAW_OPAQUE);
 	draw_tiles(bitmap, cliprect, 4, segas24_tile::DRAW_OPAQUE);
 	if (m_screen_now && m_parts) {
