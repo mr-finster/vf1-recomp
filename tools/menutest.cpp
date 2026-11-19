@@ -2260,6 +2260,20 @@ int main(int argc, char **argv)
 			for (const std::string &x : gm.clashes())
 				if (x.rfind("#.cu-fade over", 0) && x.rfind("#.cu-swatch over", 0) && x.rfind("#.cu-shade", 0)) { check(false, ("customize_moves_list.png: " + x).c_str()); n++; }
 			if (!n) printf("ok   customize_moves_list.png: no words over others\n");
+			{   // (R in the Moves category: the moves only, whatever Options' lock (everything here), the parts, head,
+				// colours and voice as they were; R in Head: a whole look)
+				book.profiles[0].random_lock = 0;
+				wolf.part[looks::P_TORSO] = 7, wolf.head = 4, wolf.colour[0] = 3;
+				const looks::Look was = wolf;
+				bool kept = true, moved = false;
+				for (int i = 0; i < 6; i++) {
+					key(SDL_SCANCODE_R);
+					kept = kept && wolf.part == was.part && wolf.head == was.head && wolf.colour == was.colour && wolf.rgb == was.rgb && wolf.voice == was.voice;
+					moved = moved || !(wolf.row == was.row);
+				}
+				check(kept && moved, "R in Moves (Random changes: everything), six times: the moves only, the parts, head, colours and voice as they were");
+				wolf = looks::Look{};
+			}
 			for (int i = 0; i < count(3, looks::R_THROWS) + 2; i++) key(SDL_SCANCODE_DOWN);   // (past its end: stays on its last)
 			check(customise::test_list() == looks::R_THROWS, "Down past the list's end: still the list");
 			key(SDL_SCANCODE_LEFT);
@@ -2280,6 +2294,23 @@ int main(int argc, char **argv)
 			for (int i = 0; i < looks::MOVE_ROWS && customise::test_list() != looks::R_THROWS; i++) key(SDL_SCANCODE_C);
 			key(SDL_SCANCODE_ESCAPE);
 			check(customise::test_list() < 0 && gm.depth() == depth, "Esc: back to the rows, still in Customize");
+			{   // (R in Head, the lock everything: a whole look, parts or head changed)
+				gm.close();
+				gm.open(root());
+				customise::test_show(3, 0, 0);   // (Wolf, Head)
+				gm.push(customise::page(cu));
+				const looks::Look was = wolf;
+				bool dressed = false;
+				for (int i = 0; i < 6; i++) { key(SDL_SCANCODE_R); dressed = dressed || !(wolf.part == was.part) || wolf.head != was.head || !(wolf.colour == was.colour); }
+				check(dressed, "R in Head (Random changes: everything): a whole new look");
+				wolf = looks::Look{};
+				gm.close();
+				gm.open(root());
+				customise::test_show(3, 4, 0);
+				gm.push(customise::page(cu));
+				key(SDL_SCANCODE_RIGHT);
+				for (int i = 0; i < 1 + looks::R_THROWS; i++) key(SDL_SCANCODE_DOWN);
+			}
 			// (the longest of Wolf's rows: its list drawn shorter, every line in the panel)
 			int longest = 0;
 			for (int k = 0; k < looks::MOVE_ROWS; k++) if (count(3, k) > count(3, longest)) longest = k;

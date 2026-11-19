@@ -381,7 +381,9 @@ menu_page page(Host &h)
 		static std::mt19937 rng{ std::random_device{}() };
 		looks::Look &l = look();
 		const int f = fighter();
-		const int lock = profile().random_lock;   // (Options: everything, the looks only, the moves only)
+		// (Options: everything, the looks only, the moves only; in the Moves category the moves only, whatever the lock:
+		// anything done there changes the moves, never the look (the owner, 19 Nov; VF2 Recomp's 0023))
+		const int lock = cat == C_MOVES ? 2 : profile().random_lock;
 		// (the moves first, as they choose the frame: the fighter's own a third of the time, else one, two or three
 		// fighters drawn, none twice, each row from one of them)
 		auto deal_moves = [&] { l.row = {}; if (rng() % 3) looks::random_mix(l, f, 1 + int(rng() % 3), uint32_t(rng())); };
