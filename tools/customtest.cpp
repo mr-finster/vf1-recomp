@@ -149,6 +149,7 @@ int main(int argc, char **argv)
 				if (k == "rows") for (size_t i = 0; i < size_t(looks::MOVE_ROWS) && i < n.size(); i++) l.row[i] = uint8_t(n[i]);
 				if (k == "row" && n.size() >= 2 && n[0] >= 0 && n[0] < looks::MOVE_ROWS) l.row[size_t(n[0])] = uint8_t(n[1] % looks::FIGHTERS + 1);
 				if (k == "voice") l.voice = uint8_t(n[0]);
+				if (k == "slots") for (size_t i = 0; i + 1 < n.size(); i += 2) if (n[i] >= 0 && n[i] < looks::CMD_SLOTS) l.slot[size_t(n[i])] = uint8_t(n[i + 1]);   // (slots=c,f,c,f: each command its fighter, the select's + 1)
 				if (k == "colours") for (size_t i = 0; i < looks::COLOURS && i < n.size(); i++) l.colour[i] = uint8_t(n[i]);
 			}
 			looks::moves_tidy(l, f & 7);

@@ -26,7 +26,7 @@ press 0 10 5
 press 0 20 5
 wait 40
 wear 0 2 head=3 torso=11 uarms=9 farms=9 hands=11 hips=13 thighs=15 shins=15 feet=1 moves=1 voice=7 colours=0,9,8,14,12
-wear 1 7 head=21 torso=5 rows=8,3,5,3,5,8,3,5,8,5,3,8,5 colours=3,0,1,2,12
+wear 1 7 head=21 torso=5 rows=8,3,5,3,5,8,3,5,8,5,3,8,5 colours=3,0,1,2,12 slots=3,2,11,7,13,4,192,4,196,4
 press 1 40 4
 wait 6
 press 1 40 4
