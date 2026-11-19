@@ -2399,7 +2399,7 @@ void model1::free_cam_frame()
 {
 	m_fc_live = false;
 	m_fc_sky_dx = m_fc_sky_dy = 0;
-	if (!m_fc_on || !m_fight_cam) return;
+	if ((!m_fc_on && !m_sc_on) || !m_fight_cam) { m_sc.have = false; return; }
 	uint16_t *const list_was = m_display_list_current;
 	struct put_back { model1 &m; uint16_t *l; int slot; ~put_back() { m.m_display_list_current = l; m.m_replay_slot = slot; m.m_shade_from = m.m_shade_to = m.m_shade_light = nullptr; } } pb{ *this, list_was, m_replay_slot };
 	if (m_replaying) { if (m_logic[m_replay_older ? 0 : 1].list.empty()) return; m_display_list_current = m_logic[m_replay_older ? 0 : 1].list.data(); }
@@ -2420,7 +2420,7 @@ void model1::free_cam_frame()
 		if (type == 0) off += 2;
 		else if (type == 1 || type == 0x41) {
 			const uint32_t poly = readi(off + 4) & 0x7fffff;
-			if (type == 1 && full && !stage_model(poly) && (m_fc_pilot || m_hide_pl >= 0)) {
+			if (type == 1 && full && !stage_model(poly) && (m_fc_pilot || m_hide_pl >= 0 || !m_fc_on)) {
 				m_fc_axis[0] = vp_c[0] + vp_t[0] - SCREEN_W / 2.0f, m_fc_axis[1] = vp_c[1] - vp_t[1] - SCREEN_H / 2.0f;
 				float blended[12];
 				m_replay_slot = slot;
@@ -2455,10 +2455,11 @@ void model1::free_cam_frame()
 	}
 	// the anchor kept while it's drawn; gone for a few pictures (or none yet), the stage's first model instead
 	if (!kept) {
-		if (!first || (m_fc_anchor && ++m_fc_anchor_lost < 8)) return;
+		if (!first || (m_fc_anchor && ++m_fc_anchor_lost < 8)) { m_sc.have = false; return; }
 		m_fc_anchor = first;
 		memcpy(found, first_m, sizeof found);
 		m_fc_reset = true;   // (another model's place: the free camera's pose in its world starts again)
+		m_sc.have = false;   // (and the smooth camera's: its last view was in another world)
 	}
 	m_fc_anchor_lost = 0;
 	for (int k = 0; k < 2; k++)   // (each player's middle in the game's view: push_object's m_hide_pl)
@@ -2481,14 +2482,23 @@ void model1::free_cam_frame()
 	m_fc_game.pitch = std::clamp(game_pitch, -89 * M_PI / 180, 89 * M_PI / 180);
 	m_fc_mirror = R[0][0] * std::cos(game_yaw) - R[0][2] * std::sin(game_yaw) < 0;   // (the game's right: the world's other way)
 	m_fc_have_game = true;
-	const bool was_reset = m_fc_reset;
-	if (m_fc_reset) { m_fc_reset = false; m_fc = m_fc_game; m_fc_zoom[0] = m_fc_game_zoom[0]; m_fc_zoom[1] = m_fc_game_zoom[1]; }
+	if (!m_fc_on) {
+		// the smooth camera: the fighters' depth in the game's view (the pivot its eases turn round)
+		double depth = 0;
+		if (bodies.size() >= 8) {
+			for (const auto &b : bodies) depth += b[2];
+			depth /= double(bodies.size());
+		}
+		if (!smooth_cam_frame(eye, game_yaw, std::clamp(game_pitch, -89 * M_PI / 180, 89 * M_PI / 180), depth)) return;
+	} else m_sc.have = false;   // (the free camera's: the smooth camera starts again after it)
+	const bool was_reset = m_fc_reset && m_fc_on;
+	if (m_fc_reset && m_fc_on) { m_fc_reset = false; m_fc = m_fc_game; m_fc_zoom[0] = m_fc_game_zoom[0]; m_fc_zoom[1] = m_fc_game_zoom[1]; }
 	if (m_fc_view_tan > 0 && m_fc_game_zoom[1] > 0) {   // (Customize's preview: a view this tall, the game's own pixels' shape)
 		m_fc_zoom[1] = float(SCREEN_H / 2) / m_fc_view_tan;
 		m_fc_zoom[0] = m_fc_zoom[1] * m_fc_game_zoom[0] / m_fc_game_zoom[1];
 	}
 	// (tests: a path flies it, free_cam_path.h: the fighters' middle in the world, the mean of their models' places)
-	if (m_fc_pilot) {
+	if (m_fc_pilot && m_fc_on) {
 		free_cam_scene sc;
 		sc.game = m_fc_game;
 		if (bodies.size() >= 8) {
@@ -2538,7 +2548,8 @@ void model1::free_cam_frame()
 	m_fc_sky_dx = float(side * dyaw * PX);
 	// (up and down: as the 3D's horizon moves, from the game's camera's (its pitch, its zoom) to the free camera's)
 	auto horizon = [](double pitch, float zoom) { return std::tan(std::clamp(pitch, -80 * M_PI / 180, 80 * M_PI / 180)) * zoom; };
-	if (m_fc_zoom[1] > 0 && m_fc_game_zoom[1] > 0) m_fc_sky_dy = float(horizon(game_pitch, m_fc_game_zoom[1]) - horizon(m_fc.pitch, m_fc_zoom[1]));
+	const float zoom_y = m_fc_on ? m_fc_zoom[1] : m_fc_game_zoom[1];   // (the smooth camera: the game's zoom)
+	if (zoom_y > 0 && m_fc_game_zoom[1] > 0) m_fc_sky_dy = float(horizon(game_pitch, m_fc_game_zoom[1]) - horizon(m_fc.pitch, zoom_y));
 	m_fc_live = true;
 }
 
@@ -2667,6 +2678,123 @@ void model1::chamber_floor(bitmap_rgb32 &bitmap)
 		gpu_op o; o.tex = TEX_FLOOR; o.sw = o.dw = float(W); o.sh = o.dh = float(H);
 		m_parts->ops.push_back(o);
 	}
+}
+
+// The smooth camera (Display > Smooth camera; set_smooth_cam): VF1's fight camera holds its heading while the
+// fighters drift, then snaps to a new one (2-7 degrees in a game frame, every second or two), and swings round at once
+// as one is knocked down (40-90 degrees in a frame). Its sequels ease. The picture only, as the free camera:
+// the game's camera is read from the list to be drawn (free_cam_frame) and, while an ease is on, the picture is drawn
+// from a view between the one it was showing and the game's (m_fc, through the free camera's F and its sky); the
+// game's matrices and RAM are left alone. A snap: the game's camera turning (or moving) much faster in a picture than
+// it was just before (its own swings speed up over many frames). The ease: an offset from the game's camera that
+// a critically damped spring takes back to nothing (a snap during one adds to it: the picture never jumps), so the
+// game's own tracking carries on under it. Its pose: the point it turns round (the fighters' depth along the look),
+// heading, pitch and distance, so a turn round the fighters eases as a swing round them (a big one a little longer).
+// A cut to a new shot (a K.O.'s close-up, a replay's, the next round's: it moves in, tilts or turns over 100 degrees)
+// stays a cut. False: the game's own camera as it is (nothing to ease).
+bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, double depth)
+{
+	const double now = m_replaying ? m_draw_time : double(m_frame);
+	smooth_cam_state &s = m_sc;
+	if (!s.have) s = smooth_cam_state{};   // (a new scene, or the camera lost a while: no ease carried into it)
+	if (depth <= 0.5) depth = s.have ? s.game[5] : 5;
+	// the game's camera as a pivot (depth along its look), heading, pitch and distance
+	auto fwd = [](double yw, double pt, double f[3]) { f[0] = std::cos(pt) * std::sin(yw); f[1] = std::sin(pt); f[2] = std::cos(pt) * std::cos(yw); };
+	double f[3];
+	fwd(yaw, pitch, f);
+	double pv[3];
+	for (int k = 0; k < 3; k++) pv[k] = eye[k] + f[k] * depth;
+	const double game[6] = { pv[0], pv[1], pv[2], yaw, pitch, depth };
+	static const bool log = getenv("VF_LOG_SMOOTHCAM") != nullptr;
+	const double dt = s.have ? now - s.last_t : 0;
+	if (s.have && dt > 0 && !m_redrawing) {
+		double step[6];
+		for (int k = 0; k < 6; k++) step[k] = game[k] - s.game[k];
+		step[3] = std::remainder(step[3], 2 * M_PI);
+		const double ref = std::max(std::min(depth, s.game[5]), 1.0);
+		const double turn = std::sqrt(step[3] * step[3] + step[4] * step[4]) * 180 / M_PI;
+		const double move = std::sqrt(step[0] * step[0] + step[1] * step[1] + step[2] * step[2]) / ref, dd = std::fabs(step[5]) / ref;
+		// (as a rate, a video frame's: Smooth motion off moves it a game frame's step every other refresh)
+		const double rt = turn / std::max(dt, 1.0), rm = std::max(move, dd) / std::max(dt, 1.0);
+		bool snap = s.rate_turn >= 0 && ((rt > m_sc_turn && rt > 3 * s.rate_turn + 0.4) || (rm > m_sc_move && rm > 3 * s.rate_move + 0.01));
+		// (a snap is the game's step of a game frame or so: faster for longer, it's a swing the game makes, eased into)
+		if (!snap) s.snap_t0 = -1;
+		else if (s.snap_t0 < 0) { s.snap_t0 = s.last_t; for (double &v : s.snap_sum) v = 0; }
+		else if (now - s.snap_t0 > 3) snap = false;
+		// A cut that stays a cut: a new shot, not the fight's camera turning round the fighters (the most a fight's makes,
+		// as one is knocked down: 90 degrees, its place and depth within 15%; a K.O.'s and a replay's close-ups move
+		// in or tilt, round starts and replays' far views turn 110-170). Over the whole snap (Smooth motion spreads
+		// one over its in-betweens)
+		if (snap) { s.snap_sum[0] += turn; s.snap_sum[1] += std::fabs(step[4]) * 180 / M_PI; s.snap_sum[2] += move; s.snap_sum[3] += dd; }
+		const double *sum = s.snap_sum;
+		const bool far = snap ? sum[0] > m_sc_far || sum[1] > 8 || sum[2] > 0.25 || sum[3] > 0.25 : turn > m_sc_far || dd > 0.25 || move > 0.25;
+		if (far) {
+			for (int k = 0; k < 6; k++) s.off[k] = s.vel[k] = 0;   // (a new shot: as the game cuts)
+			s.active = false;
+			s.rate_turn = s.rate_move = -1;   // (its pace there not known yet: the next picture's)
+			s.snap_t0 = -1;
+		} else if (s.rate_turn < 0) {
+			s.rate_turn = rt; s.rate_move = rm;
+		} else if (snap) {
+			// the picture stays where it was: the offset takes the game's step back
+			for (int k = 0; k < 6; k++) s.off[k] -= step[k];
+			s.active = true;
+			// (a big turn eased a little longer, up to half again: not whipped round)
+			const double size = std::sqrt(s.off[3] * s.off[3] + s.off[4] * s.off[4]) * 180 / M_PI;
+			s.ease = m_sc_frames * std::clamp(1 + (size - 20) / 120, 1.0, 1.5);
+		} else {
+			const double a = 1 - std::exp(-dt / 3);   // (its usual pace, over the last few frames)
+			s.rate_turn += (rt - s.rate_turn) * a;
+			s.rate_move += (rm - s.rate_move) * a;
+		}
+		if (s.active) {
+			// the spring, solved exactly over dt (critically damped: back to the game's camera with no overshoot)
+			const double w = 4.8 / s.ease, e = std::exp(-w * dt);
+			double big = 0;
+			for (int k = 0; k < 6; k++) {
+				const double o = s.off[k], v = s.vel[k];
+				s.off[k] = (o + (v + w * o) * dt) * e;
+				s.vel[k] = (v - w * (v + w * o) * dt) * e;
+				big = std::max(big, std::fabs(s.off[k]) * (k == 3 || k == 4 ? 180 / M_PI : 1 / ref));
+			}
+			if (big < 0.01) { s.active = false; for (int k = 0; k < 6; k++) s.off[k] = s.vel[k] = 0; }
+		}
+		if (log)
+			fprintf(stderr, "smoothcam: t %.2f frame %llu scene %d yaw %.2f pitch %.2f depth %.3f pivot %.3f %.3f %.3f | turn %.2f move %.3f dd %.3f rate %.2f usual %.2f %s off %.2f %.2f %.3f\n",
+					now, (unsigned long long)m_frame, m_ram_b.size() > 0x1138 ? m_ram_b[0x1138] : -1, yaw * 180 / M_PI, pitch * 180 / M_PI, depth,
+					pv[0], pv[1], pv[2], turn, move, dd, rt, s.rate_turn, far ? "FAR" : snap ? "SNAP" : "-", s.off[3] * 180 / M_PI, s.off[4] * 180 / M_PI, s.off[5]);
+	}
+	if (!m_redrawing && (dt > 0 || !s.have)) {
+		s.have = true; s.last_t = now;
+		for (int k = 0; k < 6; k++) s.game[k] = game[k];
+	}
+	if (!s.active) return false;
+	const double y = yaw + s.off[3], p = std::clamp(pitch + s.off[4], -89 * M_PI / 180, 89 * M_PI / 180), d = std::max(depth + s.off[5], 0.5);
+	fwd(y, p, f);
+	for (int k = 0; k < 3; k++) m_fc.pos[k] = pv[k] + s.off[k] - f[k] * d;
+	m_fc.yaw = y;
+	m_fc.pitch = p;
+	return true;
+}
+
+// The smooth camera's sky: the game's sky follows its camera a picture or two late at a snap (the scroll it writes
+// lags the 3D's list, mixed with the old view's: VF1's own picture has the sky a step behind there), so turning it by
+// the ease's offset from the game's heading (free_cam_frame's m_fc_sky_dx) left it out of line with the 3D for those
+// pictures. Instead it's put where the eased heading has it: the scroll that goes with a heading learnt while there's
+// no ease (2048 arcade pixels a turn, as the free camera's), the scroll this picture's sky has (smooth motion's shift
+// in it) moved to the eased heading's.
+void model1::smooth_cam_sky(float sdx)
+{
+	if (!m_sc_on || m_fc_on || !m_sc.have) { m_sc.sky_known = false; return; }
+	constexpr double PX = 2048 / (2 * M_PI), W = 512;
+	const double side = m_fc_mirror ? -1 : 1;
+	const double scroll = double(m_tiles.tile_r(0x5002) & 0x1ff) - sdx;   // (the sky as drawn: its scroll, smooth motion's shift taken)
+	auto wrap = [&](double d) { return d - W * std::round(d / W); };
+	if (!m_fc_live) {
+		if (!m_sky_settling_now) { m_sc.sky_at = scroll + side * m_sc.game[3] * PX; m_sc.sky_known = true; }
+		return;
+	}
+	if (m_sc.sky_known) m_fc_sky_dx = float(wrap(scroll - m_sc.sky_at + side * m_fc.yaw * PX));
 }
 
 void model1::free_cam_move(double fwd, double right, double up, double dyaw, double dpitch)
@@ -2846,7 +2974,7 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 				m_fc_game_zoom[0] = readf(list_offset + 2) * 4;
 				m_fc_game_zoom[1] = readf(list_offset + 4) * 4;
 				// (the free camera keeps the zoom it started with: the game's zooms in and out with its cuts)
-				if (m_fc_live && m_fc_zoom[0] > 0) m_view->set_zoom(m_fc_zoom[0], m_fc_zoom[1]);
+				if (m_fc_live && m_fc_on && m_fc_zoom[0] > 0) m_view->set_zoom(m_fc_zoom[0], m_fc_zoom[1]);
 				else m_view->set_zoom(m_fc_game_zoom[0], m_fc_game_zoom[1]);
 				list_offset += 6;
 				break;

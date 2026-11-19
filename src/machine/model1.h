@@ -615,6 +615,11 @@ public:
 	float m_pl_view[2][3] = {};
 	bool m_pl_seen[2] = { false, false };
 	std::function<void(free_cam_pose &, const free_cam_scene &)> m_fc_pilot;
+	// Smooth camera (the host's: Display > Smooth camera; smooth_cam_frame): the game's camera cuts eased over a few
+	// frames, in the picture only (the free camera's way: nothing reaches the board's state). Off: the arcade's picture.
+	void set_smooth_cam(bool on) { m_sc_on = on; }   // (its state starts again at the next picture: free_cam_frame)
+	bool smooth_cam() const { return m_sc_on; }
+	double m_sc_frames = 24, m_sc_turn = 0.7, m_sc_move = 0.03, m_sc_far = 100;   // (the ease's length, video frames; a snap's turn, degrees a frame, and move, of the depth; a turn too far to ease)
 	uint8_t *eeprom() { return m_ioboard ? reinterpret_cast<uint8_t *>(m_ioboard->eeprom) : &m_dpram[0x100]; }
 	static constexpr size_t EEPROM_SIZE = 0x80;
 	bool real_ioboard() const { return bool(m_ioboard); }
@@ -1083,6 +1088,23 @@ private:
 	uint64_t m_floor_gen = 0;
 	void chamber_frame();
 	void chamber_floor(bitmap_rgb32 &bitmap);
+	// the smooth camera: on, and its state: the game's camera at the last picture
+	// (a pivot at the fighters' depth along its look, heading, pitch), the picture's, and the ease's offset from it
+	bool m_sc_on = false;
+	struct smooth_cam_state {
+		bool have = false, active = false;
+		double last_t = 0;
+		double game[6] = {};                 // the game's camera at the last picture: pivot, heading, pitch, depth
+		double off[6] = {}, vel[6] = {};     // the ease: the picture's offset from it, and how fast that's changing
+		double rate_turn = 0, rate_move = 0; // its usual turn and move a frame, lately (degrees, of the depth; -1 not known)
+		double snap_t0 = -1;                 // (the snap going on: when it started)
+		double snap_sum[4] = {};             // (and how far it's gone: turn, tilt (degrees), move, depth (of the depth))
+		double ease = 24;                    // the ease's length (video frames), from its size
+		double sky_at = 0;                   // the sky's scroll at heading 0, as the game's has it with no ease (smooth_cam_sky)
+		bool sky_known = false;
+	} m_sc;
+	bool smooth_cam_frame(const double eye[3], double yaw, double pitch, double depth);
+	void smooth_cam_sky(float sdx);    // (its sky: draw_tiles, the sky's layer, smooth motion's shift sdx)
 	void free_cam_point(point_t *p) const
 	{
 		const float *F = m_fc_view, x = p->x, y = p->y, z = p->z;

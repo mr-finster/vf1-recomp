@@ -283,12 +283,13 @@ void pages(game_menu &gm, int w, int h)
 		{ D_QUALITY, listed({ D_SCALE, D_AA, D_RENDERER, D_DRIVER, D_BG_FILTER, D_SHADOWS, D_SMOOTH_MOTION, D_VSYNC, D_FRAME_LIMIT }),
 		  listed({ F(N_X, { { "n", "6" } }), F(D_SUM_AA, { { "n", F(N_X, { { "n", "3" } }) } }), R3D_GPU }) },
 		{ D_SCREEN, listed({ D_SCREEN_FILTER, D_CRT_COLOURS, D_BRIGHTNESS, D_GAMMA }), listed({ D_SCANLINES, D_CRT_COLOURS }) },
+		{ D_SMOOTH_CAM, D_SMOOTH_CAM_HELP, off },
 		{ D_FREECAM, D_FREECAM_HELP, D_FREECAM_NOT_ONLINE } });
 	page_shots(gm, w, h, "pages_display_more.png", P_DISPLAY, {   // (the other values of its rows)
 		{ D_PICTURE, "", listed({ "21:9", D_FULLSCREEN }) }, { D_PICTURE, "", listed({ "4:3", D_SUM_WINDOW }) },
 		{ D_QUALITY, "", listed({ F(N_X, { { "n", "1" } }), R3D_CPU }) }, { D_QUALITY, "", listed({ F(N_X, { { "n", "2" } }), F(D_SUM_AA, { { "n", D_AA_LOW } }), R3D_CPU }) },
 		{ D_SCREEN, "", OFF }, { D_SCREEN, "", listed({ D_CRT, D_CRT_COLOURS }) },
-		{ D_FREECAM, D_FREECAM_HELP, on } });
+		{ D_FREECAM, D_FREECAM_HELP, on }, { D_SMOOTH_CAM, D_SMOOTH_CAM_HELP, on } });
 	page_shots(gm, w, h, "pages_picture.png", D_PICTURE, {
 		{ D_SHAPE, D_SHAPE_HELP, D_SHAPE_FIT },
 		{ D_WINDOW_SIZE, D_WINDOW_SIZE_HELP, F(D_WINDOW_N_IN_WINDOW, { { "n", "3" }, { "w", "1536" }, { "h", "1152" } }) },

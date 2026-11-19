@@ -170,6 +170,9 @@ bool g_test_pending = false;   // the menu's Service menu: pressed once the game
 // real one (smooth motion's in-betweens), the window's whole picture to dir/video.mp4 (by ffmpeg, which must be
 // installed) and the sound to dir/sound.wav, in step; through a pause too (a picture each pass, silence in the sound
 // for its time). VF_RECORD_HZ=n: n pictures a second instead. Use with VF_HIDDEN and VF_WINDOW.
+// Testing: VF_SMOOTH_CAM=1 or 0: Display > Smooth camera on or off whatever settings.ini says; VF_LOG_SMOOTHCAM=1: the game's
+// camera each picture in a fight, its step, and the smooth camera's snaps and ease (model1::smooth_cam_frame);
+// VF_LOG_RECFRAME=1: each recorded picture's number and the game frame it shows (VF_RECORD).
 // Testing: VF_TEST_CRT_FAILED=1: Screen filter and colours' rows as with a renderer that can't do CRT colours,
 // brightness and gamma (their line under the row).
 // Testing: VF_TEST_FREECAM="on@N,yaw@N=deg,pitch@N=deg,move@N=fwd,right,up,reset@N,pause@N,shot@N,off@N": the free
@@ -620,6 +623,7 @@ struct settings
 	bool smooth = true;   // Display > Smooth motion: a picture each refresh, between the arcade's frames; off: each frame's own, the 3D 30 a second as the board's
 	int dural_colour = 1;   // Cheats > Dural's colour: 0 chrome (the arcade's), 1 gold on player 2 (the Saturn's, the default), 2 gold (drawing only)
 	bool hud = true;   // Display > HUD: the 2D over a fight (energy bars, timer, names...) drawn; off: the 3D and the sky only
+	bool smooth_cam = false;   // Display > Smooth camera: the fight camera's snaps and cuts eased (the picture only); off: the arcade's
 	bool vsync = true;   // Display > V-Sync: each picture presented at a refresh (off: at once, maybe torn)
 	int frame_limit = -1;   // Display > Frame limit: the pictures a second at most, 30 60 120 144; 0 none, -1 the screen's refresh (as before with vsync)
 	bool arcade_shadows = false;   // Display > Shadows: Arcade (the board's checkered mesh at any render scale), else Smooth
@@ -718,6 +722,7 @@ struct settings
 		flag("arcade_shadows", arcade_shadows);
 		flag("show_fps", show_fps);
 		flag("hud", hud);
+		flag("smooth_camera", smooth_cam);
 		flag("smooth_motion", smooth);
 		num("dural_colour", dural_colour, 0, 2);
 		flag("vsync", vsync);
@@ -823,6 +828,7 @@ struct settings
 		if (!update_tag.empty()) fprintf(f, "update_tag = %s\nupdate_url = %s\n", update_tag.c_str(), update_url.c_str());
 		if (!update_seen.empty()) fprintf(f, "update_seen = %s\n", update_seen.c_str());
 		if (arcade_shadows) fprintf(f, "arcade_shadows = 1\n");
+		if (smooth_cam) fprintf(f, "smooth_camera = 1\n");
 		fprintf(f, "language = %s\n", language.c_str());
 		fprintf(f, "window_scale = %d\n", window_scale);
 		fprintf(f, "hud = %d\nvsync = %d\nframe_limit = %d\nsmooth_motion = %d\n", int(hud), int(vsync), frame_limit, int(smooth));
@@ -2274,6 +2280,8 @@ int main(int argc, char **argv)
 	SDL_AudioStream *audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
 	SDL_AudioStream *chime_stream = nullptr;   // (the match found chime's: opened the first time)
 	m.set_hud_hidden(!cfg.hud);   // (Display > HUD: drawing only)
+	m.set_smooth_cam(cfg.smooth_cam);   // (Display > Smooth camera: drawing only)
+	if (const char *sc = getenv("VF_SMOOTH_CAM")) m.set_smooth_cam(atoi(sc) != 0);   // (tests: on or off whatever the settings say)
 	if (audio) {
 		SDL_SetAudioStreamGain(audio, getenv("VF_HIDDEN") ? 0.0f : cfg.volume / 100.0f);   // tests: silent
 		m.set_volumes(cfg.music / 100.0f, cfg.effects / 100.0f);
@@ -2807,6 +2815,9 @@ int main(int argc, char **argv)
 				const tr::text names[] = { tr::OFF, tr::D_SCANLINES, tr::D_CRT };
 				return listed({ std::string(names[cfg.filter]), cfg.crt_colours ? std::string(tr::D_CRT_COLOURS) : std::string() });
 			}, {}, [&] { menu.push(screen_page()); } });
+		p.items.push_back({ tr::D_SMOOTH_CAM, tr::D_SMOOTH_CAM_HELP,
+			[&] { return on_off(cfg.smooth_cam); },
+			[&](int) { cfg.smooth_cam = !cfg.smooth_cam; cfg_dirty = true; m.set_smooth_cam(cfg.smooth_cam); } });
 		p.items.push_back({ tr::D_FREECAM, tr::D_FREECAM_HELP,   // (not saved: taken as the menu closes)
 			[&] { return fc_online_play ? std::string(tr::D_FREECAM_NOT_ONLINE) : on_off(fc_menu); },
 			[&](int) { if (fc_online_play) menu.toast(std::string(tr::FREECAM_NOT_ONLINE), 3); else fc_menu = !fc_menu; } });
@@ -6064,6 +6075,7 @@ int main(int argc, char **argv)
 		menu.render(true);
 		static const int shot_at = getenv("VF_SHOT_AT") ? atoi(getenv("VF_SHOT_AT")) : -1;   // testing: the window at that pass too
 		if (rec.on && rec.video) {   // (VF_RECORD: this pass's picture, the window's whole, as VF_SHOT_AT reads it)
+			if (static const bool lr = getenv("VF_LOG_RECFRAME") != nullptr; lr) fprintf(stderr, "recframe %lld frame %llu\n", (long long)rec.n, (unsigned long long)m.frame_number());
 			int lw, lh;
 			SDL_RendererLogicalPresentation mode;
 			SDL_GetRenderLogicalPresentation(ren, &lw, &lh, &mode);

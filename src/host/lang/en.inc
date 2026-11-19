@@ -108,6 +108,8 @@ T(D_HUD, "HUD")                              // Display > HUD: the game's 2D ove
 T(D_HUD_HELP, "Off hides the game's display over a fight: the energy bars, the timer, the names, the rounds won and the round calls. The fighters and the stage are still drawn, and the game plays exactly the same.")
 T(D_FREECAM, "Free camera")   // Display > Free camera: On / Off (not saved)
 T(D_FREECAM_HELP, "Fly a camera around the fight: WASD + mouse (E/Space up, Q/Ctrl down, Shift faster, R back to the game's camera), or the sticks (LT/RT down/up, Y back). F4, or Back + R3 on a pad. Only the picture changes: the game plays exactly the same. Off at each start. It takes effect when the menu closes.")
+T(D_SMOOTH_CAM, "Smooth camera")   // Display > Smooth camera: On / Off (saved): the camera's cuts eased, the picture only
+T(D_SMOOTH_CAM_HELP, "On: the camera eases from one angle to the next where the arcade's jumps at once (its small snaps as the fighters move, and its swings when one is knocked down), as in the later Virtua Fighters. Only the picture changes: the game plays exactly the same. Off: the arcade's camera.")
 T(D_FREECAM_NOT_ONLINE, "Not while playing online")   // (Free camera's value in a match of the player's own)
 T(FREECAM_ON_KEYS, "Free camera: WASD + mouse, or the sticks. F4 to leave")   // a toast as it turns on from the keyboard (key names as printed)
 T(FREECAM_ON_PAD, "Free camera: sticks, LT/RT down/up. Back + R3 to leave")   // ...from a pad
