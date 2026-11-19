@@ -2273,6 +2273,11 @@ int main(int argc, char **argv)
 			shot("customize_moves_list_next.png", w, h);
 			key(SDL_SCANCODE_Z);
 			check(customise::test_list() == looks::R_THROWS, "Z: back to Throws");
+			for (int i = 0; i < looks::MOVE_ROWS && customise::test_list() != looks::R_DOWN; i++) key(SDL_SCANCODE_Z);   // (round to the last group)
+			check(customise::test_list() == looks::R_DOWN, "Z round: Pounces and down attacks, the last group");
+			for (int i = 0; i < 4; i++) shot("", w, h);
+			shot("customize_moves_list_last.png", w, h);
+			for (int i = 0; i < looks::MOVE_ROWS && customise::test_list() != looks::R_THROWS; i++) key(SDL_SCANCODE_C);
 			key(SDL_SCANCODE_ESCAPE);
 			check(customise::test_list() < 0 && gm.depth() == depth, "Esc: back to the rows, still in Customize");
 			// (the longest of Wolf's rows: its list drawn shorter, every line in the panel)

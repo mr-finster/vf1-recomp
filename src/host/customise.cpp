@@ -229,12 +229,48 @@ std::vector<const customise_moves::Entry *> list_moves(int who, int row)
 	for (const customise_moves::Entry &e : customise_moves::MOVES[who]) if (e.move.row == row) out.push_back(&e);
 	return out;
 }
-// (a move's name: the one players know, where it's certain (proper names, the same in every language), else its plain
-// kind from customise_moves.h. Keyed by the fighter and the move number the probe saw)
+// (a move's name: VF1's published one where it surely matches (the fighter, the input and the kind agree with the move
+// list; docs/VF1-MOVE-NAMES.md in the private repo is the check sheet, its sources), the same in every language; else
+// its plain kind from customise_moves.h. Keyed by the fighter and the move number the probe saw)
 struct KnownName { int8_t fighter; uint16_t number; const char *name; };
 const KnownName KNOWN_NAMES[] = {
-	{ 3, 0x1c1, "Body Slam" },     // (Wolf's P+G)
-	{ 3, 0x1df, "Giant Swing" },   // (Wolf's ←↓→P)
+	{ 0, 0x0f1, "Dashing Elbow" },   // (Akira's →→P, specials)
+	{ 0, 0x2b8, "Jumping Kick" },   // (Akira's →→K, specials)
+	{ 1, 0x2fd, "Crescent Kick" },   // (Pai's K+G, specials)
+	{ 1, 0x2fe, "Sweep" },   // (Pai's ↓K+G, specials)
+	{ 1, 0x0f8, "Wrist Twist" },   // (Pai's P+G, throws)
+	{ 1, 0x11c, "Falling DDT" },   // (Pai's →↓P, throws)
+	{ 1, 0x32c, "Reaping Throw" },   // (Pai's →→P+K, throws)
+	{ 1, 0x302, "Kickflip" },   // (Pai's ↖K, back flips)
+	{ 2, 0x338, "Crescent Kick" },   // (Lau's K+G, specials)
+	{ 2, 0x1a6, "Sweep" },   // (Lau's ↓K+G, specials)
+	{ 2, 0x1e9, "Flip" },   // (Lau's P+G, throws)
+	{ 2, 0x150, "Piggyback Drop" },   // (Lau's ←P, throws)
+	{ 2, 0x008, "Heel Kick" },   // (Lau's ↓K, low)
+	{ 2, 0x302, "Kickflip" },   // (Lau's ↖K, back flips)
+	{ 3, 0x183, "Body Slam" },   // (Wolf's →P, throws)
+	{ 3, 0x1df, "Twirl & Hurl" },   // (Wolf's ←↓→P, throws)
+	{ 3, 0x111, "Running Clothesline" },   // (Wolf's →→P, specials)
+	{ 4, 0x120, "Power Slam" },   // (Jeffry's →P, throws)
+	{ 4, 0x122, "Backbreaker" },   // (Jeffry's P+G, throws)
+	{ 4, 0x2a3, "Dashing Uppercut" },   // (Jeffry's →→P, specials)
+	{ 5, 0x206, "Double Footed Sweep" },   // (Kage's →→K, specials)
+	{ 5, 0x336, "Heel Kick" },   // (Kage's ↓K+G, specials)
+	{ 5, 0x302, "Backward Kickflip" },   // (Kage's ←←K, specials)
+	{ 5, 0x025, "Hip Throw" },   // (Kage's P+G, throws)
+	{ 5, 0x35b, "Forward Kickflip" },   // (Kage's ↖K, back flips)
+	{ 6, 0x0ee, "Suplex" },   // (Sarah's P+G, throws)
+	{ 6, 0x2c1, "Lunging Knee" },   // (Sarah's →→K, specials)
+	{ 6, 0x202, "Crouching Side Kick" },   // (Sarah's ↓K+G, specials)
+	{ 6, 0x303, "Toe Kick" },   // (Sarah's ↓K, specials)
+	{ 6, 0x356, "Kickflip" },   // (Sarah's ↖K, back flips)
+	{ 6, 0x0ff, "Jumping Clothesline" },   // (Sarah's →→P, throws)
+	{ 7, 0x1a3, "Crescent Kick" },   // (Jacky's K+G, specials)
+	{ 7, 0x113, "Brainbuster" },   // (Jacky's P+G, throws)
+	{ 7, 0x366, "Punt Kick" },   // (Jacky's →→K, specials)
+	{ 7, 0x202, "Sidekick" },   // (Jacky's ↓K+G, specials)
+	{ 7, 0x138, "Snap Kick" },   // (Jacky's ↓K, specials)
+	{ 7, 0x0ff, "Jumping Clothesline" },   // (Jacky's →→P, throws)
 };
 std::string move_name(int who, const customise_moves::Entry &e)
 {
@@ -900,12 +936,31 @@ menu_page page(Host &h)
 			// LT / RT; then the row's fighter as a choice, "Fighter ◀ [ Wolf ▾ ] ▶": Left / Right)
 			std::vector<int> groups;
 			for (int g = 0; g < looks::MOVE_ROWS; g++) if (!list_moves(looks::row_fighter(look(), f, g), g).empty()) groups.push_back(g);
+			if (std::find(groups.begin(), groups.end(), list_row) == groups.end()) groups.insert(std::upper_bound(groups.begin(), groups.end(), list_row), list_row);
 			const int at = int(std::find(groups.begin(), groups.end(), list_row) - groups.begin());
-			const int from = std::clamp(at - 1, 0, std::max(0, int(groups.size()) - 4));
+			// (as many as fit, four at most, the open one always whole: each pill's width reckoned from its letters (13dp
+			// bold: a CJK or Hangul letter ~13.5dp, others ~6.2dp, a pill's padding and gap 24dp), the one before the open
+			// one first, then those after, then the rest before; the strip 340dp after its arrows)
+			auto pill_w = [](const std::string &t) {
+				float w = 24;
+				for (size_t i = 0; i < t.size(); i++) {
+					const uint8_t c = uint8_t(t[i]);
+					if ((c & 0xc0) == 0x80) continue;
+					w += c >= 0xe3 ? 13.5f : 6.2f;
+				}
+				return w;
+			};
+			auto gw = [&](int k) { return pill_w(MOVE_ROW_NAME[groups[size_t(k)]]); };
+			const int n = int(groups.size());
+			int from = at, to = at + 1;
+			float used = pill_w(MOVE_ROW_NAME[list_row]);
+			if (from > 0 && used + gw(from - 1) <= 340) used += gw(--from);
+			while (to < n && to - from < 4 && used + gw(to) <= 340) used += gw(to++);
+			while (from > 0 && to - from < 4 && used + gw(from - 1) <= 340) used += gw(--from);
 			r += "<div class=\"cu-mv\"><div class=\"cu-pills\">" + std::string(from > 0 ? "<span class=\"tri back cu-pillmore\"></span>" : "");
-			for (int k = from; k < int(groups.size()) && k < from + 4; k++)
+			for (int k = from; k < to; k++)
 				r += "<span class=\"cu-pill" + std::string(groups[size_t(k)] == list_row ? " on" : "") + "\">" + E(MOVE_ROW_NAME[groups[size_t(k)]]) + "</span>";
-			if (from + 4 < int(groups.size())) r += "<span class=\"tri cu-pillmore\"></span>";
+			if (to < int(groups.size())) r += "<span class=\"tri cu-pillmore\"></span>";
 			r += "</div><div class=\"cu-mlwho\"><span class=\"cu-mllab\">" + E(tr::CU_MV_FIGHTER) + "</span><span class=\"bigtri back\"></span><span class=\"cu-mlchip" +
 			     std::string(list_who != f ? " set" : "") + "\">" + E(looks::fighter_name(list_who)) + "<span class=\"drop\"></span></span><span class=\"bigtri\"></span></div>";
 			r += "<div class=\"cu-ml" + std::string(ms.size() > 11 ? " tight" : "") + "\">";
