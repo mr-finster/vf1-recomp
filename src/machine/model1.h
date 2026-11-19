@@ -1100,11 +1100,13 @@ private:
 		double snap_t0 = -1;                 // (the snap going on: when it started)
 		double snap_sum[4] = {};             // (and how far it's gone: turn, tilt (degrees), move, depth (of the depth))
 		double ease = 24;                    // the ease's length (video frames), from its size
-		double sky_at = 0;                   // the sky's scroll at heading 0, as the game's has it with no ease (smooth_cam_sky)
+		bool snap_now = false;               // (this picture's camera snapped or cut)
+		double snap_last = -1e9;             // (when it last did, or turned at all fast: the sky not learnt from for 3 frames after)
+		double sky_at = 0;                   // the panorama's place at heading 0, as the game's sky has it with no ease (smooth_cam_sky)
 		bool sky_known = false;
 	} m_sc;
-	bool smooth_cam_frame(const double eye[3], double yaw, double pitch, double depth);
-	void smooth_cam_sky(float sdx);    // (its sky: draw_tiles, the sky's layer, smooth motion's shift sdx)
+	bool smooth_cam_frame(const double eye[3], double yaw, double pitch, double depth, bool ease);   // (ease false: the snaps watched only, the free camera's sky)
+	float smooth_cam_sky(float sdx);   // (its sky, and the free camera's: the game's sky's lag behind its heading, to add to sdx)
 	void free_cam_point(point_t *p) const
 	{
 		const float *F = m_fc_view, x = p->x, y = p->y, z = p->z;

@@ -3958,7 +3958,7 @@ void model1::draw_tiles(bitmap_rgb32 &bitmap, const rectangle &cliprect, int lay
 	float sdx = 0, sdy = 0;
 	if (layer == 4 && (flags & segas24_tile::DRAW_OPAQUE)) {
 		smooth_sky_shift(sdx, sdy);
-		smooth_cam_sky(sdx);
+		sdx += smooth_cam_sky(sdx);   // (the smooth camera's and the free camera's: the game's sky's lag behind its 3D taken back)
 		if (m_fc_live) { sdx += m_fc_sky_dx; sdy += m_fc_sky_dy; }   // (the free camera's turn from the game's)
 	}
 	// a hi-res sky draws over every row of this layer: nothing to draw beneath it

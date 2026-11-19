@@ -623,7 +623,7 @@ struct settings
 	bool smooth = true;   // Display > Smooth motion: a picture each refresh, between the arcade's frames; off: each frame's own, the 3D 30 a second as the board's
 	int dural_colour = 1;   // Cheats > Dural's colour: 0 chrome (the arcade's), 1 gold on player 2 (the Saturn's, the default), 2 gold (drawing only)
 	bool hud = true;   // Display > HUD: the 2D over a fight (energy bars, timer, names...) drawn; off: the 3D and the sky only
-	bool smooth_cam = false;   // Display > Smooth camera: the fight camera's snaps and cuts eased (the picture only); off: the arcade's
+	bool smooth_cam = true;   // Display > Smooth camera: the fight camera's snaps eased (the picture only, on by default); off: the arcade's
 	bool vsync = true;   // Display > V-Sync: each picture presented at a refresh (off: at once, maybe torn)
 	int frame_limit = -1;   // Display > Frame limit: the pictures a second at most, 30 60 120 144; 0 none, -1 the screen's refresh (as before with vsync)
 	bool arcade_shadows = false;   // Display > Shadows: Arcade (the board's checkered mesh at any render scale), else Smooth
@@ -828,7 +828,7 @@ struct settings
 		if (!update_tag.empty()) fprintf(f, "update_tag = %s\nupdate_url = %s\n", update_tag.c_str(), update_url.c_str());
 		if (!update_seen.empty()) fprintf(f, "update_seen = %s\n", update_seen.c_str());
 		if (arcade_shadows) fprintf(f, "arcade_shadows = 1\n");
-		if (smooth_cam) fprintf(f, "smooth_camera = 1\n");
+		fprintf(f, "smooth_camera = %d\n", int(smooth_cam));   // (always: Off kept as the player's own, the default being On)
 		fprintf(f, "language = %s\n", language.c_str());
 		fprintf(f, "window_scale = %d\n", window_scale);
 		fprintf(f, "hud = %d\nvsync = %d\nframe_limit = %d\nsmooth_motion = %d\n", int(hud), int(vsync), frame_limit, int(smooth));

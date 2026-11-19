@@ -2420,7 +2420,7 @@ void model1::free_cam_frame()
 		if (type == 0) off += 2;
 		else if (type == 1 || type == 0x41) {
 			const uint32_t poly = readi(off + 4) & 0x7fffff;
-			if (type == 1 && full && !stage_model(poly) && (m_fc_pilot || m_hide_pl >= 0 || !m_fc_on)) {
+			if (type == 1 && full && !stage_model(poly)) {
 				m_fc_axis[0] = vp_c[0] + vp_t[0] - SCREEN_W / 2.0f, m_fc_axis[1] = vp_c[1] - vp_t[1] - SCREEN_H / 2.0f;
 				float blended[12];
 				m_replay_slot = slot;
@@ -2482,15 +2482,17 @@ void model1::free_cam_frame()
 	m_fc_game.pitch = std::clamp(game_pitch, -89 * M_PI / 180, 89 * M_PI / 180);
 	m_fc_mirror = R[0][0] * std::cos(game_yaw) - R[0][2] * std::sin(game_yaw) < 0;   // (the game's right: the world's other way)
 	m_fc_have_game = true;
-	if (!m_fc_on) {
-		// the smooth camera: the fighters' depth in the game's view (the pivot its eases turn round)
+	{
+		// the smooth camera (and, the free camera on, the game's camera's snaps alone, for its sky: smooth_cam_sky): the
+		// fighters' depth in the game's view (the pivot its eases turn round)
 		double depth = 0;
 		if (bodies.size() >= 8) {
 			for (const auto &b : bodies) depth += b[2];
 			depth /= double(bodies.size());
 		}
-		if (!smooth_cam_frame(eye, game_yaw, std::clamp(game_pitch, -89 * M_PI / 180, 89 * M_PI / 180), depth)) return;
-	} else m_sc.have = false;   // (the free camera's: the smooth camera starts again after it)
+		const bool eased = smooth_cam_frame(eye, game_yaw, std::clamp(game_pitch, -89 * M_PI / 180, 89 * M_PI / 180), depth, !m_fc_on && m_sc_on);
+		if (!m_fc_on && !eased) return;
+	}
 	const bool was_reset = m_fc_reset && m_fc_on;
 	if (m_fc_reset && m_fc_on) { m_fc_reset = false; m_fc = m_fc_game; m_fc_zoom[0] = m_fc_game_zoom[0]; m_fc_zoom[1] = m_fc_game_zoom[1]; }
 	if (m_fc_view_tan > 0 && m_fc_game_zoom[1] > 0) {   // (Customize's preview: a view this tall, the game's own pixels' shape)
@@ -2692,11 +2694,15 @@ void model1::chamber_floor(bitmap_rgb32 &bitmap)
 // heading, pitch and distance, so a turn round the fighters eases as a swing round them (a big one a little longer).
 // A cut to a new shot (a K.O.'s close-up, a replay's, the next round's: it moves in, tilts or turns over 100 degrees)
 // stays a cut. False: the game's own camera as it is (nothing to ease).
-bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, double depth)
+bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, double depth, bool ease)
 {
 	const double now = m_replaying ? m_draw_time : double(m_frame);
 	smooth_cam_state &s = m_sc;
-	if (!s.have) s = smooth_cam_state{};   // (a new scene, or the camera lost a while: no ease carried into it)
+	// (time gone back, a state loaded: Customize's preview's demonstration starting over; or a new scene, or the camera
+	// lost a while: started again, no ease carried into it)
+	if (s.have && !m_redrawing && now < s.last_t - 0.5) s.have = false;
+	if (!s.have) s = smooth_cam_state{};
+	if (!ease && s.active) { s.active = false; for (int k = 0; k < 6; k++) s.off[k] = s.vel[k] = 0; }   // (the free camera's: its snaps watched, never eased)
 	if (depth <= 0.5) depth = s.have ? s.game[5] : 5;
 	// the game's camera as a pivot (depth along its look), heading, pitch and distance
 	auto fwd = [](double yw, double pt, double f[3]) { f[0] = std::cos(pt) * std::sin(yw); f[1] = std::sin(pt); f[2] = std::cos(pt) * std::cos(yw); };
@@ -2728,6 +2734,9 @@ bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, dou
 		if (snap) { s.snap_sum[0] += turn; s.snap_sum[1] += std::fabs(step[4]) * 180 / M_PI; s.snap_sum[2] += move; s.snap_sum[3] += dd; }
 		const double *sum = s.snap_sum;
 		const bool far = snap ? sum[0] > m_sc_far || sum[1] > 8 || sum[2] > 0.25 || sum[3] > 0.25 : turn > m_sc_far || dd > 0.25 || move > 0.25;
+		// (a snap, a cut, or just faster than its pace: the game's sky may be behind it a picture or two)
+		s.snap_now = snap || far || (rt > m_sc_turn && rt > 3 * std::max(s.rate_turn, 0.0) + 0.4);
+		if (s.snap_now || rt > 0.25) s.snap_last = now;   // (the sky learnt only from a camera at rest or crawling: smooth_cam_sky)
 		if (far) {
 			for (int k = 0; k < 6; k++) s.off[k] = s.vel[k] = 0;   // (a new shot: as the game cuts)
 			s.active = false;
@@ -2735,14 +2744,14 @@ bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, dou
 			s.snap_t0 = -1;
 		} else if (s.rate_turn < 0) {
 			s.rate_turn = rt; s.rate_move = rm;
-		} else if (snap) {
+		} else if (snap && ease) {
 			// the picture stays where it was: the offset takes the game's step back
 			for (int k = 0; k < 6; k++) s.off[k] -= step[k];
 			s.active = true;
 			// (a big turn eased a little longer, up to half again: not whipped round)
 			const double size = std::sqrt(s.off[3] * s.off[3] + s.off[4] * s.off[4]) * 180 / M_PI;
 			s.ease = m_sc_frames * std::clamp(1 + (size - 20) / 120, 1.0, 1.5);
-		} else {
+		} else if (!snap) {
 			const double a = 1 - std::exp(-dt / 3);   // (its usual pace, over the last few frames)
 			s.rate_turn += (rt - s.rate_turn) * a;
 			s.rate_move += (rm - s.rate_move) * a;
@@ -2777,24 +2786,33 @@ bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, dou
 	return true;
 }
 
-// The smooth camera's sky: the game's sky follows its camera a picture or two late at a snap (the scroll it writes
-// lags the 3D's list, mixed with the old view's: VF1's own picture has the sky a step behind there), so turning it by
-// the ease's offset from the game's heading (free_cam_frame's m_fc_sky_dx) left it out of line with the 3D for those
-// pictures. Instead it's put where the eased heading has it: the scroll that goes with a heading learnt while there's
-// no ease (2048 arcade pixels a turn, as the free camera's), the scroll this picture's sky has (smooth motion's shift
-// in it) moved to the eased heading's.
-void model1::smooth_cam_sky(float sdx)
+// The sky with the smooth camera, or the free camera (Customize's preview's too): the game's sky follows its camera a
+// picture or two late at a snap or cut (the scroll it writes lags the 3D's list, mixed with the old view's: VF1's own
+// picture has the sky a step behind there), so turning it by the view's offset from the game's heading alone
+// (free_cam_frame's m_fc_sky_dx) left it out of line with the 3D, jumping, for those pictures. The panorama's place as
+// drawn (find_sky's base, the picture's left edge in its 2048 arcade pixels a turn, smooth motion's shift in it, as
+// draw_sky places it) is learnt against the game's heading while its camera's calm (turning under a quarter of a degree a
+// frame for 3 frames, the sky not settling after a cut); whenever it's moved on faster since (a snap, or just a quick turn the game makes itself), the
+// game's sky behind its heading by that is taken back (returned: draw_tiles adds it, to the view's offset if any), so
+// the sky goes exactly with the view's heading on every picture, eased or not. Without a panorama (open sky with
+// nothing to place it by) or before one's learnt, nothing.
+float model1::smooth_cam_sky(float sdx)
 {
-	if (!m_sc_on || m_fc_on || !m_sc.have) { m_sc.sky_known = false; return; }
-	constexpr double PX = 2048 / (2 * M_PI), W = 512;
+	if ((!m_sc_on && !m_fc_on) || !m_sc.have || !m_sky_now) { m_sc.sky_known = false; return 0; }
+	constexpr double PX = 2048 / (2 * M_PI), W = 2048;
 	const double side = m_fc_mirror ? -1 : 1;
-	const double scroll = double(m_tiles.tile_r(0x5002) & 0x1ff) - sdx;   // (the sky as drawn: its scroll, smooth motion's shift taken)
 	auto wrap = [&](double d) { return d - W * std::round(d / W); };
-	if (!m_fc_live) {
-		if (!m_sky_settling_now) { m_sc.sky_at = scroll + side * m_sc.game[3] * PX; m_sc.sky_known = true; }
-		return;
-	}
-	if (m_sc.sky_known) m_fc_sky_dx = float(wrap(scroll - m_sc.sky_at + side * m_fc.yaw * PX));
+	const double now = m_replaying ? m_draw_time : double(m_frame);
+	const double drawn = double(m_sky_base) + sdx;   // (the panorama's place as drawn, smooth motion's shift in it: draw_sky's)
+	const bool calm = !m_sky_settling_now && now - m_sc.snap_last > 3;
+	double lag = 0;   // (the game's sky behind its heading)
+	if (calm) { if (!m_redrawing) { m_sc.sky_at = std::fmod(drawn - side * m_sc.game[3] * PX + 4 * W, W); m_sc.sky_known = true; } }
+	else if (m_sc.sky_known) lag = wrap(m_sc.sky_at + side * m_sc.game[3] * PX - drawn);
+	static const bool log = getenv("VF_LOG_SMOOTHCAM") != nullptr;
+	if (log && !m_redrawing)
+		fprintf(stderr, "smoothsky: t %.2f base %d sdx %.2f drawn %.2f at %.2f gyaw %.3f shown %.3f lag %.2f live %d settling %d\n", now,
+				m_sky_base, sdx, drawn, m_sc.sky_at, m_sc.game[3] * 180 / M_PI, m_fc.yaw * 180 / M_PI, lag, int(m_fc_live), int(m_sky_settling_now));
+	return float(lag);
 }
 
 void model1::free_cam_move(double fwd, double right, double up, double dyaw, double dpitch)
