@@ -122,6 +122,7 @@ looks::Look sent{};
 int sent_fighter = -1, sent_costume = -1;
 uint64_t cam_last = 0;
 
+int list_row = -1;   // (the list open: its row; -1 the rows)
 void steer(float dt)
 {
 	float turn = 0, zoom = 0, rise = 0;
@@ -141,7 +142,7 @@ void steer(float dt)
 				};
 				turn += axis(SDL_GAMEPAD_AXIS_RIGHTX);
 				rise -= axis(SDL_GAMEPAD_AXIS_RIGHTY);
-				zoom += axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) - axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+				if (list_row < 0) zoom += axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) - axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);   // (a move list's: its groups)
 			}
 		SDL_free(ids);
 	}
@@ -211,7 +212,6 @@ std::string row_keys(const Host &h, int row, int who, int most)
 } // namespace
 
 // ---- every move (the owner, CUSTOMIZE-FAMILY.md): a row's list, A on the row; each move as tools/movelist found it ----
-int list_row = -1;   // (the list open: its row; -1 the rows)
 std::set<uint64_t> no_demo;   // (a move whose check, unseen, failed on a fighter: dimmed from then on (no_demo_key))
 uint64_t no_demo_key(int wearer, int who, unsigned number) { return uint64_t(wearer) << 40 | uint64_t(who) << 32 | number; }
 int demo_idx = -1;   // (the picture's demonstration asked for in the list: the move's place, -1 none)
@@ -896,16 +896,16 @@ menu_page page(Host &h)
 		if (in_list) {
 			// a row's every move: its inputs (grey), its name, what it does (grey); one with no demonstration dimmed
 			const auto ms = list_moves(list_who, list_row);
-			// (the groups as pills, VF2 Recomp's: the open one lit (VF4's selected yellow), three at a time round it: Z / C,
+			// (the groups as pills, VF2 Recomp's: the open one lit (VF4's selected yellow), four at a time round it: Z / C,
 			// LT / RT; then the row's fighter as a choice, "Fighter ◀ [ Wolf ▾ ] ▶": Left / Right)
 			std::vector<int> groups;
 			for (int g = 0; g < looks::MOVE_ROWS; g++) if (!list_moves(looks::row_fighter(look(), f, g), g).empty()) groups.push_back(g);
 			const int at = int(std::find(groups.begin(), groups.end(), list_row) - groups.begin());
-			const int from = std::clamp(at - 1, 0, std::max(0, int(groups.size()) - 3));
+			const int from = std::clamp(at - 1, 0, std::max(0, int(groups.size()) - 4));
 			r += "<div class=\"cu-mv\"><div class=\"cu-pills\">" + std::string(from > 0 ? "<span class=\"tri back cu-pillmore\"></span>" : "");
-			for (int k = from; k < int(groups.size()) && k < from + 3; k++)
+			for (int k = from; k < int(groups.size()) && k < from + 4; k++)
 				r += "<span class=\"cu-pill" + std::string(groups[size_t(k)] == list_row ? " on" : "") + "\">" + E(MOVE_ROW_NAME[groups[size_t(k)]]) + "</span>";
-			if (from + 3 < int(groups.size())) r += "<span class=\"tri cu-pillmore\"></span>";
+			if (from + 4 < int(groups.size())) r += "<span class=\"tri cu-pillmore\"></span>";
 			r += "</div><div class=\"cu-mlwho\"><span class=\"cu-mllab\">" + E(tr::CU_MV_FIGHTER) + "</span><span class=\"bigtri back\"></span><span class=\"cu-mlchip" +
 			     std::string(list_who != f ? " set" : "") + "\">" + E(looks::fighter_name(list_who)) + "<span class=\"drop\"></span></span><span class=\"bigtri\"></span></div>";
 			r += "<div class=\"cu-ml" + std::string(ms.size() > 11 ? " tight" : "") + "\">";

@@ -219,7 +219,7 @@
 .cu .cu-mline.selected .cu-mlkeys, .cu .cu-mline.selected .cu-mltags { color: #b8c0e6; }
 .cu .cu-mline.nodemo.selected .cu-mlname { color: #8a93c4; }
 .cu .cu-mline.nodemo.selected .cu-mlkeys, .cu .cu-mline.nodemo.selected .cu-mltags { color: #6f79a8; }
-/* a move list's head (the owner's pills, VF2 Recomp's): the groups as pills, the open one lit in VF4's selected yellow, three
+/* a move list's head (the owner's pills, VF2 Recomp's): the groups as pills, the open one lit in VF4's selected yellow, four
    at a time (Z / C, LT / RT); then the row's fighter as a choice, "Fighter ◀ [ Wolf ▾ ] ▶" (Left / Right) */
 .cu-pills { display: block; height: 30dp; line-height: 30dp; padding-left: 6dp; white-space: nowrap; overflow: hidden; }
 .cu-pill { display: inline-block; height: 22dp; line-height: 22dp; padding: 0 10dp; margin: 0 4dp 0 0; vertical-align: middle; border-radius: 11dp; font-size: 13dp; font-weight: 700;
