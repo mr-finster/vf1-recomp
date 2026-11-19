@@ -503,6 +503,7 @@ void Preview::Impl::loop()
 		                       && looks::row_fighter(look, fighter, looks::R_STANCE) == looks::row_fighter(ready_look, fighter, looks::R_STANCE)
 		                       && looks::row_fighter(look, fighter, looks::R_THROWS) == looks::row_fighter(ready_look, fighter, looks::R_THROWS)
 		                       && looks::row_fighter(look, fighter, looks::R_SPECIALS) == looks::row_fighter(ready_look, fighter, looks::R_SPECIALS)
+		                       && look.slot == ready_look.slot   // (the same Moves slots: a slot's commands and special commands come out only replayed)
 		                       && put_on_ready(built);
 		if (!fast_path) {
 			ran = replay();
@@ -611,7 +612,8 @@ void Preview::Impl::loop()
 					if (!steps.empty()) demo_len += DEMO_REST;
 					demo_t = 0;
 					if (!steps.empty() && expect) {   // (a move of a list: its first run unseen, as fast as it goes; shown only if it came out)
-						uint64_t key = uint64_t(expect) * 0x9e3779b97f4a7c15ull ^ uint64_t(other_in) << 40 ^ uint64_t(prelude) << 20;
+						// (and the look shown: a move tried on by its Moves slot is the look's, checked again on each look)
+						uint64_t key = uint64_t(expect) * 0x9e3779b97f4a7c15ull ^ uint64_t(other_in) << 40 ^ uint64_t(prelude) << 20 ^ uint64_t(gen) * 0xd6e8feb86659fd93ull;
 						for (const Preview::Step &st : steps) key = (key ^ (uint64_t(st.in) << 16 | uint64_t(st.frames))) * 1099511628211ull;
 						auto c = checked.find(key);
 						if (c == checked.end()) {

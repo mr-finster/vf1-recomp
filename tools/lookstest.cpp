@@ -32,6 +32,8 @@ looks::Look random_look(std::mt19937 &rng, int f)
 	}
 	l.voice = uint8_t(rng() % (looks::FIGHTERS + 1));
 	for (uint8_t &c : l.colour) c = uint8_t(rng() % looks::VALUES);
+	// (the Moves slots, by command: none, a few or many; the code carries them, online not)
+	if (rng() % 3 == 0) { const int n = rng() % 4 == 0 ? int(rng() % looks::CMD_SLOTS) + 1 : int(rng() % 8) + 1; for (int i = 0; i < n; i++) l.slot[rng() % looks::CMD_SLOTS] = uint8_t(1 + rng() % looks::FIGHTERS); }
 	looks::moves_tidy(l, f);
 	return l;
 }
@@ -67,6 +69,7 @@ int main()
 		{
 			int bad_moves = 0, n_moves = 0;
 			auto trip = [&](looks::Look l, int f) {
+				l.slot = {};   // (the rows alone here: a look with Moves slots has a longer code, below)
 				looks::moves_tidy(l, f);
 				n_moves++;
 				const std::string code = looks::share_code(f, l);
@@ -162,6 +165,7 @@ int main()
 				looks::Look l = random_look(rng, f);
 				l.rgb = {};
 				const std::string x = looks::online_extra(f, l);
+				l.slot = {};   // (online: a look plays without its Moves slots, for now: online_extra drops them)
 				int f2 = -1;
 				looks::Look l2;
 				if (x.size() != (l.as_made() ? 1u : 27u) || !looks::read_online_extra(x, f2, l2) || (l.as_made() ? f2 != -1 : (f2 != f || !(l2 == l)))) bad_online++;
@@ -188,9 +192,19 @@ int main()
 		for (size_t i = 3; i < typed.size(); i++) if (typed[i] == '0') typed[i] = 'O'; else if (typed[i] == '1') typed[i] = 'l';
 		looks::Look back;
 		check(looks::read_code(typed, f, back) && back == one, "O read as 0 and I/L as 1 (" + typed + ")");
-		const std::string sample = looks::share_code(2, random_look(rng, 2));
+		looks::Look plain = random_look(rng, 2);
+		plain.slot = {};
+		const std::string sample = looks::share_code(2, plain);
 		check(looks::CODE_LETTERS == 24 && body_of(sample).size() == 24 && sample.size() == 2 + 24 + 6, "24 letters in 6 groups of 4 after the tag (" + sample + ")");
 		check(1 + 2 + looks::CODE_LETTERS <= 32, "online, C + the tag + the code fits the handshake's 32 letters (src/net MAX_EXTRA)");
+		// (the Moves slots: after the 24 letters, groups of 4 with a check of their own; every one given, the longest)
+		looks::Look all;
+		for (int c = 0; c < looks::CMD_SLOTS; c++) all.slot[size_t(c)] = uint8_t(1 + c % looks::FIGHTERS);
+		const std::string longest = looks::share_code(3, all);
+		looks::Look back2;
+		int f4 = -1;
+		check(looks::read_code(longest, f4, back2) && f4 == 3 && back2 == all && looks::online_extra(3, all) == "C",
+		      "every Moves slot given: its code read back (" + std::to_string(body_of(longest).size()) + " letters), online none (\"C\": the slots stay offline)");
 	}
 	// ---- typos caught ----
 	{

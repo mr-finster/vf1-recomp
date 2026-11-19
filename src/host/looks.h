@@ -32,6 +32,8 @@ constexpr int VALUES = 16;        // a colour's values: 0 as made, 1-15 (palette
 // the jumping attacks, the dashes, the dash attacks, the rising attacks, the lunges, the back flips, the pounces and
 // down attacks
 constexpr int MOVE_ROWS = 13;
+constexpr int CMD_SLOTS = 187 + 50;   // (model1's MOVE_COUNT commands, then the special commands' 50)
+inline bool slots_set(const std::array<uint8_t, CMD_SLOTS> &s) { for (uint8_t v : s) if (v) return true; return false; }
 enum { R_STANCE, R_PUNCHES, R_KICKS, R_LOW, R_THROWS, R_SPECIALS, R_JUMP, R_DASH, R_DASH_ATTACK, R_RISING, R_LUNGE, R_FLIP, R_DOWN };
 
 struct Look
@@ -39,6 +41,9 @@ struct Look
 	uint8_t head = 0;                          // 0 own, else the cast's 1-26
 	std::array<uint8_t, PARTS> part{};         // 0 own, else the cast's 1-26
 	std::array<uint8_t, MOVE_ROWS> row{};      // the moves, each row: 0 the fighter's own, 1-8 a fighter's (the select's + 1)
+	// the Moves slots, by the game's commands (model1::Look::slot: the moves table's 0-186, then the special commands'
+	// 187 + their number): 0 the row's, 1-8 a fighter's (the select's + 1). customise_slots.inc groups them as inputs
+	std::array<uint8_t, CMD_SLOTS> slot{};
 	uint8_t voice = 0;                         // 0 own, 1-8 a fighter's
 	std::array<uint8_t, COLOURS> colour{};     // 0 as made, 1-15 the palette's
 	std::array<uint32_t, COLOURS> rgb{};       // a colour of the player's own (0x01RRGGBB, else 0): local only, as VF4's

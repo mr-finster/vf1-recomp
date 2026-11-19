@@ -67,5 +67,11 @@ void test_clipboard(const std::string &text);
 std::string test_clipboard();
 // (tests: the moves row whose list is open (A on the row), -1 the rows)
 int test_list();
+// Tests: the Moves slot whose picker is open (customise_slots.inc's), -1 none
+int test_picking();
+// Tests: the Moves slots (how many, each one's row) and the one selected
+int test_slots();
+int test_slot_row(int slot);
+int test_slot_line();
 
 } // namespace customise

@@ -47,7 +47,7 @@ template <class IO> void field(IO &io, model1::Look &l)
 	io.pod(l.base); io.pod(l.custom);
 	for (std::string &w : l.who) field(io, w);
 	io.pod(l.part); io.pod(l.part_of); io.pod(l.hands); io.pod(l.head); io.pod(l.single_head); io.pod(l.head_of); io.pod(l.funny);
-	io.pod(l.moves); io.pod(l.rows); io.pod(l.deal); io.pod(l.voice); io.raw(l.hue);
+	io.pod(l.moves); io.pod(l.rows); io.pod(l.slot); io.pod(l.deal); io.pod(l.voice); io.raw(l.hue);
 	field(io, l.colour);
 	field(io, l.name);
 }
@@ -237,6 +237,7 @@ bool model1::state_sane() const
 	auto look_sane = [](const Look &l) {
 		if (l.moves < MOVES_OWN || l.moves > MOVES_ROWS) return false;
 		for (int8_t r : l.rows) if (r < 0 || r > 7) return false;
+		for (uint8_t v : l.slot) if (v > 8) return false;
 		for (int8_t w : l.part_of) if (w < -1 || w > 2) return false;
 		return l.head_of >= -1 && l.head_of <= 2;
 	};

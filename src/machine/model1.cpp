@@ -1096,7 +1096,7 @@ void model1::random_fighter_make(uint32_t rec)
 bool model1::Look::operator==(const Look &o) const
 {
 	if (base != o.base || custom != o.custom || hands != o.hands || head != o.head || single_head != o.single_head || head_of != o.head_of || funny != o.funny
-		|| moves != o.moves || rows != o.rows || deal != o.deal || voice != o.voice || hue != o.hue || colour != o.colour || name != o.name)
+		|| moves != o.moves || rows != o.rows || slot != o.slot || deal != o.deal || voice != o.voice || hue != o.hue || colour != o.colour || name != o.name)
 		return false;
 	for (int i = 0; i < 3; i++) if (who[i] != o.who[i]) return false;
 	for (int g = 0; g < LOOK_GROUPS; g++) if (part[g] != o.part[g] || part_of[g] != o.part_of[g]) return false;
@@ -1110,6 +1110,7 @@ uint64_t model1::Look::key() const
 	auto str = [&](const std::string &s) { mix(s.size()); for (char ch : s) mix(uint8_t(ch)); };
 	mix(base); mix(custom); mix(hands); mix(head); mix(single_head); mix(uint64_t(int64_t(head_of))); mix(funny); mix(uint64_t(moves)); mix(deal);
 	if (moves == MOVES_ROWS) for (int8_t r : rows) mix(uint8_t(r));   // (only then: every other look's key as before)
+	if (moves == MOVES_ROWS) for (size_t k = 0; k < slot.size(); k++) if (slot[k]) { mix(k); mix(slot[k]); }   // (and the slots set only)
 	mix(uint64_t(int64_t(voice))); uint32_t hb; memcpy(&hb, &hue, 4); mix(hb);
 	for (uint32_t c : colour) mix(c);
 	for (int i = 0; i < 3; i++) str(who[i]);
@@ -1364,12 +1365,16 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 	// it hasn't: VF's own checks by character (MOVE_SITES) told its number); the special commands its list's entries,
 	// the throws (special_throw) the throws' row's, the rest the specials' row's (a command both have, the specials'
 	// row's: one entry a command)
-	auto giver = [&](int row) {
-		const auto it = c.by_name.find(SELECT_CHARACTER[std::clamp<int>(look.rows[size_t(row)], 0, 7)]);
+	auto giver_of = [&](int sel) {
+		const auto it = c.by_name.find(SELECT_CHARACTER[std::clamp<int>(sel, 0, 7)]);
 		return it == c.by_name.end() || it->second.empty() ? uint32_t(0) : it->second.front();
 	};
+	auto giver = [&](int row) { return giver_of(look.rows[size_t(row)]); };
+	// (a command's: its slot's giver if set (Customize's Moves slots), else its row's)
+	auto giver_at = [&](uint32_t k, int row) { return look.slot[k] ? giver_of(look.slot[k] - 1) : giver(row); };
 	bool rows_ok = look.moves == MOVES_ROWS && list + 0x160 <= 0xfc0000 && list + 0x160 <= rom.size() && at + 4 * MOVE_COUNT <= rom.size();
 	for (int r = 0; r < MOVE_ROWS && rows_ok; r++) rows_ok = giver(r) && (orig(giver(r), 4) >> 16) == 0xfc;
+	for (size_t k = 0; k < look.slot.size() && rows_ok; k++) rows_ok = !look.slot[k] || (look.slot[k] <= 8 && giver_of(look.slot[k] - 1) && (orig(giver_of(look.slot[k] - 1), 4) >> 16) == 0xfc);
 	if (rows_ok) {
 		std::array<uint8_t, MOVE_SITE_COUNT> ids;
 		ids.fill(0xff);
@@ -1377,7 +1382,7 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		for (uint32_t k = 0; k < MOVE_COUNT; k++) {
 			const int row = move_row(k);
 			if (row < 0) continue;
-			const uint32_t g = giver(row), t = orig(g, 4);
+			const uint32_t g = giver_at(k, row), t = orig(g, 4);
 			memcpy(&rom[at + 4 * k], &rom[t + 4 * k], 4);
 			for (int i = 0; i < MOVE_SITE_COUNT; i++)
 				if (!MOVE_SITES[i].special && k == MOVE_SITES[i].command) ids[i] = c.orig.at(g)[0x0c];
@@ -1392,6 +1397,14 @@ void model1::random_fighter_apply(uint32_t rec, const Look &look)
 		memcpy(&rom[list], &rom[rd32(SPECIALS + 4 * 9)], 50 * 7);   // (an empty list to fill: Jeff's)
 		for (uint32_t k = 1; k < 50; k++) {
 			auto has = [&](uint32_t l) { const uint32_t v = rd32(l + 7 * k); return v != 0 && v != 0xffffffff; };
+			if (const uint8_t sl = look.slot[MOVE_COUNT + k]) {   // (a Moves slot: this special command its giver's, as they have it)
+				const uint32_t g = giver_of(sl - 1), gl = rd32(SPECIALS + 4 * c.orig.at(g)[0x0c]);
+				if (has(gl)) {
+					memcpy(&rom[list + 7 * k], &rom[gl + 7 * k], 7);
+					for (int i = 0; i < MOVE_SITE_COUNT; i++) if (MOVE_SITES[i].special && k == MOVE_SITES[i].command) ids[i] = c.orig.at(g)[0x0c];
+					continue;
+				}
+			}
 			const bool sp = has(specials) && !special_throw(&rom[specials + 7 * k]), th = has(throws) && special_throw(&rom[throws + 7 * k]);
 			if (!sp && !th) continue;
 			memcpy(&rom[list + 7 * k], &rom[(sp ? specials : throws) + 7 * k], 7);

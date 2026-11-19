@@ -32,6 +32,8 @@ inline model1::Look to_model(const Look &l, int fighter)
 	} else {
 		m.moves = model1::MOVES_ROWS;
 		for (int r = 0; r < MOVE_ROWS; r++) m.rows[size_t(r)] = int8_t(row_fighter(l, fighter, r));
+		static_assert(CMD_SLOTS == int(model1::MOVE_COUNT) + 50, "the slots, the board's commands");
+		for (int k = 0; k < CMD_SLOTS; k++) m.slot[size_t(k)] = l.slot[size_t(k)] <= FIGHTERS ? l.slot[size_t(k)] : 0;
 	}
 	if (l.voice >= 1 && l.voice <= FIGHTERS) m.voice = fighter_id(l.voice - 1);
 	for (int k = 0; k < COLOURS && k < model1::LOOK_COLOURS; k++) m.colour[size_t(k)] = colour_of(l, k);

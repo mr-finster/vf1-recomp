@@ -249,6 +249,10 @@ public:
 		int moves = MOVES_OWN;                     // MOVES_ONE: who[0]'s; MOVES_MIXED: who's three, dealt from `deal`;
 		                                           // MOVES_ROWS: each row from the one `rows` names
 		std::array<int8_t, MOVE_ROWS_MAX> rows{};  // (MOVES_ROWS: each row's giver, the select's 0-7; past MOVE_ROWS 0)
+		// (MOVES_ROWS: Customize's Moves slots, by the game's commands: each moves table's (0-186) and each special
+		// command's (MOVE_COUNT + its number) giver, the select's + 1; 0 its row's. The command reader is the game's
+		// own for everyone, so a command is an input: a slot keeps a move on its own input)
+		std::array<uint8_t, MOVE_COUNT + 50> slot{};
 		uint32_t deal = 0;                         // (the dealing's draws: random_next's state as it starts)
 		int voice = -1;                            // a character's number (+0c); -1 the base's
 		float hue = -1;                            // Random fighter's hair hue (0-1; -1 none)

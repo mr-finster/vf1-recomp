@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 namespace looks {
 
@@ -87,7 +88,7 @@ bool Book::load(const std::string &path)
 {
 	FILE *f = fopen(path.c_str(), "r");
 	if (!f) return false;
-	char line[512];
+	char line[2048];
 	int at = -1;   // (the profile being read)
 	while (fgets(line, sizeof line, f)) {
 		const std::string l = line;
@@ -178,6 +179,17 @@ bool Book::load(const std::string &path)
 			moves_tidy(lk, int(x[0]));
 			s.name = trim(q).substr(0, MAX_NAME);
 		}
+		else if (k == "moves") {   // fighter, slot, then each Moves slot given: command:fighter (model1's commands, 0-236; the select's + 1)
+			int fi = -1, si = -1, n = 0;
+			if (sscanf(v.c_str(), "%d %d %n", &fi, &si, &n) < 2 || fi < 0 || fi >= FIGHTERS || si < 0 || si >= SLOTS) continue;
+			Look &lk = profiles[size_t(at)].slots[size_t(fi)][size_t(si)].look;
+			for (const char *q = v.c_str() + n; *q;) {
+				int c = -1, w = -1, used = 0;
+				if (sscanf(q, " %d:%d%n", &c, &w, &used) != 2) break;
+				if (c >= 0 && c < CMD_SLOTS && w >= 1 && w <= FIGHTERS) lk.slot[size_t(c)] = uint8_t(w);
+				q += used;
+			}
+		}
 		else if (k == "rgb") {   // fighter, slot, each colour of the player's own: RRGGBB, or - for none
 			int fi = -1, si = -1, n = 0;
 			if (sscanf(v.c_str(), "%d %d %n", &fi, &si, &n) < 2 || fi < 0 || fi >= FIGHTERS || si < 0 || si >= SLOTS) continue;
@@ -214,7 +226,8 @@ bool Book::save(const std::string &path) const
 	put("# hips, thighs, shins, feet), 13 rows of moves (stance, punches, kicks, low attacks, throws, specials, jumping\n");
 	put("# attacks, dashes, dash attacks, rising attacks, lunges, back flips, pounces and down attacks: 0 own, 1-8 a\n");
 	put("# fighter's), voice, 5 colours (skin, hair, top, bottoms, shoes), name; rgb = fighter, slot, each colour's own:\n");
-	put("# RRGGBB or -; online = the fighter whose look goes online; random = 0 everything, 1 looks, 2 moves)\n");
+	put("# RRGGBB or -; online = the fighter whose look goes online; random = 0 everything, 1 looks, 2 moves; moves =\n");
+	put("# fighter, slot, each Moves slot given another's move: command:fighter (the game's commands, 0-236; 1-8))\n");
 	put("player1 = %d\nplayer2 = %d\n", player[0], player[1]);
 	for (const Profile &p : profiles) {
 		put("\nprofile = %s\nactive =", p.name.c_str());
@@ -232,6 +245,11 @@ bool Book::save(const std::string &path) const
 					put(" %d", l.voice);
 					for (uint8_t c : l.colour) put(" %d", c);
 					put(" %s\n", s.name.c_str());
+					if (slots_set(l.slot)) {
+						put("moves = %d %d", fi, si);
+						for (int c = 0; c < CMD_SLOTS; c++) if (l.slot[size_t(c)]) put(" %d:%d", c, l.slot[size_t(c)]);
+						put("\n");
+					}
 					if (std::any_of(l.rgb.begin(), l.rgb.end(), [](uint32_t c) { return c != 0; })) {
 						put("rgb = %d %d", fi, si);
 						for (uint32_t c : l.rgb) c ? put(" %06X", unsigned(c & 0xFFFFFF)) : put(" -");
@@ -277,10 +295,13 @@ void moves_tidy(Look &l, int fighter)
 {
 	for (uint8_t &r : l.row)
 		if (r > FIGHTERS || r == fighter + 1) r = 0;
+	for (uint8_t &v : l.slot)
+		if (v > FIGHTERS) v = 0;
 }
 
 int moves_from(const Look &l, int fighter)
 {
+	if (slots_set(l.slot)) return -1;   // (a slot given: a mix)
 	const int first = row_fighter(l, fighter, 0);
 	for (int r = 1; r < MOVE_ROWS; r++)
 		if (row_fighter(l, fighter, r) != first) return -1;
@@ -415,6 +436,8 @@ std::string share_code_v2(int fighter, const Look &look, int count, std::array<u
 	return code_of(fighter, pack_v2(look, count, src, dealt, group), SEED);
 }
 
+namespace { std::string slots_ext(int fighter, const Look &l, uint32_t seed, uint32_t base); bool read_ext(int fighter, const std::string &letters, uint32_t seed, uint32_t base, Look &l); }
+
 std::string share_code_seeded(int fighter, const Look &look, uint32_t seed)
 {
 	if (fighter < 0 || fighter >= FIGHTERS) return "";
@@ -426,16 +449,83 @@ std::string share_code_seeded(int fighter, const Look &look, uint32_t seed)
 	for (int i = CODE_LETTERS - 1; i >= 0; i--) body += DIGITS[int(all >> (5 * i) & 31)];
 	std::string code = TAGS[fighter];
 	for (size_t i = 0; i < body.size(); i += 4) code += "-" + body.substr(i, 4);
-	return code;
+	return code + slots_ext(fighter, l, seed, uint32_t(all & 0x3FF));
 }
+
+namespace {
+// The Moves slots after a code's 24 letters (a look with none: its code as ever): how many (8 bits, less one), then
+// each slot given, by command (8 bits) and its fighter (3 bits, the select's), in the commands' order; groups of 4
+// letters, a 10-bit check of its own last (seeded per game and fighter, as the code's, and by the code's own check)
+uint32_t ext_check(int fighter, const std::vector<uint8_t> &b, uint32_t seed, uint32_t base)
+{
+	uint32_t h = (seed ^ uint32_t(fighter) * 0x9E37u ^ base * 0x2545u) & 0xFFFFF;
+	for (size_t i = 0; i + 5 <= b.size(); i += 5) {
+		uint32_t v = 0;
+		for (size_t k = 0; k < 5; k++) v = v << 1 | b[i + k];
+		h = (h * 31 + v + 7) & 0xFFFFF;
+	}
+	return (h ^ h >> 10) & 0x3FF;
+}
+std::string slots_ext(int fighter, const Look &l, uint32_t seed, uint32_t base)
+{
+	std::vector<uint8_t> b;
+	auto put = [&](uint32_t v, int n) { for (int i = n - 1; i >= 0; i--) b.push_back(uint8_t(v >> i & 1)); };
+	int n = 0;
+	for (uint8_t v : l.slot) n += v != 0;
+	if (!n) return "";
+	put(uint32_t(n - 1), 8);
+	for (int c = 0; c < CMD_SLOTS; c++) if (l.slot[size_t(c)]) { put(uint32_t(c), 8); put(uint32_t(l.slot[size_t(c)] - 1), 3); }
+	while ((b.size() + 10) % 20) b.push_back(0);
+	put(ext_check(fighter, b, seed, base), 10);
+	std::string out;
+	for (size_t i = 0; i < b.size(); i += 5) {
+		uint32_t v = 0;
+		for (size_t k = 0; k < 5; k++) v = v << 1 | b[i + k];
+		out += DIGITS[v];
+		if (out.size() % 5 == 4) out += '-';
+	}
+	if (!out.empty() && out.back() == '-') out.pop_back();
+	return "-" + out;
+}
+bool read_ext(int fighter, const std::string &letters, uint32_t seed, uint32_t base, Look &l)
+{
+	std::vector<uint8_t> b;
+	for (char c : letters) {
+		const char *d = strchr(DIGITS, c);
+		if (!d || !*d) return false;
+		for (int i = 4; i >= 0; i--) b.push_back(uint8_t((d - DIGITS) >> i & 1));
+	}
+	if (b.size() < 20 || b.size() % 20) return false;
+	uint32_t ck = 0;
+	for (size_t i = b.size() - 10; i < b.size(); i++) ck = ck << 1 | b[i];
+	const std::vector<uint8_t> body(b.begin(), b.end() - 10);
+	if (ck != ext_check(fighter, body, seed, base)) return false;
+	size_t at = 0;
+	auto get = [&](int n) { uint32_t v = 0; for (int i = 0; i < n; i++) v = v << 1 | (at < body.size() ? body[at++] : 0); return v; };
+	const int n = int(get(8)) + 1;
+	if (8 + 11 * size_t(n) > body.size()) return false;
+	int last = -1;
+	for (int i = 0; i < n; i++) {
+		const int c = int(get(8)), w = int(get(3));
+		if (c <= last || c >= CMD_SLOTS) return false;
+		l.slot[size_t(c)] = uint8_t(w + 1);
+		last = c;
+	}
+	for (; at < body.size(); at++) if (body[at]) return false;
+	return slots_ext(fighter, l, seed, base).substr(1) == [&] { std::string t; for (size_t i = 0; i < letters.size(); i++) { if (i && i % 4 == 0) t += '-'; t += letters[i]; } return t; }();
+}
+} // namespace
 
 std::string share_code(int fighter, const Look &look) { return share_code_seeded(fighter, look, SEED); }
 
 std::string online_extra(int fighter, const Look &look)
 {
-	if (fighter < 0 || fighter >= FIGHTERS || look.as_made()) return "C";
+	// (the Moves slots stay offline for now: online, a look plays without them)
+	Look plain = look;
+	plain.slot = {};
+	if (fighter < 0 || fighter >= FIGHTERS || plain.as_made()) return "C";
 	std::string x = "C";
-	for (char c : share_code(fighter, look)) if (c != '-') x += c;
+	for (char c : share_code(fighter, plain)) if (c != '-') x += c;
 	return x;
 }
 
@@ -460,6 +550,9 @@ bool read_code(const std::string &code, int &fighter, Look &look)
 		if (c == 'O') c = '0';
 		if (isalnum(uint8_t(c))) s += c;
 	}
+	// (the Moves slots after the code's own letters: read once the code is)
+	std::string ext;
+	if (s.size() > size_t(2 + CODE_LETTERS)) { ext = s.substr(size_t(2 + CODE_LETTERS)); s.resize(size_t(2 + CODE_LETTERS)); }
 	if (s.size() != size_t(2 + CODE_LETTERS)) return false;
 	// (the tag's letters as typed: read before I, L and O were changed)
 	std::string tag;
@@ -532,6 +625,7 @@ bool read_code(const std::string &code, int &fighter, Look &look)
 		for (uint8_t p : l.part) if (p > CAST) return false;
 	} else return false;
 	moves_tidy(l, f);
+	if (!ext.empty() && (version != 3 || !read_ext(f, ext, SEED, uint32_t(all & 0x3FF), l))) return false;
 	fighter = f;
 	look = l;
 	return true;
