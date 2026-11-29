@@ -299,7 +299,21 @@ public:
 	std::map<uint32_t, uint32_t> m_custom_base;    // (each Customize record's base: its lean, its number in a match)
 	std::map<uint32_t, uint8_t> m_custom_id;       // (... its character number in a match: its moves' character's)
 	std::map<uint32_t, std::array<uint32_t, LOOK_COLOURS>> m_custom_colour;   // (... its colours, drawn: model1_video.cpp)
-	std::unordered_map<uint32_t, int> m_custom_parts[2];   // (each player's Customize record's models, by poly address: 0 the head, 1 the top, 2 the bottoms, 3 the feet; random_fighter_heads)
+	std::unordered_map<uint32_t, int> m_custom_parts[2];   // (each player's Customize record's models, by poly address: 0 the head, 1 the top, 2 the bottoms, 3 the feet, 4 a strand; random_fighter_heads)
+	std::vector<uint32_t> m_custom_strands[2];              // (... its strands' models, in their list's order)
+	// (the drawing's notes for a look's colours, model1_video.cpp: drawing only, never the board's. Each strand's place
+	// against its torso and the part its chain is (a belt's ends the bottoms, a braid or a band's tails the hair); the
+	// top's colours and the head's, counted, so a collar a head model carries takes the top's colour; afresh when the
+	// models change)
+	struct custom_notes {
+		uint64_t key = 0;
+		std::unordered_map<uint32_t, std::array<float, 3>> strand_at;
+		std::unordered_map<uint32_t, int> strand_part;
+		std::unordered_map<int, int> top_pens, head_pens;
+		int top_total = 0, head_total = 0, hair_pen = -1;
+	};
+	custom_notes m_custom_notes[2];
+	int custom_strand_part(int pl, uint32_t poly);
 	const Look &custom_look_of(int pl) const { return m_custom_picked[pl & 1] ? m_custom_worn[pl & 1] : m_player_looks[pl & 1][std::clamp(m_custom_fighter[pl & 1], 0, SELECT_FIGHTERS - 1)]; }
 	std::pair<int, uint32_t> akira_made_want(int pl) const;   // (what a player's Akira record is to hold: mode, seed or look's key)
 	// (a player the select picks for: a random, seed or secret fighter; not Normal, nor Customize's, who pick as ever)

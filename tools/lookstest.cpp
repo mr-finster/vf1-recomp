@@ -175,6 +175,16 @@ int main()
 		const bool refused = !looks::read_online_extra("", f3, l3) && !looks::read_online_extra("R", f3, l3) && !looks::read_online_extra("S1234", f3, l3) && !looks::read_online_extra("X3", f3, l3) &&
 		                     !looks::read_online_extra("C=R", f3, l3) && looks::read_online_extra("C", f3, l3) && f3 == -1 && looks::online_extra(2, looks::Look{}) == "C";
 		check(bad_online == 0 && refused, "online extras (C + tag + code, 27 letters) read back; a look as made \"C\"; a release's extras aren't one");
+		{   // (a colour of the player's own: in a code (and online) the palette's value nearest it, not the one kept with it)
+			looks::Look own;
+			own.colour = { 0, 0, 1, 1, 0 };
+			own.rgb = { 0, 0, 0x01D4A017u, 0x01FF00FFu, 0 };   // (a gold top, magenta bottoms)
+			int fo = -1;
+			looks::Look back;
+			const bool read = looks::read_online_extra(looks::online_extra(1, own), fo, back);
+			check(read && fo == 1 && back.colour[2] == 3 && (back.colour[3] == 11 || back.colour[3] == 10) && back.rgb == decltype(back.rgb){},
+			      "a colour of one's own goes online as the palette's nearest (gold: " + std::to_string(back.colour[2]) + ", magenta: " + std::to_string(back.colour[3]) + ")");
+		}
 		const std::string c = looks::share_code(2, looks::Look{});
 		int f = -1;
 		looks::Look l;

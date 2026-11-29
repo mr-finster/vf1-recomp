@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -443,6 +444,30 @@ std::string share_code_seeded(int fighter, const Look &look, uint32_t seed)
 	if (fighter < 0 || fighter >= FIGHTERS) return "";
 	Look l = look;
 	moves_tidy(l, fighter);
+	// (a colour of the player's own goes as the palette's value nearest it, by hue (as much as both are coloured),
+	// saturation and brightness: the other side's screen as near as it can)
+	auto hsv = [](uint32_t c, float &h, float &sat, float &v) {
+		const float r = (c >> 16 & 255) / 255.f, g = (c >> 8 & 255) / 255.f, b = (c & 255) / 255.f;
+		const float mx = std::max({ r, g, b }), d = mx - std::min({ r, g, b });
+		h = d <= 0 ? 0 : mx == r ? (g - b) / d : mx == g ? 2 + (b - r) / d : 4 + (r - g) / d;
+		h /= 6;
+		if (h < 0) h += 1;
+		sat = mx > 0 ? d / mx : 0, v = mx;
+	};
+	for (int k = 0; k < COLOURS; k++)
+		if (const uint32_t own = l.rgb[size_t(k)]) {
+			float h0, s0, v0;
+			hsv(own, h0, s0, v0);
+			float far = -1;
+			for (int v = 1; v < VALUES; v++) {
+				float h1, s1, v1;
+				hsv(uint32_t(palette(k, v)), h1, s1, v1);
+				float dh = std::fabs(h1 - h0);
+				dh = std::min(dh, 1 - dh) * 2 * std::min(s0, s1);
+				const float d = dh * dh + (s1 - s0) * (s1 - s0) + (v1 - v0) * (v1 - v0);
+				if (far < 0 || d < far) far = d, l.colour[size_t(k)] = uint8_t(v);
+			}
+		}
 	const u128 bits = pack(fighter, l);
 	const u128 all = bits << 10 | check(fighter, bits, seed);
 	std::string body;

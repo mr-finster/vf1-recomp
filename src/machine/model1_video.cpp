@@ -1137,6 +1137,32 @@ const std::vector<std::array<float, 3>> &model1::model_points(const float *poly_
 	return it->second;
 }
 
+// A Customize look's strand: the part its chain is, once every strand of the player has been placed against the torso
+// (the list in its order: a model near one before it is that one's chain; one that isn't starts a chain, a belt's when it
+// starts below the chest, else hair's: Akira's and Kage's belt ends, their bands' and hoods' tails and the braids up
+// above). Kept while the models are the same; till then the hair's
+int model1::custom_strand_part(int pl, uint32_t poly)
+{
+	custom_notes &cn = m_custom_notes[pl];
+	if (const auto it = cn.strand_part.find(poly); it != cn.strand_part.end()) return it->second;
+	const auto &list = m_custom_strands[pl];
+	for (uint32_t p : list) if (!cn.strand_at.count(p)) return 0;
+	const float chest = 0.5f * m_neck[pl].hi[0];
+	for (size_t k = 0; k < list.size(); k++) {
+		const auto &a = cn.strand_at.at(list[k]);
+		float best = 0.15f * 0.15f;
+		int part = a[0] < chest ? 2 : 0;
+		for (size_t j = 0; j < k; j++) {
+			const auto &b = cn.strand_at.at(list[j]);
+			const float d = (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
+			if (d < best) best = d, part = cn.strand_part.at(list[j]);
+		}
+		cn.strand_part[list[k]] = part;
+	}
+	const auto it = cn.strand_part.find(poly);
+	return it != cn.strand_part.end() ? it->second : 0;
+}
+
 // A random fighter's neck: a head made for another's skeleton and torso can sit with its neck's
 // foot above this torso's top, a gap at the throat (Sarah's head over Jacky's shoulders). Each
 // picture the torso's matrix is kept (neck_torso) and the head's lowest point near the neck
@@ -1406,11 +1432,31 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 	// nothing of the board's
 	const std::array<uint32_t, LOOK_COLOURS> *custom = nullptr;
 	int custom_part = -1;
+	custom_notes *notes = nullptr;
+	float collar_m[3] = { 0, 0, 0 };   // (a head model's: a point's height against its own place, along its torso's up)
+	bool collar = false;
 	if (m_random_fighter && !m_custom_colour.empty() && !m_select_seen && !old_scene) {
 		const int pl = model_owner(poly_adr);
 		const uint32_t rec = pl >= 0 ? m_build[pl].rec : 0;
 		if (const auto it = m_custom_colour.find(rec); it != m_custom_colour.end())
 			if (const auto pt = m_custom_parts[pl].find(poly_adr); pt != m_custom_parts[pl].end()) { custom = &it->second; custom_part = pt->second; }
+		if (custom) {
+			// (where this model is against its player's torso (that picture's, or the last): the torso's x is its up, 0
+			// its waist, its neck at the top of its extent)
+			notes = &m_custom_notes[pl];
+			const neck_fit &n = m_neck[pl];
+			const float *T = m_view->translation;
+			if (custom_part == 4) {
+				if (n.torso) {
+					const float d[3] = { T[9] - n.t[0], T[10] - n.t[1], T[11] - n.t[2] };
+					std::array<float, 3> l;
+					for (int k = 0; k < 3; k++) l[size_t(k)] = n.inv[k] * d[0] + n.inv[3 + k] * d[1] + n.inv[6 + k] * d[2];
+					notes->strand_at[poly_adr] = l;
+				}
+				custom_part = custom_strand_part(pl, poly_adr);
+			} else if (custom_part == 0 && n.torso)
+				for (int c = 0; c < 3; c++) collar_m[c] = n.inv[0] * T[3 * c] + n.inv[3] * T[3 * c + 1] + n.inv[6] * T[3 * c + 2], collar = true;
+		}
 	}
 	// Cheats' random fighter: a head on another's body, turned about its own side axis (y) to sit
 	// as on its own (model1::random_fighter_heads)
@@ -1565,6 +1611,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 		lower(p0);
 		lower(p1);
 		const glm::vec3 vn_model = vn;
+		const float model_x = collar ? collar_m[0] * (p0->x + p1->x) + collar_m[1] * (p0->y + p1->y) + collar_m[2] * (p0->z + p1->z) : 0;   // (x 2)
 
 		if (type == 2)
 		{
@@ -1715,8 +1762,21 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 				float hh = 0, ss = mx > 0 ? dl / mx : 0, vv = mx;
 				if (dl > 0) { hh = mx == fr ? (fg - fb) / dl : mx == fg ? 2 + (fb - fr) / dl : 4 + (fr - fg) / dl; hh /= 6; if (hh < 0) hh += 1; }
 				const bool skin = hh > 0.015f && hh < 0.13f && ss > 0.15f && ss < 0.75f && vv > 0.45f;
-				const bool face = custom_part == 0 && ((ss < 0.2f && vv > 0.55f) || (ss > 0.9f && hh < 0.04f));   // (eyes, teeth, lips)
-				const int row = skin ? 0 : face ? -1 : custom_part + 1;
+				// (eyes, teeth, lips: a full red's, or a pink's (Pai's), not the hair's)
+				const bool face = custom_part == 0 && ((ss < 0.2f && vv > 0.55f) || (ss > 0.9f && hh < 0.04f) || (ss > 0.5f && hh > 0.9f));
+				// (the colours of the top and of the head counted (the head's most its hair's); a head model's below its chin in
+				// a colour of the top's own (or one near it), not the hair's, is a collar: the top's (Pai's, Sarah's))
+				const int pen = r << 10 | g << 5 | b;
+				if (custom_part == 1 && notes->top_total < 20000) notes->top_pens[pen]++, notes->top_total++;
+				if (custom_part == 0 && !skin && !face && notes->head_total < 4000) {
+					notes->head_total++;
+					if (++notes->head_pens[pen] > (notes->hair_pen < 0 ? 0 : notes->head_pens[notes->hair_pen])) notes->hair_pen = pen;
+				}
+				int part = custom_part;
+				if (part == 0 && collar && model_x < 2 * 0.07f && notes->top_total >= 500 && notes->head_total >= 500 && pen != notes->hair_pen)
+					for (const auto &[c, count] : notes->top_pens)
+						if (count * 20 >= notes->top_total && std::abs((c >> 10) - r) <= 3 && std::abs((c >> 5 & 31) - g) <= 3 && std::abs((c & 31) - b) <= 3) { part = 1; break; }
+				const int row = skin ? 0 : face ? -1 : part + 1;
 				if (const uint32_t want = row >= 0 && row < LOOK_COLOURS ? (*custom)[size_t(row)] : 0) {
 					recoloured = true;
 					const float tr = ((want >> 16) & 255) / 255.f, tg = ((want >> 8) & 255) / 255.f, tb = (want & 255) / 255.f;

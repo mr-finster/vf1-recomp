@@ -3056,8 +3056,10 @@ void model1::random_fighter_heads()
 		const uint32_t rec = rd(&m_ram_a[0x700 + 0x1800 * pl - 0x50]);
 		std::vector<std::pair<uint32_t, head_style>> now;
 		// (a Customize look with colours of its own: its models by part, for the drawing's (model1_video.cpp): 0 the
-		// head (its hair), 1 the top (torso, arms, hands), 2 the bottoms (hips, legs), 3 the feet)
+		// head (its hair), 1 the top (torso, arms, hands), 2 the bottoms (hips, legs), 3 the feet, 4 a strand (its chain
+		// the hair's or a belt's: model1::custom_strand_part))
 		m_custom_parts[pl].clear();
+		m_custom_strands[pl].clear();
 		if (m_custom_colour.count(rec) && rec + RECORD_SIZE <= rom.size()) {
 			auto &mp = m_custom_parts[pl];
 			auto put = [&](uint32_t m, int part) { if (const uint32_t p = poly_of(m)) mp.emplace(p, part); };
@@ -3067,12 +3069,16 @@ void model1::random_fighter_heads()
 			put(rd(&rom[rec + 0x16]), 0);
 			std::vector<uint32_t> strands;
 			strand_polys(pl, strands);
-			for (uint32_t p : strands) mp.emplace(p, 0);
+			for (uint32_t p : strands) mp.emplace(p, 4);
+			m_custom_strands[pl] = strands;
 			for (uint32_t o : { 0x12u, 0x0eu, 0x1au, 0x26u, 0x1eu, 0x2au, 0x22u, 0x2eu, 0x76u, 0x7au, 0x7eu }) put(rd(&rom[rec + o]), 1);
 			for (uint32_t t : { 0x5eu, 0x62u })
 				for (uint32_t k = 0, tab = rd(&rom[rec + t]); k < 32 && (tab >> 16) == 0xfd && tab + 4 * k + 4 <= rom.size(); k++) put(rd(&rom[tab + 4 * k]), 1);
 			for (uint32_t o : { 0x32u, 0x36u, 0x42u, 0x3au, 0x46u }) put(rd(&rom[rec + o]), 2);
 			for (uint32_t o : { 0x3eu, 0x4au }) put(rd(&rom[rec + o]), 3);
+			uint64_t key = uint64_t(rec) << 32 ^ mp.size();   // (the notes kept while the models are the same)
+			for (const auto &[p, part] : mp) key += (uint64_t(p) << 3 | uint64_t(part)) * 0x9e3779b97f4a7c15ull;
+			if (m_custom_notes[pl].key != key) { m_custom_notes[pl] = {}; m_custom_notes[pl].key = key; }
 		}
 		// At the select (shown when a player picks there as ever): each side's portrait, the record
 		// its cursor is on (the character, 40749c and 0x80 on, through its side's table: fd2f1b,

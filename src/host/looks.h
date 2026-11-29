@@ -115,7 +115,7 @@ uint32_t colour_of(const Look &look, int row);
 // A look as a share code, e.g. "LA-4K7Q-9M2P-X3D0-...": the base fighter's two letters, then 24 letters of
 // Crockford's base 32 in groups of 4 (version 3, the look's 110 bits, a 10-bit check seeded for VF1, 0x1F1, so a code
 // for another game of the family fails here). Typed in any case; I and L read as 1, O as 0; dashes and
-// spaces ignored. Custom colours aren't carried (a part with one goes as its palette value)
+// spaces ignored. Custom colours aren't carried (a part with one goes as the palette's value nearest it)
 std::string share_code(int fighter, const Look &look);
 bool read_code(const std::string &code, int &fighter, Look &look);   // (version 3's; versions 1's and 2's as rows)
 // (tests: codes of the old layouts: version 1's (moves 0 own, 1-8 a fighter's, 9 Mixed's three, its deal), version 2's
