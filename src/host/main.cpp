@@ -1198,7 +1198,7 @@ int main(int argc, char **argv)
 				setvbuf(stderr, nullptr, _IONBF, 0);
 			}
 			// the log's first line: which build (as the menu's footer), and where it runs
-			fprintf(stderr, "Virtua Fighter Recomp %s (%s) (%s, online %s) on %s, %d logical processors, %d MB of memory\n", VF_VERSION, BUILD_MARK, *VF_DATE ? VF_DATE : "no date",
+			fprintf(stderr, "Virtua Fighter Recomp %s%s%s%s (%s, online %s) on %s, %d logical processors, %d MB of memory\n", VF_VERSION, *BUILD_MARK ? " (" : "", BUILD_MARK, *BUILD_MARK ? ")" : "", *VF_DATE ? VF_DATE : "no date",
 					vf1net::online_version(VF_VERSION).c_str(), SDL_GetPlatform(), SDL_GetNumLogicalCPUCores(), SDL_GetSystemRAM());
 			if (portable) fprintf(stderr, "portable (%s): everything in %s\n", portable, dir.c_str());
 			else if (home.find("/AppTranslocation/") != std::string::npos)   // (macOS runs a downloaded app from a hidden copy until it's moved)
@@ -2321,7 +2321,7 @@ int main(int argc, char **argv)
 	game_menu menu;
 	if (!menu.init(win, ren, find_assets()))
 		fprintf(stderr, "menu: couldn't load assets/ui (the game runs without it)\n");
-	menu.set_footer(std::string("Virtua Fighter Recomp ") + VF_VERSION + " (" + BUILD_MARK + ")" + (*VF_DATE ? std::string(" \u00b7 ") + VF_DATE : ""));
+	menu.set_footer(std::string("Virtua Fighter Recomp ") + VF_VERSION + (*BUILD_MARK ? std::string(" (") + BUILD_MARK + ")" : std::string()) + (*VF_DATE ? std::string(" \u00b7 ") + VF_DATE : ""));
 	// a new scale or shape reallocates the picture: draw it again at once when the game is stopped
 	auto redraw_if_stopped = [&] { if (paused || menu.is_open()) { m.set_stopped(true); m.redraw(); m.set_stopped(false); still_dirty = true; } };
 	// Free camera (Display > Free camera, F4, View + R3; model1::set_free_cam): the fight seen from a camera the player
