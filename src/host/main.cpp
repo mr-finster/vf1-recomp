@@ -2953,6 +2953,32 @@ int main(int argc, char **argv)
 		dy = std::clamp(dy, whole.h - dh, 0.0f);
 		const SDL_FRect dst{ dx, dy, dw, dh };
 		SDL_RenderTexture(r, preview_tex, nullptr, &dst);
+		// the panel's dark over the picture's left (VF4's .cu-fade: #070b1c at 0.8 to 400dp, then out over 700dp on a
+		// smoothstep, no line where it starts or stops), drawn here as vertex colours, VF2 Recomp's way: every renderer
+		// draws those alike (SDL's software one never drew fade.png, the list's words left on a bright sky)
+		{
+			const float dp = box.x / 640.0f;   // (the box's left is 640dp)
+			std::vector<SDL_Vertex> v;
+			std::vector<int> idx;
+			auto quad = [&](float x0, float x1, float a0, float a1) {
+				const int b = int(v.size());
+				const SDL_FColor c0{ 7 / 255.0f, 11 / 255.0f, 28 / 255.0f, a0 }, c1{ 7 / 255.0f, 11 / 255.0f, 28 / 255.0f, a1 };
+				v.push_back({ { x0, 0 }, c0, {} });
+				v.push_back({ { x1, 0 }, c1, {} });
+				v.push_back({ { x1, whole.h }, c1, {} });
+				v.push_back({ { x0, whole.h }, c0, {} });
+				idx.insert(idx.end(), { b, b + 1, b + 2, b, b + 2, b + 3 });
+			};
+			quad(0, 400 * dp, 0.8f, 0.8f);
+			constexpr int N = 28;
+			auto a = [](float t) { return 0.8f * (1 - t * t * (3 - 2 * t)); };
+			for (int i = 0; i < N; i++) {
+				const float t0 = float(i) / N, t1 = float(i + 1) / N;
+				quad((400 + 700 * t0) * dp, (400 + 700 * t1) * dp, a(t0), a(t1));
+			}
+			SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+			SDL_RenderGeometry(r, nullptr, v.data(), int(v.size()), idx.data(), int(idx.size()));
+		}
 		{   // (the fighter's place in the picture, for the camera: where the box's middle falls in it at zoom 1; the
 			// picture's shape the window's, should it be made another)
 			const float c1 = std::max(whole.w / preview_w, whole.h / preview_h);

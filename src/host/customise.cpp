@@ -1062,7 +1062,7 @@ menu_page page(Host &h)
 		r += "<div class=\"cu-pic\" id=\"picture\">";
 		if (pic == 0 || pic == 3) r += "<div class=\"cu-wait\">" + E(pic == 3 ? std::string(tr::CU_NO_PREVIEW) : std::string(tr::CU_GETTING_READY)) + "</div>";
 		r += "</div>";
-		r += "<div class=\"cu-fade\"></div>";
+		// (the panel's dark over the picture's left: drawn by the host with the picture, main.cpp's cu.picture)
 		if (!h.stages.empty()) {
 			const auto it = std::find(h.stages.begin(), h.stages.end(), h.stage);
 			r += "<div class=\"cu-stage\"><div class=\"key\">" + std::string(pad ? "View" : "Tab") + "</div><div class=\"cu-label\">" + E(tr::CU_STAGE) + "</div>";
@@ -1413,6 +1413,36 @@ menu_page page(Host &h)
 			if (const int g = guard(cat, t)) what += " <span class=\"cu-guard\">" + E(guard_why(cat, t, g)) + "</span>";
 			else if (is_on(cat, t)) what += " <span class=\"cu-onword\">" + E(tr::CU_ON) + "</span>";
 			else what += " <span class=\"cu-trying\">" + E(tr::CU_TRYING) + "</span>";
+		}
+		else if (sel >= CAT && sel < CAT + CATS) {
+			// (a category: what of it is worn, counted as its column counts: the head or voice worn out of the cast; the body's
+			// places, the colours or the moves' rows not the fighter's own out of how many there are)
+			const int c = sel - CAT;
+			what = E(CAT_NAME[c]);
+			auto of = [](int n, int all) { return std::to_string(n) + " / " + std::to_string(all); };
+			if (c == C_HEAD || c == C_VOICE) {
+				const int t = c == C_HEAD ? l.head : l.voice;
+				what += " · " + (t == 0 ? E(row_name(c, t)) : two(t) + "  " + E(row_name(c, t))) + " <span class=\"cu-onword\">" + E(tr::CU_ON) + "</span>";
+				where = of(t, list_size(c) - 1);
+			} else if (is_body(c)) {
+				const std::vector<int> &all = PLACES[c == C_LOWER][0];
+				int set = 0;
+				for (int p : all) set += l.part[size_t(p)] != 0;
+				const uint8_t first = l.part[size_t(all[0])];
+				if (set && std::all_of(all.begin(), all.end(), [&](int p) { return l.part[size_t(p)] == first; }))
+					what += " · " + two(first) + "  " + E(row_name(c, first));
+				else if (!set) what += " · " + E(row_name(c, 0));
+				where = of(set, int(all.size()));
+			} else if (c == C_COLOURS) {
+				int set = 0;
+				for (int k = 0; k < looks::COLOURS; k++) set += l.colour[size_t(k)] != 0 || l.rgb[size_t(k)] != 0;
+				where = of(set, looks::COLOURS);
+			} else {
+				int set = 0;
+				for (int k = 0; k < looks::MOVE_ROWS; k++) set += looks::row_fighter(l, f, k) != f;
+				what += " · " + E(preset_words(l, f));
+				where = of(set, looks::MOVE_ROWS);
+			}
 		}
 		else if (sel >= TAB && sel < TAB + TABS && is_body(cat))
 			what = E(CAT_NAME[cat]) + " · " + E(TAB_NAME[cat == C_LOWER][sel - TAB]);
