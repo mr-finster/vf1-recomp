@@ -709,9 +709,11 @@ void Online::room_session(bool host)
 	}
 	adapter.hosting = host;
 	adapter.watching = false;
-	// (this player's fighter, and Customize's look, its form only to a game that knows looks: vf1_netplay.h)
-	identity.extra = vf1net::fighter_extra(started_with.fighter, board);
-	if (peer_looks > 0 || (peer_looks < 0 && host)) identity.extra = vf1net::look_extra(identity.extra, started_with.look);
+	// (this player's fighter, and Customize's look, its form only to a game that knows looks: vf1_netplay.h. A Rooms 2
+	// seat in a room with Random fighters off ("+norandom", room2_seat's adapter.no_random): neither, the extra empty as a
+	// release's, so the match is the select's fighters as made whoever the other is)
+	identity.extra = adapter.no_random ? std::string() : vf1net::fighter_extra(started_with.fighter, board);
+	if (!adapter.no_random && (peer_looks > 0 || (peer_looks < 0 && host))) identity.extra = vf1net::look_extra(identity.extra, started_with.look);
 	adapter.own_extra = identity.extra;
 	if (!started_with.look.empty() || peer_looks) log_line(std::string("Customize's looks: the other's game ") + (peer_looks > 0 ? "knows them" : peer_looks < 0 ? "not known yet (a code's room)" : "doesn't know them") + "; this side's extra \"" + identity.extra + "\"");
 	snapper.stop();
