@@ -1997,6 +1997,9 @@ bool model1::custom_look_at_ready(int pl)
 			const uint32_t now = rd(&m_ram_a[block + HAND[h]]);
 			for (int k = 0; k < 32 && pose[h] < 0; k++) if (rd(&rom[t + 4 * uint32_t(k)]) == now) pose[h] = k;
 		}
+	// (the look picked with is the new one, as a pick made now would keep it (m_custom_worn, Customize (17)'s): kept as it
+	// was, the record, its parts, colours and voice stayed the Ready save's look, only a new head (a replay) showing)
+	m_custom_worn[pl] = m_player_looks[pl][size_t(std::clamp(m_custom_fighter[pl], 0, SELECT_FIGHTERS - 1))];
 	custom_akira_record(rec, pl);
 	random_fighter_strands();
 	random_fighter_specials();
