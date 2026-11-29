@@ -2838,7 +2838,8 @@ int main(int argc, char **argv)
 	int preview_result = 0;   // (tests, VF_TEST_PREVIEW_QUIT: 2 the preview showed its first picture, 3 it couldn't)
 	uint64_t preview_seq = 0, preview_drawn = 0;
 	std::vector<uint32_t> preview_px;
-	float preview_zoom = 1, preview_pan = 0, preview_side = 0, preview_down = 0, preview_shape = 0, preview_hw = 0, preview_hh = 0;
+	float preview_zoom = 1, preview_mid = 0.5f, preview_side = 0, preview_down = 0, preview_shape = 0, preview_hw = 0, preview_hh = 0;
+	float preview_shown = 1, preview_middle = 0.5f;   // (Customize's: the part of the picture the box shows, the fighter's middle in it)
 	auto start_preview = [&] {
 		if (preview || getenv("VF_TEST_NO_PREVIEW")) return;   // (tests: the screen without its picture)
 		preview = std::make_unique<customise_preview::Preview>();
@@ -2864,11 +2865,15 @@ int main(int argc, char **argv)
 		preview->demo(st, opponent, prelude, safe, other, expect);
 	};
 	cu.demo_status = [&] { return preview ? preview->demo_status() : 0; };
-	cu.camera = [&](float yaw, float d, float h) {   // (nearer than 1.6: the picture enlarged instead, moved up or down by the height)
-		preview_zoom = d < 1.6f ? 1.6f / d : 1;
-		preview_pan = h;
-		if (preview) preview->camera(yaw, std::max(d, 1.6f), 0);
+	// (nearer than PICTURE_AT the 3D camera stays there and the picture's enlarged instead, the height the point of it at
+	// the box's middle (0 its top, 1 its foot), so the head and the shoes are always there to be seen: VF4 Recomp's)
+	cu.camera = [&](float yaw, float d, float h) {
+		preview_zoom = d < customise::PICTURE_AT ? customise::PICTURE_AT / d : 1;
+		preview_mid = h;
+		if (preview) preview->camera(yaw, std::max(d, customise::PICTURE_AT), 0);
 	};
+	cu.shown = [&] { return preview_shown; };
+	cu.middle = [&] { return preview_middle; };
 	cu.status = [&] {
 		if (!preview) return 3;
 		switch (preview->state()) {
@@ -2938,17 +2943,29 @@ int main(int argc, char **argv)
 		const float fx = box.x + box.w / 2, fy = box.y + box.h / 2;   // (where the fighter's shown)
 		const float spin_r = box.h * 0.045f, spin_w = std::max(3.0f, box.h * 0.008f);
 		if (!preview_tex) {   // (the first boot: a spinner over "Getting the fighter ready", on the screen's dark)
+			// (till a picture's here: as one of the window's shape would be, the fighter's middle at the box's)
+			preview_shown = whole.h > 0 ? box.h / whole.h : 1;
+			preview_middle = whole.h > 0 ? fy / whole.h : 0.5f;
 			SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
 			SDL_SetRenderDrawColor(r, 11, 16, 38, 255);
 			SDL_RenderFillRect(r, &whole);
 			if (st < 2) draw_spinner(r, fx, box.y + box.h * 0.43f, spin_r, spin_w);
 			return;
 		}
-		// the picture as large as covers the window, then nearer than 1.6 enlarged round the fighter, moved up or down
+		// the picture as large as covers the window, then nearer than PICTURE_AT enlarged round the fighter, the point of it
+		// the height names at the box's middle
 		const float cover = std::max(whole.w / preview_w, whole.h / preview_h) * preview_zoom;
 		const float dw = preview_w * cover, dh = preview_h * cover;
-		const float px = preview_w / 2.0f * (1 + preview_side), py = preview_h / 2.0f * (1 + preview_down);
-		float dx = fx - px * cover, dy = fy - py * cover + preview_pan * (dh - whole.h) / 2;
+		const float px = preview_w / 2.0f * (1 + preview_side);
+		float dx = fx - px * cover, dy = fy - preview_mid * dh;
+		if (static const bool tl = getenv("VF_TEST_LOG") != nullptr; tl) {   // (tests: Customize's views as drawn)
+			static float said = -1, said_z = -1;
+			if (said != preview_mid || said_z != preview_zoom) {
+				said = preview_mid, said_z = preview_zoom;
+				fprintf(stderr, "(test) picture: box %.0f,%.0f %.0fx%.0f pic %dx%d zoom %.2f mid %.3f shown %.3f middle %.3f dh %.0f dy %.0f\n", box.x, box.y, box.w, box.h,
+				        preview_w, preview_h, preview_zoom, preview_mid, preview_shown, preview_middle, dh, std::clamp(dy, whole.h - dh, 0.0f));
+			}
+		}
 		dx = std::clamp(dx, whole.w - dw, 0.0f);
 		dy = std::clamp(dy, whole.h - dh, 0.0f);
 		const SDL_FRect dst{ dx, dy, dw, dh };
@@ -2986,6 +3003,7 @@ int main(int argc, char **argv)
 			const float y = std::clamp((fy - (whole.h - preview_h * c1) / 2) / (preview_h * c1) * 2 - 1, -0.9f, 0.9f);
 			const float hw = box.w / (preview_w * c1), hh = box.h / (preview_h * c1);   // (the box's half width and height, the same measure)
 			if (x != preview_side || y != preview_down || hw != preview_hw || hh != preview_hh) { preview_side = x, preview_down = y, preview_hw = hw, preview_hh = hh; preview->across(x, y, hw, hh); }
+			preview_shown = hh, preview_middle = (1 + y) / 2;   // (Customize's views: the box's share of the picture, the fighter's middle in it)
 			const float shape = std::clamp(whole.w / std::max(1.0f, whole.h), 4.0f / 3, 21.0f / 9);
 			if (std::fabs(shape - preview_shape) > 0.01f) { preview_shape = shape; preview->shape(shape); }
 		}
@@ -2998,7 +3016,6 @@ int main(int argc, char **argv)
 	};
 	std::function<void()> open_customise, note_restart;   // (below: with the arcade settings' restart)
 	auto game_page = [&] {
-		if (!g_match_board) start_preview();   // (its boot under way, so it's ready, or nearly, by the time Customize opens)
 		menu_page p{ tr::P_GAME, "", {} };
 		p.items.push_back({ tr::G_LANGUAGE, tr::G_LANGUAGE_HELP,
 			[&] {
@@ -3014,7 +3031,6 @@ int main(int argc, char **argv)
 				apply_play_style();
 				reset_game(false);   // (kept above, in the style it was)
 			} });
-		p.items.push_back({ tr::G_CUSTOMISE, tr::G_CUSTOMISE_HELP, {}, {}, [&] { open_customise(); } });
 		for (int pl = 0; pl < 2; pl++)   // (whose saved looks each player wears)
 			p.items.push_back({ pl ? tr::G_LOOKS_P2 : tr::G_LOOKS_P1, tr::G_LOOKS_HELP,
 				[&, pl] { return book.profiles[size_t(book.player[size_t(pl)])].name; },
@@ -3867,6 +3883,10 @@ int main(int argc, char **argv)
 		p.items.push_back({ tr::P_DISPLAY, tr::M_DISPLAY_HELP, {}, {}, [&] { menu.push(display_page()); } });
 		p.items.push_back({ tr::P_SOUND, tr::M_SOUND_HELP, {}, {}, [&] { menu.push(sound_page()); } });
 		p.items.push_back({ tr::P_GAME, tr::M_GAME_HELP, {}, {}, [&] { menu.push(game_page()); } });
+		// (Customize a row of its own after Game, VF4 Recomp's; its fighter booted unseen while the menu's open, offline,
+		// so it's ready, or nearly, when it's chosen)
+		if (online.phase() == Online::Phase::off) start_preview();
+		p.items.push_back({ tr::G_CUSTOMISE, tr::G_CUSTOMISE_HELP, {}, {}, [&] { open_customise(); } });
 		p.items.push_back({ tr::M_ARCADE, tr::M_ARCADE_HELP, {}, {}, [&] { menu.push(arcade_page()); } });
 		online_at = int(p.items.size());
 		p.items.push_back({ tr::P_ONLINE, tr::M_ONLINE_HELP, {}, {}, [&] { menu.push(online_page()); } });
@@ -4748,8 +4768,7 @@ int main(int argc, char **argv)
 			if (const char *q = strchr(tc, ':')) sscanf(q + 1, "%d:%d:%d", &f, &c, &t);
 			customise::test_show(f, c, t);
 			if (!menu.is_open()) open_menu();
-			menu.push(game_page());
-			open_customise();
+			open_customise();   // (from the main page, its row after Game)
 		}
 		if (static const char *tk = getenv("VF_TEST_KEYS"); tk)
 			for (std::string all = std::string(tk) + ","; !all.empty(); all.erase(0, all.find(',') + 1)) {
@@ -4876,9 +4895,11 @@ int main(int argc, char **argv)
 				}
 				upload();
 			}
-			// (F11 and Alt+Enter with the menu open too, unless it's waiting for a key: Alt+Enter was its Enter)
+			// (F11 and Alt+Enter with the menu open too, unless it's waiting for a key: Alt+Enter was its Enter; and F, as VF4
+			// Recomp's, Customize's screen too, unless a name or a colour's being typed)
 			else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && menu.is_open() && !menu.capturing()
-					 && (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))))
+					 && (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))
+					     || (e.key.scancode == SDL_SCANCODE_F && !(e.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) && !menu.typing())))
 				set_fullscreen(!is_fullscreen());
 			else if (menu.handle_event(e)) continue;
 			else if (e.type == SDL_EVENT_GAMEPAD_ADDED || e.type == SDL_EVENT_GAMEPAD_REMOVED) open_pads();
