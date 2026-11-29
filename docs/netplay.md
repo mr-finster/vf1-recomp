@@ -51,8 +51,8 @@ rollback, Auto input delay, keeping in time, the handshake, the lobby, privacy a
   fighter (Customize > Options > Online look; looks.ini's `online`), worn when that fighter's picked, the others as
   made. The extra's own form: `C` (none), `C` + tag + the share code's 24 letters (27 of src/net's 32), or `C=` + one
   of the forms above. A release's game refuses an extra it can't read (its begin: the match never starts), so it's
-  sent only to a game that knows looks: the lobby says (this build asks as version `v1.5.0+looks3` in pool `v1.5.0`,
-  accepting `looks3`: the lobby's terms the same as a release's, which it meets as ever, and each side told the
+  sent only to a game that knows looks: the lobby says (this build asks as version `v1.5.0+looks1` in pool `v1.5.0`,
+  accepting `looks1`: the lobby's terms the same as a release's, which it meets as ever, and each side told the
   other's version, `them`: a Rooms 2 seat's, a Quick match's answer, a code's join answer). A code's room's host can't
   know before anyone's in it: its welcome says its look (a release guest's game only shows that, `fighter_words`
   "" for it), its blob the release form. A match has looks only when both sides' extras are this form; otherwise
@@ -60,9 +60,14 @@ rollback, Auto input delay, keeping in time, the handshake, the lobby, privacy a
   look shows only to players with Customize". By address: never (no lobby to say). Looks are put on in begin through
   Random fighter's own way (model1::set_custom_looks), every player as made first (an offline look on the player's
   own board never in a match): the save state then holds them, the same both sides. A watcher gets both (the watch
-  blob with the host's look in its fighter's place); the match's terms `v1.5.0+looks3`, so a release's watcher is told
+  blob with the host's look in its fighter's place); the match's terms `v1.5.0+looks1`, so a release's watcher is told
   "another version (CUSTOMIZE)". Tests: `vf1net --p1 C... --p2 C... --watchers 2` (the VS screens' looks printed),
   `vf1net --wear CODE` (a look worn offline on both players' boards: compat's matches' hashes as the release's).
+  A Rooms 2 room's rule "Random and custom fighters" (ROOM2_RULE_RANDOM, Off by default) covers looks too: Off, the
+  lobby's `+norandom` in the seat's terms, and this side sends no extra at all, neither a fighter nor a look
+  (room_session under `adapter.no_random`), so the match is the select's fighters as made, whoever the other is (a
+  release's game refuses a match with any extra there: refused_random). The flag `looks1` is Customize's first
+  public one (it was looks3 before any release); bumped whenever two builds would draw or play a look differently.
 
 - **The character select in lockstep**, as VF3's (`vf1net::in_select`: work RAM 501138, the game's mode, 7 from
   Start to the VS screen, the challenger's select too): no frame on a guess, so a face never flashes as one is put

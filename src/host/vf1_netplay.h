@@ -65,7 +65,7 @@ std::string fighter_words(const std::string &extra, model1 &board);
 
 // Game > Customize's looks online: one look a side, Customize's own form of the extra, never sent to a game that
 // doesn't know it (a release's begin refuses an extra it can't read: Online sends it only to a peer whose version the
-// lobby says has "+looks3": LOOKS_FLAG). "C" (no look), "C" + tag + the code's 24 letters (looks::online_extra: the look of one
+// lobby says has "+looks1": LOOKS_FLAG). "C" (no look), "C" + tag + the code's 24 letters (looks::online_extra: the look of one
 // fighter, worn when that fighter's picked, the others as made), or "C=" + one of the forms above (a random or secret
 // fighter, a seed's). A match has looks only when both sides' extras are this form; otherwise each side plays as a
 // release's: player 1 from the blob (its release form), player 2 from their extra's (a look as made)
@@ -75,7 +75,7 @@ std::string look_extra(const std::string &release_extra, const std::string &look
 // (the lobby's flag for looks: the version a Customize build asks as, its share codes' version 3 (moves by rows) the
 // form it sends; a flag of its own each time that form changes, so two builds that can't read each other's looks
 // play as made)
-inline constexpr const char *LOOKS_FLAG = "looks3";
+inline constexpr const char *LOOKS_FLAG = "looks1";
 inline bool looks_version(const std::string &version)   // (the lobby's "them": its flags after '+')
 {
 	for (size_t at = version.find('+'); at != std::string::npos; at = version.find('+', at + 1)) {
@@ -95,7 +95,7 @@ std::vector<uint8_t> watch_blob(const std::vector<uint8_t> &blob, const std::str
 // match's terms say "+looks") has both; the session's blob has its release form)
 std::vector<uint8_t> watch_blob_looks(const std::vector<uint8_t> &blob, const std::string &host_extra, const std::string &guest_fighter);
 // The watchers' start for a match (Online::feed_begin's, vf1net's): Customize's form (watch_blob_looks, the lobby told
-// "+looks3", a release's game refused) only when a look's worn by either side; otherwise a release's (watch_blob, the
+// "+looks1", a release's game refused) only when a look's worn by either side; otherwise a release's (watch_blob, the
 // guest's extra's release form), which a release's game watches: two Customize builds with no look worn play a
 // release's game
 class Adapter;
