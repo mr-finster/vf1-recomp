@@ -150,7 +150,8 @@ public:
 	std::string player_extra(int p) const { return ph == Phase::watching ? watch_extra[p & 1] : !session ? std::string() : adapter.extras[p & 1]; }   // (as the match plays them)
 	// (this player's look not in the match: the other's game doesn't know looks (a release's, or a match by address);
 	// said as it begins: "Your look shows only to players with Customize")
-	bool look_left_out() const { return session && ph != Phase::watching && started_with.fighter.empty() && started_with.look.size() > 1 && !adapter.looks_match; }
+	// (not in a Rooms 2 room whose Random and custom fighters rule is Off: no look goes there, by the room's rule)
+	bool look_left_out() const { return session && ph != Phase::watching && started_with.fighter.empty() && started_with.look.size() > 1 && !adapter.looks_match && !adapter.no_random; }
 	static bool local_address(const std::string &address);   // (a private network's: 192.168.x.x and the like)
 	int local_player() const { return is_host ? 0 : 1; }   // (the host is player 1)
 	int delay_now() const { return session ? session->delay() : 0; }

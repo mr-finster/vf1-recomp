@@ -2227,6 +2227,7 @@ void Online::begin_match(const std::string &who)
 	}
 	if (adapter.looks_match) log_line("Customize's looks in this match: player 1 " + adapter.extras[0] + ", player 2 " + adapter.extras[1]);
 	else if (look_left_out()) log_line("Customize's look not in this match (the other's game doesn't know looks): this player's fighters as made");
+	else if (adapter.no_random && started_with.look.size() > 1) log_line("Customize's look not in this match (the room's Random and custom fighters rule is Off): the select's fighters as made");
 	notices.push_back({ Notice::joined, tr::line(tr::PLAYING_PRESS_START, { { "name", who } }) });
 	// (on one network through the relay, only because this Mac may not reach it: slower than need be, said on the
 	// versus screen)
