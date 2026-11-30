@@ -75,6 +75,7 @@ def main():
     ap.add_argument("--res", type=float, default=0.3)
     ap.add_argument("--bounds", type=float, nargs=4, help="x0 x1 z0 z1, game units: shrink this part of the floor to --size (not true scale)")
     ap.add_argument("--relief", type=float, default=1.0, help="stone height multiplier")
+    ap.add_argument("--flush", action="store_true", help="pockets exactly a base deep, so the bases sit flush with the stone")
     ap.add_argument("--vector", action="store_true", help="build from the floor's polygons (sharp edges), not the sampled grid")
     a = ap.parse_args()
 
@@ -133,6 +134,11 @@ def main():
         X, Y = np.meshgrid(xs - xs[0], ys - ys[0])
         inside = np.hypot(X - px, Y - py) <= r
         floor = float(top[inside].min()) - a.pocket_wall
+        if a.flush:
+            # the base's top level with the stone round the pocket: the floor exactly one
+            # base height (4 mm at scale 1) under the rim's middle height
+            rim = (np.hypot(X - px, Y - py) > r) & (np.hypot(X - px, Y - py) <= r + 4)
+            floor = float(np.median(top[rim])) - 4.0 * a.scale
         depth = float(top[inside].max()) - floor + 1
         pockets.append((px, py, floor, float(top[inside].max()) - floor))
         cut = m3.Manifold.cylinder(depth + 1, r, r, 8).rotate([0, 0, 22.5]).translate([px, py, floor])
