@@ -75,6 +75,7 @@ def main():
     ap.add_argument("--res", type=float, default=0.3)
     ap.add_argument("--bounds", type=float, nargs=4, help="x0 x1 z0 z1, game units: shrink this part of the floor to --size (not true scale)")
     ap.add_argument("--relief", type=float, default=1.0, help="stone height multiplier")
+    ap.add_argument("--vector", action="store_true", help="build from the floor's polygons (sharp edges), not the sampled grid")
     a = ap.parse_args()
 
     parts = [json.loads(l) for l in open(a.stages)]
@@ -97,7 +98,31 @@ def main():
     if np.isnan(H).any(): raise SystemExit(f"patch runs off the floor ({np.isnan(H).mean():.0%} empty): smaller --size or move --centre")
     top = H - H.min() + a.under
     print(f"stone relief {H.max() - H.min():.2f} mm; slab {top.min():.1f}-{top.max():.1f} mm thick")
-    S = slab(xs, ys, top)
+    if a.vector:
+        # the floor's own polygons, not a sampled grid: each top triangle a prism to z=0, all
+        # unioned, then cut to the patch. Every stone edge stays a straight line.
+        hmin = np.nanmin(H)
+        prisms = []
+        for d in parts:
+            p = np.array(d["p"]); M = np.array(d["m"]).reshape(4, 3)
+            w = (p @ M[:3] + M[3]) * mpu
+            for q in d["q"]:
+                A, B, C, E = w[q[:4]]
+                for t in ((A, B, C), (A, C, E)):
+                    t = np.array(t)
+                    xy = np.c_[t[:, 0] - (cx - W / 2), t[:, 2] - (cy - D / 2)]
+                    z = t[:, 1] * a.relief - hmin + a.under
+                    cr = lambda u, v: u[0] * v[1] - u[1] * v[0]
+                    if cr(xy[1] - xy[0], xy[2] - xy[0]) < 0: xy = xy[::-1]; z = z[::-1]
+                    if abs(cr(xy[1] - xy[0], xy[2] - xy[0])) < 1e-6: continue
+                    V = np.r_[np.c_[xy, np.zeros(3)], np.c_[xy, z]].astype(np.float32)
+                    F = np.array([[0, 2, 1], [3, 4, 5], [0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4], [2, 0, 3], [2, 3, 5]], np.uint32)
+                    pm = m3.Manifold(m3.Mesh(vert_properties=V, tri_verts=F))
+                    if pm.num_vert(): prisms.append(pm)
+        S = m3.Manifold.batch_boolean(prisms, m3.OpType.Add) ^ m3.Manifold.cube([W, D, 100])
+        print(f"vector floor from {len(prisms)} triangles")
+    else:
+        S = slab(xs, ys, top)
 
     across = a.base_across * a.scale + 2 * a.clear
     r = across / 2 / np.cos(np.pi / 8)
