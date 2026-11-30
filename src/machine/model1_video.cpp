@@ -1260,6 +1260,39 @@ void model1::neck_settle()
 // matrix as drawn, its own points and its quads (point indices, BGR555 colour), one JSON line each
 void model1::dump_part(uint32_t tex_adr, uint32_t poly_adr, uint32_t size)
 {
+	// TESTONLY (VF_DUMP_STAGES=file): every stage model the run draws, once each (by poly), with
+	// the frame it first showed: a whole run's stages, to pick one out of
+	if (static const char *all = getenv("VF_DUMP_STAGES"); all && stage_model(poly_adr)) {
+		static FILE *so = fopen(all, "w");
+		static std::set<uint32_t> seen;
+		if (so && seen.insert(poly_adr).second) {
+			const float *pd = (poly_adr & 0x800000) ? (const float *)m_poly_ram.get() : (const float *)m_poly_rom;
+			uint32_t a = poly_adr & 0x7fffff;
+			std::vector<std::array<float, 3>> pts{ { pd[a], pd[a + 1], pd[a + 2] }, { pd[a + 3], pd[a + 4], pd[a + 5] } };
+			int o0 = 0, o1 = 1; std::string quads; a += 6;
+			for (uint32_t i = 0; i < std::min<uint32_t>(size ? size : 0xffffffffu, 4096); i++, a += 10) {
+				const uint32_t flags = *reinterpret_cast<const uint32_t *>(pd + a);
+				const int type = flags & 3; if (!type) break;
+				if (flags & 0x1000) tex_adr++;
+				const int n0 = int(pts.size());
+				pts.push_back({ pd[a + 4], pd[a + 5], pd[a + 6] });
+				if (type == 2) pts.push_back(pts.back()); else pts.push_back({ pd[a + 7], pd[a + 8], pd[a + 9] });
+				const int link = (flags >> 8) & 3;
+				if (link) {
+					const int col = tex_adr >= 0x40000 && tex_adr < 0x100000 ? m_paletteram16[0x1000 | (m_tgp_ram[tex_adr - 0x40000] & 0x3ff)] : 0x7fff;
+					char b[64]; snprintf(b, sizeof b, "%s[%d,%d,%d,%d,%d]", quads.empty() ? "" : ",", o1, o0, n0, n0 + 1, col); quads += b;
+				}
+				switch (link) { case 0: case 2: o0 = n0; o1 = n0 + 1; break; case 1: o1 = n0; break; case 3: o0 = n0 + 1; break; }
+			}
+			const float *T = m_view->translation;
+			fprintf(so, "{\"frame\":%llu,\"tag\":\"s%u\",\"poly\":%u,\"m\":[", (unsigned long long)m_frame, poly_adr, poly_adr);
+			for (int k = 0; k < 12; k++) fprintf(so, "%s%g", k ? "," : "", T[k]);
+			fprintf(so, "],\"p\":[");
+			for (size_t k = 0; k < pts.size(); k++) fprintf(so, "%s[%g,%g,%g]", k ? "," : "", pts[k][0], pts[k][1], pts[k][2]);
+			fprintf(so, "],\"q\":[%s]}\n", quads.c_str());
+			fflush(so);
+		}
+	}
 	static const char *spec = getenv("VF_DUMP_FIGHTER");
 	if (!spec || m_ram_a.size() < 0x1f00 || m_frame != strtoull(spec, nullptr, 10)) return;
 	static FILE *out = [] { const char *c = strchr(spec, ':'); return c ? fopen(c + 1, "w") : stderr; }();
@@ -1286,6 +1319,9 @@ void model1::dump_part(uint32_t tex_adr, uint32_t poly_adr, uint32_t size)
 	// record (tagged "x<poly>"; the extractor keeps the ones on player 1's body)
 	static const bool dump_all = getenv("VF_DUMP_ALL") != nullptr;
 	if (tag.empty() && dump_all && !stage_model(poly_adr)) tag = "x" + std::to_string(poly_adr);
+	// TESTONLY (VF_DUMP_STAGE=1 with VF_DUMP_FIGHTER): the stage's models too, tagged "s<poly>"
+	static const bool dump_stage = getenv("VF_DUMP_STAGE") != nullptr;
+	if (tag.empty() && dump_stage && stage_model(poly_adr)) tag = "s" + std::to_string(poly_adr);
 	if (tag.empty()) return;
 	{
 		std::string key(reinterpret_cast<const char *>(&poly_adr), sizeof poly_adr);
