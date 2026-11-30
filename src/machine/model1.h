@@ -597,6 +597,12 @@ public:
 	int m_hide_pl = -1;
 	// (and the free camera's view as tall as this angle's, VF4's 45 degrees: the half-angle's tangent; 0 the game's zoom)
 	void set_free_cam_view(float tan_half) { m_fc_view_tan = tan_half; }
+	// (and lit as the game lights what its own camera sees: each normal turned into the free camera's view, the game's
+	// light kept where it is in a view (VF1's: up and to the left behind the camera, the same in every view). Off, as
+	// the free camera has it, lit from the game's camera: Customize's preview from the front showed a white face grey,
+	// lit from the side as the round's start camera sees it, where the match's camera lights it white)
+	void set_free_cam_relight(bool on) { m_fc_relight = on; }
+	bool m_fc_relight = false;
 	float free_cam_game_zoom(int i) const { return m_fc_game_zoom[i & 1]; }
 	float free_cam_zoom(int i) const { return m_fc_zoom[i & 1]; }   // (arcade pixels per unit at 1 away: across, up)
 	// (where the camera's axis falls on the screen, arcade pixels from its middle, right and down: the fight's viewport's

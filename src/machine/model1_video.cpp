@@ -1627,6 +1627,10 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 		m_view->transform_point(p0);
 		m_view->transform_point(p1);
 		if (m_fc_obj) { free_cam_point(p0); free_cam_point(p1); }   // (its normal stays the game's view's: lit as the game lights it)
+		if (m_fc_obj && m_fc_relight) {   // (Customize's preview: lit as the game lights its own camera's view, set_free_cam_relight)
+			const float *F = m_fc_view;
+			vn = glm::vec3(F[0] * vn.x + F[1] * vn.y + F[2] * vn.z, F[3] * vn.x + F[4] * vn.y + F[5] * vn.z, F[6] * vn.x + F[7] * vn.y + F[8] * vn.z);
+		}
 		if (p0->z > 0)
 		{
 			m_view->project_point(p0);

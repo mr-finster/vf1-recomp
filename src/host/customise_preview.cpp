@@ -267,6 +267,7 @@ bool Preview::Impl::boot()
 	b.set_aspect(p.aspect);
 	b.set_hud_hidden(true);
 	b.set_free_cam_view(std::tan(22.5f * PI / 180));   // (VF4's preview's view: 45 degrees tall)
+	b.set_free_cam_relight(true);   // (lit as the match lights what its camera sees: the colours as they are in a fight)
 	b.m_fc_pilot = [this](model1::free_cam_pose &pose, const model1::free_cam_scene &sc) { aim(pose, sc); };
 	// (the screen closed meanwhile, the game quitting: the boot given up at once, not after its 1,800 frames; checked
 	// between frames, the frames run outside the lock, so the screen's picture() and want() never wait on them)

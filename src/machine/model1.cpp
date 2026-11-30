@@ -2007,6 +2007,13 @@ bool model1::custom_look_at_ready(int pl)
 	for (uint32_t o = 0x0e; o < 0x4e; o++) m_ram_a[block + o] = rom[rec + o];
 	for (int h = 0; h < 2; h++)
 		if (const uint32_t t = table(h); t && pose[h] >= 0) memcpy(&m_ram_a[block + HAND[h]], &rom[t + 4 * uint32_t(pose[h])], 4);
+	// (the player's models listed again (random_fighter_build: whose a model is, model_owner, which the colours' parts
+	// go by): the record's at the same address, its models the new look's, so no change of record listed them, and a
+	// torso, arms or legs put on here were no one's: drawn in their own colours, the look's not on them (Lau's red top
+	// on a look in black). Drawing only: nothing of the board's state)
+	m_build[pl] = fighter_build{};
+	m_build_models[pl].clear();
+	random_fighter_build(false);
 	return true;
 }
 
