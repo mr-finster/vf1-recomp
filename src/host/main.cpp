@@ -2913,6 +2913,25 @@ int main(int argc, char **argv)
 		if (const int st = cu.status(); st == 2 || st == 3) preview_result = st;
 		if (!preview) return;
 		preview->hold(false);
+		{   // (the picture drawn as the match is, Display's settings, at the size it's shown: the match's render scale is its
+			// pixels to the window's height; the picture covers the window and is enlarged nearer than PICTURE_AT, so its
+			// scale is the match's times that enlargement, as many of its pixels to one shown as the match has. At most twice
+			// the pixels the screen shows of it, and about 4.5 million drawn in all, antialiasing's included (the preview's
+			// board draws on the CPU, on a thread of its own, the whole picture though an enlarged one shows only part of it:
+			// 4x at 16:9, 57 pictures a second on a 2.1 GHz Xeon's core, 5x about 25; a close view at 1080p wants 5x for 2x)
+			static const int fixed = getenv("VF_PREVIEW_SCALE") ? std::clamp(atoi(getenv("VF_PREVIEW_SCALE")), 1, 8) : 0;   // (tests)
+			int ow = 0, oh = 0;
+			SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
+			const float pic_aspect = preview_w > 0 && preview_h > 0 ? float(preview_w) / float(preview_h) : 16.0f / 9;
+			const float rows = std::max(float(oh), float(ow) / pic_aspect);   // (the picture's height on the screen, enlarged or not)
+			const int S = std::max(1, cfg.scale);
+			const float wanted = float(S) * preview_zoom * rows / std::max(1.0f, float(oh));
+			const int most = std::max(S, int(std::ceil(2.0f * rows * preview_zoom / model1::SCREEN_H)));
+			const int budget = std::max(1, int(std::sqrt(4.5e6 / (double(model1::SCREEN_H) * model1::SCREEN_H * pic_aspect))));
+			const int s = fixed ? fixed : std::clamp(std::min({ int(std::ceil(wanted - 0.05f)), most, budget }), 1, 8);
+			const int aa = fixed ? 1 : std::max(1, std::min(cfg.aa, budget / s));
+			preview->quality(s, aa, cfg.aa == 0, cfg.smooth_bg, cfg.arcade_shadows);
+		}
 		if (static const bool rec_on = getenv("VF_RECORD") != nullptr; rec_on) {   // (a recording: the preview in step with its pictures; a change's
 			// wait a short one, as a quick machine's, then the picture once it's there)
 			static int loading_for = 0;

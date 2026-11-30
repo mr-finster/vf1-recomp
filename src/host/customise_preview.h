@@ -41,6 +41,11 @@ public:
 	void across(float x, float down = 0, float half_w = 0, float half_h = 0);
 	// The picture's shape (the window's, 4:3 to 21:9): a change draws the next picture so
 	void shape(float aspect);
+	// The picture drawn as the match is (Display's settings): its render scale (the host's, for the picture's size on the
+	// screen: as many of its pixels to a pixel shown as the match's), antialiasing (aa > 1: drawn aa times larger and
+	// averaged down; Low: the edges smoothed), the background's filter and the shadows. A change: the next picture so
+	void quality(int scale, int aa, bool edge_aa, bool sky_filter, bool arcade_shadows);
+	int drawn_scale() const;   // (tests: the render scale the last picture was drawn at, its antialiasing's included)
 	// (tests: the fighter shown not drawn, their shadow still, to find where they were, comparing two pictures)
 	void hide_both(bool on);
 	// A demonstration, over and over: the fighter shown let go from the round's start and given these inputs (each held

@@ -47,13 +47,53 @@ struct Preview::Impl
 	uint64_t want_gen = 1, done_gen = 0;
 	clk::time_point want_at = clk::now();
 	// shown
-	std::vector<uint32_t> pic, first;
+	std::vector<uint32_t> pic, first, taken;
 	int pw = 0, ph = 0, fw = 0, fh = 0;
 	uint64_t pic_seq = 0, first_gen = 0;
 	double change_ms = 0;
 	int change_frames = 0;
 	std::atomic<float> yaw{ 135 }, dist{ 2.8f }, side{ 0 }, down{ 0 }, want_aspect{ 0 };
 	std::atomic<bool> hide_all{ false };
+	// (the picture's drawing, quality(): asked for under m, put on the board between its frames)
+	struct Quality { int scale = 2, aa = 1; bool edge_aa = false, sky_filter = false, shadows = false;
+	                 bool operator==(const Quality &) const = default; };
+	Quality q_want, q_on;
+	bool q_asked = false;
+	std::atomic<int> q_drawn{ 0 };
+	void quality_now()   // (the board's thread: the asked-for drawing put on, if it's another)
+	{
+		Quality q;
+		{
+			std::lock_guard<std::mutex> g(m);
+			if (!q_asked || q_want == q_on) return;
+			q = q_want;
+		}
+		board->set_render_scale(q.scale * q.aa);
+		board->set_edge_aa(q.edge_aa);
+		board->set_sky_filter(q.sky_filter);
+		board->set_arcade_shadows(q.shadows);
+		q_on = q;
+		q_drawn = q.scale * q.aa;
+	}
+	// (the board's picture, averaged down by its antialiasing: aa x aa of its pixels to one)
+	void take_picture(std::vector<uint32_t> &out, int &w, int &h)
+	{
+		const int k = std::max(1, q_on.aa), sw = board->frame_w(), sh = board->frame_h();
+		const uint32_t *src = board->frame().data();
+		if (k == 1) { out.assign(src, src + size_t(sw) * size_t(sh)); w = sw, h = sh; return; }
+		w = sw / k, h = sh / k;
+		out.resize(size_t(w) * size_t(h));
+		const uint32_t n = uint32_t(k * k);
+		for (int y = 0; y < h; y++)
+			for (int x = 0; x < w; x++) {
+				uint32_t r = 0, g = 0, b = 0;
+				for (int j = 0; j < k; j++) {
+					const uint32_t *row = src + size_t(y * k + j) * size_t(sw) + size_t(x * k);
+					for (int i = 0; i < k; i++) r += row[i] >> 16 & 0xff, g += row[i] >> 8 & 0xff, b += row[i] & 0xff;
+				}
+				out[size_t(y) * size_t(w) + size_t(x)] = (r / n) << 16 | (g / n) << 8 | b / n;
+			}
+	}
 	std::vector<Preview::Step> demo_steps;   // (asked for: under m)
 	bool demo_opponent = false;
 	int demo_prelude = 0;
@@ -264,6 +304,7 @@ bool Preview::Impl::boot()
 	b.set_random_fighter(true, true, false);
 	b.set_smooth(false);
 	b.set_render_scale(p.scale);
+	q_on.scale = p.scale, q_drawn = p.scale;
 	b.set_aspect(p.aspect);
 	b.set_hud_hidden(true);
 	b.set_free_cam_view(std::tan(22.5f * PI / 180));   // (VF4's preview's view: 45 degrees tall)
@@ -354,6 +395,13 @@ void Preview::across(float x, float down, float half_w, float half_h)
 	if (half_h > 0) d->half_h = half_h;
 }
 void Preview::shape(float aspect) { d->want_aspect = aspect; }
+void Preview::quality(int scale, int aa, bool edge_aa, bool sky_filter, bool arcade_shadows)
+{
+	std::lock_guard<std::mutex> g(d->m);
+	d->q_want = { std::clamp(scale, 1, 8), std::clamp(aa, 1, 8), edge_aa, sky_filter, arcade_shadows };
+	d->q_asked = true;
+}
+int Preview::drawn_scale() const { return d->q_drawn.load(); }
 void Preview::hide_both(bool on) { d->hide_all = on; }
 void Preview::unpaced(bool on) { d->fast = on; }
 void Preview::lockstep(bool on) { d->lock_on = on; d->cv.notify_all(); }
@@ -717,6 +765,7 @@ void Preview::Impl::loop()
 			demo_side = !steps.empty() && opponent;
 			if (scene() != FIGHT) b.load_state(s_ready.data(), s_ready.size());   // (should the round go on after all)
 			if (const float wa = want_aspect.load(); wa > 0 && std::fabs(wa - b.aspect()) > 0.001f) b.set_aspect(wa);   // (the window's shape changed)
+			quality_now();   // (the match's drawing, the size it's shown at: changed)
 			b.m_hide_pl = steps.empty() || !opponent || hide_all ? other | (hide_all ? 2 : 0) : -1;   // (a throw's: both drawn)
 			work()[CLOCK] = uint8_t(ROUND_START & 0xff);
 			work()[CLOCK + 1] = uint8_t(ROUND_START >> 8);
@@ -739,10 +788,19 @@ void Preview::Impl::loop()
 			// (the first two: the free camera's anchor found, its pose then the preview's)
 			if (++shown_frames < 3 || !b.free_cam_shown()) { next = clk::now(); continue; }
 			{
+				int tw = 0, th = 0;
+				take_picture(taken, tw, th);   // (outside the lock: the screen's picture() never waits on it)
+				if (static const bool tl = getenv("VF_TEST_LOG") != nullptr; tl) {   // (tests: pictures a second, at what size)
+					static clk::time_point since = clk::now();
+					static int n = 0;
+					if (++n == 240) {
+						fprintf(stderr, "(test) preview: %.1f pictures a second, %dx%d drawn at %dx\n", n / std::chrono::duration<double>(clk::now() - since).count(), tw, th, q_drawn.load());
+						n = 0, since = clk::now();
+					}
+				}
 				std::lock_guard<std::mutex> g(m);
-				pic.assign(b.frame().data(), b.frame().data() + size_t(b.frame_w()) * size_t(b.frame_h()));
-				pw = b.frame_w();
-				ph = b.frame_h();
+				pic.swap(taken);
+				pw = tw, ph = th;
 				pic_seq++;
 				if (first_gen != gen) {
 					first = pic, fw = pw, fh = ph, first_gen = gen;
