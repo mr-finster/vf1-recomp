@@ -2136,8 +2136,8 @@ int main(int argc, char **argv)
 			check(first == std::string(tr::CU_RESTART_ON_NOW) && after.empty() && off == std::string(tr::CU_RESTART_OFF_NOW) && none.empty()
 			          && again == std::string(tr::CU_RESTART_ON_LATER),
 			      "the looks' restart: toasted once as it's due, not for the six changes after, again for off, none for none, again for later");
-			int due = 0;
-			cu.restart_due = [&due] { return due; };
+			static int due = 0;   // (static: cu keeps the lambda past this block)
+			cu.restart_due = [] { return due; };
 			for (const int d : { 1, 3 })
 				for (const int c : { 0, 4 }) {
 					due = d;
