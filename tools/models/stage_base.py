@@ -76,6 +76,7 @@ def main():
     ap.add_argument("--bounds", type=float, nargs=4, help="x0 x1 z0 z1, game units: shrink this part of the floor to --size (not true scale)")
     ap.add_argument("--relief", type=float, default=1.0, help="stone height multiplier")
     ap.add_argument("--flush", action="store_true", help="pockets exactly a base deep, so the bases sit flush with the stone")
+    ap.add_argument("--terrace", type=float, nargs=2, help="TOP GROOVE as fractions of the stone height: flat stone tops and an even groove floor (with --vector)")
     ap.add_argument("--vector", action="store_true", help="build from the floor's polygons (sharp edges), not the sampled grid")
     a = ap.parse_args()
 
@@ -122,6 +123,14 @@ def main():
                     if pm.num_vert(): prisms.append(pm)
         S = m3.Manifold.batch_boolean(prisms, m3.OpType.Add) ^ m3.Manifold.cube([W, D, 100])
         print(f"vector floor from {len(prisms)} triangles")
+        if a.terrace:
+            # flat-topped stones: cut every stone at one level (crisp flat tops, edges still the
+            # floor's own lines) and fill the grooves to an even floor (no pits where stones meet)
+            R = float(np.nanmax(H) - np.nanmin(H))
+            a.top_level = a.under + a.terrace[0] * R
+            groove = a.under + a.terrace[1] * R
+            S = (S ^ m3.Manifold.cube([W, D, a.top_level])) + m3.Manifold.cube([W, D, groove])
+            print(f"terraced: stone tops at {a.top_level:.1f} mm, grooves {a.top_level - groove:.1f} mm deep")
     else:
         S = slab(xs, ys, top)
 
@@ -134,7 +143,9 @@ def main():
         X, Y = np.meshgrid(xs - xs[0], ys - ys[0])
         inside = np.hypot(X - px, Y - py) <= r
         floor = float(top[inside].min()) - a.pocket_wall
-        if a.flush:
+        if a.flush and getattr(a, "top_level", None):
+            floor = a.top_level - 4.0 * a.scale
+        elif a.flush:
             # the base's top level with the stone round the pocket: the floor exactly one
             # base height (4 mm at scale 1) under the rim's middle height
             rim = (np.hypot(X - px, Y - py) > r) & (np.hypot(X - px, Y - py) <= r + 4)
