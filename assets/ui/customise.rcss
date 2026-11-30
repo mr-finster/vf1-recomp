@@ -271,3 +271,12 @@
 .cu-ptag.on { color: #121628; background-color: #f2d14b; border-color: #f2d14b; }
 .cu-ptag.comes { color: #c8b76a; border-color: #00000000; }
 .cu-fillab { display: block; margin-right: 6dp; font-size: 14dp; font-weight: 700; color: #7f89b8; white-space: nowrap; }
+/* what takes a click but isn't a row (menu_page::on_act): a pill, a strip's or a chip's arrow, a key's hint, the list's
+   "…": lit under the pointer, so the mouse finds what it can press */
+.cu-pill:hover { color: #e8ebf8; background-color: #2c3566; }
+.cu-pill.on:hover { color: #121628; background-color: #ffe27a; }
+.cu-pillmore:hover, .cu-mlwho .bigtri:hover { image-color: #ffffff; }
+.cu-mlchip:hover { border-color: #f2d14b; }
+.cu .hint.cu-act:hover .key { background-color: #f2d14b; color: #121628; }
+.cu .hint.cu-act:hover { color: #ffffff; }
+.cu .cu-mlmore.cu-act:hover { color: #f2d14b; }

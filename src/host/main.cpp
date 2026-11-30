@@ -4814,6 +4814,52 @@ int main(int argc, char **argv)
 				k.key.down = pass == from;
 				SDL_PushEvent(&k);
 			}
+		// testing (the mouse, Customize's): VF_TEST_MOUSE="what:x:y@pass,..." at that pass, the window's points: "move" the
+		// pointer there, "click" it there (pressed, let go the next pass), "right" a right click, "wheel" (y: the wheel's
+		// step, the pointer where it was), "drag:x:y:dx:dy" pressed there, moved by dx, dy over 10 passes, let go
+		if (static const char *tm = getenv("VF_TEST_MOUSE"); tm) {
+			static float mx = 0, my = 0;
+			for (std::string all = std::string(tm) + ","; !all.empty(); all.erase(0, all.find(',') + 1)) {
+				const std::string t = all.substr(0, all.find(','));
+				char what[16] = {};
+				float x = 0, y = 0, dx = 0, dy = 0;
+				long long at = -1;
+				const size_t a = t.find('@');
+				if (a == std::string::npos || sscanf(t.c_str() + a + 1, "%lld", &at) != 1) continue;
+				const int n = sscanf(t.substr(0, a).c_str(), "%15[a-z]:%f:%f:%f:%f", what, &x, &y, &dx, &dy);
+				if (n < 2) continue;
+				const std::string w = what;
+				auto motion = [&](float px, float py) {
+					SDL_Event e{};
+					e.type = SDL_EVENT_MOUSE_MOTION;
+					e.motion.windowID = SDL_GetWindowID(win);
+					e.motion.x = px, e.motion.y = py, e.motion.xrel = px - mx, e.motion.yrel = py - my;
+					mx = px, my = py;
+					SDL_PushEvent(&e);
+				};
+				auto button = [&](bool down, int b) {
+					SDL_Event e{};
+					e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+					e.button.windowID = SDL_GetWindowID(win);
+					e.button.button = Uint8(b), e.button.down = down, e.button.clicks = 1, e.button.x = mx, e.button.y = my;
+					SDL_PushEvent(&e);
+				};
+				const int64_t p = pass;
+				if (w == "move" && p == at) motion(x, y);
+				else if ((w == "click" || w == "right") && p == at) { motion(x, y); button(true, w == "click" ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT); }
+				else if ((w == "click" || w == "right") && p == at + 1) button(false, w == "click" ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT);
+				else if (w == "wheel" && p == at) {
+					SDL_Event e{};
+					e.type = SDL_EVENT_MOUSE_WHEEL;
+					e.wheel.windowID = SDL_GetWindowID(win);
+					e.wheel.y = x, e.wheel.mouse_x = mx, e.wheel.mouse_y = my;
+					SDL_PushEvent(&e);
+				}
+				else if (w == "drag" && p == at) { motion(x, y); button(true, SDL_BUTTON_LEFT); }
+				else if (w == "drag" && p > at && p <= at + 10) motion(x + dx * float(p - at) / 10, y + dy * float(p - at) / 10);
+				else if (w == "drag" && p == at + 11) button(false, SDL_BUTTON_LEFT);
+			}
+		}
 		// testing: VF_EVENTS_AT="2000:p,2050:reset,2060:targets" at those passes presses a key, or
 		// sends the renderer's device reset or render targets reset (as Direct3D does); "stall" and
 		// "unstall" stop and restart the sound device; "sleep" a minute passing at once (the machine asleep)

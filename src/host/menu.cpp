@@ -82,6 +82,15 @@ struct menu_listener : Rml::EventListener
 	void ProcessEvent(Rml::Event &ev) override
 	{
 		Rml::Element *e = ev.GetTargetElement();
+		// (an element that takes a click but isn't a row, a screen's (menu_page::on_act): its act, the row it's in not run)
+		if (ev.GetId() == Rml::EventId::Click && !menu->capturing() && !menu->m_stack.empty() && menu->m_stack.back().on_act)
+			for (Rml::Element *a = e; a; a = a->GetParentNode())
+				if (const Rml::String act = a->GetAttribute<Rml::String>("data-act", ""); !act.empty()) {
+					auto f = menu->m_stack.back().on_act;   // (a copy: it may push, pop or rebuild the page)
+					f(act);
+					if (menu->is_open()) menu->refresh();
+					return;
+				}
 		while (e && !e->IsClassSet("row")) e = e->GetParentNode();
 		if (!e || e->IsClassSet("info") || menu->capturing()) return;   // (typing into a row: the pointer doesn't move off it)
 		// (a row comes under a still pointer when the rows are made again, a status line's change: that's no choice;

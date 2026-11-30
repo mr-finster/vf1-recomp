@@ -2293,6 +2293,130 @@ int main(int argc, char **argv)
 			check(gm.depth() == depth, "Esc: out of the slots, still in Customize");
 			book.profiles[0].worn(3) = looks::Look{};
 		}
+		// the mouse in Moves (the owner, 30 Nov: "mouse needs to do anything a keyboard or pad can"): a pill clicked, its
+		// group's first slot; the strip's arrow, the next group; Fill's arrow, Jeffry's whole moveset; the wheel, the next
+		// slot; a slot clicked, its picker; the picker's fighter arrow, the next fighter's list; a move that fits clicked,
+		// put in; a right click in the picker, the slots again; a key's hint clicked, what the key does; and Z / C from
+		// the Moves category, into the slots at a group (its hint shown there)
+		{
+			gm.close();
+			gm.open(root());
+			customise::test_show(3, 4, 0);   // (Wolf, Moves)
+			book.profiles[0].worn(3) = looks::Look{};
+			looks::Look &wolf = book.profiles[0].worn(3);
+			gm.push(customise::page(cu));
+			const size_t depth = gm.depth() - 1;
+			auto drawn = [&] { for (int i = 0; i < 3; i++) shot("", w, h); };
+			auto click_at = [&](float x, float y) { button(true, x, y); button(false, x, y); drawn(); };
+			auto click = [&](const game_menu::box &b) { click_at((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2); };
+			drawn();
+			check(gm.class_text("cu-hints").find("Z/C") != std::string::npos, "the Moves category selected: Z/C's hint shown");
+			key(SDL_SCANCODE_C);
+			check(customise::test_slot_line() > 0 && gm.selected() > 0, "C on the Moves category: into the slots, the next group");
+			key(SDL_SCANCODE_ESCAPE);
+			drawn();
+			// (the groups in the slots' order)
+			std::vector<int> groups;
+			for (int i = 0; i < customise::test_slots(); i++)
+				if (std::find(groups.begin(), groups.end(), customise::test_slot_row(i)) == groups.end()) groups.push_back(customise::test_slot_row(i));
+			std::vector<game_menu::box> pills = gm.boxes("cu-pill");
+			check(pills.size() >= 3, ("the slots' pills shown (" + std::to_string(pills.size()) + ")").c_str());
+			if (pills.size() >= 3 && groups.size() >= 3) {
+				click(pills[2]);
+				const int line = customise::test_slot_line();
+				check(customise::test_slot_row(line) == groups[2] && (line == 0 || customise::test_slot_row(line - 1) != groups[2]),
+				      "a click on the third pill: its group's first slot");
+				const std::vector<game_menu::box> more = gm.boxes("cu-pillmore");
+				if (!more.empty()) {
+					click(more.back());
+					check(customise::test_slot_row(customise::test_slot_line()) != groups[2], "a click on the pills' arrow: the next group (C's)");
+				}
+			}
+			// (the wheel over the panel: the next slot)
+			{
+				const std::vector<game_menu::box> lines = gm.boxes("cu-sline");
+				if (!lines.empty()) {
+					mouse((lines[0].x0 + lines[0].x1) / 2, (lines[0].y0 + lines[0].y1) / 2);   // (over the first shown: selected)
+					const int was = customise::test_slot_line();
+					SDL_Event e{};
+					e.type = SDL_EVENT_MOUSE_WHEEL;
+					e.wheel.y = -1;
+					e.wheel.mouse_x = (lines[0].x0 + lines[0].x1) / 2;
+					e.wheel.mouse_y = (lines[0].y0 + lines[0].y1) / 2;
+					menu->handle_event(e);
+					drawn();
+					check(customise::test_slot_line() == was + 1 && gm.depth() == depth + 1,
+					      "the wheel over the slots: the next slot, still in Customize");
+				}
+			}
+			// (Fill's right arrow: Jeffry's, the next after Wolf; its left: Wolf's own again)
+			{
+				const std::vector<game_menu::box> tris = gm.boxes("tri");
+				game_menu::box fill_r{}, fill_l{};
+				game_menu::box chip{};
+				const std::vector<game_menu::box> preset = gm.boxes("preset");
+				if (!preset.empty()) chip = preset[0];
+				for (const game_menu::box &b : tris)
+					if (b.y0 >= chip.y0 && b.y1 <= chip.y1 && b.x0 >= chip.x0 && b.x1 <= chip.x1) { if (!fill_l.x1) fill_l = b; else fill_r = b; }
+				check(!preset.empty() && fill_r.x1 > 0, "Fill's chip and its two arrows found");
+				if (fill_r.x1 > 0) {
+					click(fill_r);
+					check(looks::moves_from(wolf, 3) == 4 && !looks::slots_set(wolf.slot), "a click on Fill's right arrow: Jeffry's whole moveset");
+					const game_menu::box c2 = gm.boxes("preset")[0];   // (the chip's words longer or shorter: its arrows found again)
+					for (const game_menu::box &b : gm.boxes("tri"))
+						if (b.y0 >= c2.y0 && b.y1 <= c2.y1 && b.x0 >= c2.x0 && b.x1 <= c2.x1) { fill_l = b; break; }
+					click(fill_l);
+					check(wolf.as_made(), "a click on Fill's left arrow: Wolf's own again");
+				}
+			}
+			// (a slot clicked: its picker; the fighter's arrow: the next one's list; a move that fits clicked: put in)
+			{
+				const std::vector<game_menu::box> lines = gm.boxes("cu-sline");
+				int want = -1;
+				if (lines.size() > 1) {
+					click(lines[1]);
+					want = customise::test_slot_line();
+				}
+				check(want >= 0 && customise::test_picking() == want, ("a click on a slot: its picker (" + std::to_string(customise::test_picking()) + ")").c_str());
+				const std::string who = gm.class_text("cu-mlchip");
+				const std::vector<game_menu::box> big = gm.boxes("bigtri");
+				if (big.size() == 2) click(big[1]);
+				check(gm.class_text("cu-mlchip") != who && customise::test_picking() == want, ("a click on the picker's right arrow: the next fighter's moves (" + who + " to " + gm.class_text("cu-mlchip") + ")").c_str());
+				// (to a fighter with a move for this slot, then the move clicked)
+				for (int k = 0; k < 8 && gm.boxes("fits").empty(); k++) if (big.size() == 2) click(gm.boxes("bigtri")[1]);
+				const std::vector<game_menu::box> fits = gm.boxes("fits");
+				if (!fits.empty()) {
+					click(fits[0]);
+					check(customise::test_picking() < 0 && looks::slots_set(wolf.slot), "a click on a move that fits: put in the slot, the slots again");
+				} else check(false, "a fighter with a move for the slot clicked");
+				// (a right click in a picker: the slots again, still in Customize)
+				const std::vector<game_menu::box> l2 = gm.boxes("cu-sline");
+				if (l2.size() > 1) click(l2[1]);
+				check(customise::test_picking() >= 0, "a slot clicked again: its picker");
+				{
+					SDL_Event e{};
+					e.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+					e.button.button = SDL_BUTTON_RIGHT;
+					e.button.down = true;
+					e.button.x = 5, e.button.y = 5;
+					menu->handle_event(e);
+					drawn();
+				}
+				check(customise::test_picking() < 0 && gm.depth() == depth + 1, "a right click in the picker: the slots again, still in Customize");
+				// (the hints take a click: the last, Enter's "Choose", opens the slot selected; then Del's in the slots: own)
+				const std::vector<game_menu::box> acts = gm.boxes("cu-act");
+				if (!acts.empty()) click(acts.back());
+				check(customise::test_picking() >= 0, "a click on Enter's hint: the slot's picker, as Enter");
+				key(SDL_SCANCODE_ESCAPE);
+				drawn();
+				key(SDL_SCANCODE_DELETE);   // (the slot's own again)
+				wolf = looks::Look{};
+			}
+			for (int i = 0; i < 2; i++) shot("", w, h);
+			shot("customize_slots_mouse.png", w, h);
+			key(SDL_SCANCODE_ESCAPE);
+			book.profiles[0].worn(3) = looks::Look{};
+		}
 		{   // (the stance's frames: Wolf's torso on Lau, the Fill turned through the eight: never Pai's nor Sarah's frame)
 			gm.close();
 			gm.open(root());
