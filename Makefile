@@ -206,6 +206,11 @@ $(BIN)/langtest: $(call objs,$(I18N) tools/langtest.cpp)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(SDL_LIBS) $(FT_LIBS)
 $(OBJ)/tools/langtest.o: CXXFLAGS += $(FT_CFLAGS)
 
+# lanhinttest: Quick Match's same-network hint (src/net/room_link.h): round trip, another network's public address refused
+$(BIN)/lanhinttest: $(call objs,$(NET) tools/lanhinttest.cpp)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
+
 # lookstest: Game > Customize's looks (src/host/looks.h): share codes both ways, typos and other games' codes refused,
 # looks.ini written and read back; no ROM
 $(BIN)/lookstest: $(call objs,tools/lookstest.cpp src/host/looks.cpp)
@@ -274,10 +279,11 @@ clean:
 # The tests, always from this tree's sources: langtest (the strings' tables and fonts), menutest (every page drawn and
 # checked, English; tools/langcheck.py for every language) and updatetest (the update check's versions and answers).
 # The default make builds none, and a menutest built before a change passes for a tree it isn't: run them through here
-test: $(BIN)/langtest $(BIN)/menutest $(BIN)/updatetest $(BIN)/lookstest
+test: $(BIN)/langtest $(BIN)/menutest $(BIN)/updatetest $(BIN)/lookstest $(BIN)/lanhinttest
 	$(BIN)/langtest
 	$(BIN)/updatetest
 	$(BIN)/lookstest
+	$(BIN)/lanhinttest
 	mkdir -p build/menutest
 	SDL_VIDEO_DRIVER=offscreen SDL_RENDER_DRIVER=software SDL_AUDIO_DRIVER=dummy $(BIN)/menutest build/menutest
 
