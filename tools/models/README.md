@@ -105,3 +105,18 @@ characters are forced directly, so they're named.
 `VF_DUMP_FIGHTER=<frame>:out.json` on any build dumps player 1's body at that
 frame (see `src/machine/model1_video.cpp`). Get your fighter on screen as P1,
 reach the frame, then run any of the converters above on `out.json`.
+
+## Printing notes (Bambu A1, 0.4 nozzle, PLA Matte, Textured PEI) — tested
+
+**Statues at 70%** ("Virtua Fighter" process preset): 0.12mm Fine, seam Back, 3 walls,
+15% infill, tree(auto) supports, threshold 20°, top Z 0.24 (easy removal). Turn each figure
+to face the front of the printer (front view) so the seam lands on its back. Remove supports
+by cutting trunks low first, then snipping branches with the part braced.
+Kage (crouched, torso hangs over a thin waist): 4 walls, 25% infill, top Z 0.12, threshold
+30°, avoid crossing walls on — check the preview has branches under the chest and belly.
+
+**Stage floor** (`stage_base.py ... --vector --terrace 0.8 0.2 --flush`, then cropped to a
+rectangle and hollowed with a 7 mm solid border): 0.20mm Standard, 2 walls, 10% gyroid,
+thick bridges on, no supports, plus a height-range modifier 17–21 mm at 0.12 mm so the
+stone surface matches the statues. ~4 h 50 m, ~175 g. Pockets: base across × 0.7 + 0.6 mm,
+exactly one base (4 mm × 0.7) deep: the bases drop in flush.
