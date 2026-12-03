@@ -112,7 +112,7 @@ import os; os.makedirs(O80,exist_ok=True)
 def sv(m,name):
     global O; o=O; O=O80; save(m,name); O=o
 PEG=1.0*SC; PEGH=PEG+0.15; SEATCLR=0.12; SEATR=(3.3*SC*np.cos(np.pi/8)+SEATCLR)/np.cos(np.pi/8); SEATD=1.4   # seat: widest base + 0.25 mm, 0.8 mm deep            # piece peg radius, tile hole radius (0.15 clearance)
-BHOLE=3.0; BOSS=BHOLE-0.075   # squares already printed (hole r 3.00); SOLID peg r set from the 3-way peg test
+BHOLE=3.0; BOSS=BHOLE-0.05    # peg 1 from the 3-way test: perfect (user, 2026-12-03)
 def pieceS(f): return f().scale([SC]*3)
 TTH=5.8; TUBEH=3.19; THD=3.5        # tile thickness, board tube height, tile hole depth
 def tileS():   # prints face up: hole in the underside (tested press fit), clean seat pocket on top
