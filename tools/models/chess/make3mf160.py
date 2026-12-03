@@ -106,3 +106,5 @@ build('chess_160_WHITE_full_plate.3mf',[('white_full_plate_160','%swhite_full_pl
 build('chess_160_BLACK_full_plate.3mf',[('black_full_plate_160','%swhite_full_plate_160.stl'%C,128,128)],dict(fine,ironing_type='top',ironing_speed='30',ironing_flow='10%',filament_colour=['#3B3B3B']))
 
 build('chess_160_COVER.3mf',[('box_cover_160','%sbox_cover_160.stl'%C,128,128)],dict(BEST,layer_height='0.08',raft_layers='0',brim_type='auto_brim',wall_loops='3',sparse_infill_density='15%',filament_colour=['#3B3B3B']))
+
+build('chess_160_PEG_TEST.3mf',[('peg_test_160','%speg_test_160.stl'%C,128,128)],dict(fine,filament_colour=['#3B3B3B']))

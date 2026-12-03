@@ -112,14 +112,14 @@ import os; os.makedirs(O80,exist_ok=True)
 def sv(m,name):
     global O; o=O; O=O80; save(m,name); O=o
 PEG=1.0*SC; PEGH=PEG+0.15; SEATCLR=0.12; SEATR=(3.3*SC*np.cos(np.pi/8)+SEATCLR)/np.cos(np.pi/8); SEATD=1.4   # seat: widest base + 0.25 mm, 0.8 mm deep            # piece peg radius, tile hole radius (0.15 clearance)
-BHOLE=3.0; BOSS=BHOLE+0.025   # hole = the size that fitted; tube 0.05 mm wider across (a hair tighter)
+BHOLE=3.0; BOSS=BHOLE-0.075   # squares already printed (hole r 3.00); SOLID peg r set from the 3-way peg test
 def pieceS(f): return f().scale([SC]*3)
 TTH=5.8; TUBEH=3.19; THD=3.5        # tile thickness, board tube height, tile hole depth
 def tileS():   # prints face up: hole in the underside (tested press fit), clean seat pocket on top
     w=8.84*SC/2
     t=box(-w,w,-w,w,0,TTH)
     t=t-M.cylinder(THD,BHOLE,BHOLE,24).translate([0,0,-0.01])                            # tested hole size, now in the square
-    t=t-M.cylinder(0.41,BHOLE+0.4,BHOLE,24).translate([0,0,-0.01])                       # 0.4 mm entry chamfer (first layer squash)
+    t=t-M.cylinder(0.41,BHOLE+0.4,BHOLE,24).translate([0,0,-0.01])                       # 0.4 mm entry chamfer (as printed)
     oct_=lambda r,z0,z1,r1=None: M.hull_points([[rr*np.cos(a+np.pi/8),rr*np.sin(a+np.pi/8),z] for z,rr in ((z0,r),(z1,r if r1 is None else r1)) for a in np.linspace(0,2*np.pi,8,endpoint=False)])
     seat=oct_(SEATR,TTH-SEATD,TTH+1)+oct_(SEATR,TTH-0.35,TTH+0.01,SEATR+0.35)          # seat + 0.35 mm lead-in chamfer
     return t-seat
@@ -135,8 +135,9 @@ def facets(Wx,Dy,Hz,cv=3.0*SC,cb=1.6*SC,ct=1.2*SC):
 shell=facets(Wb,Db,Hs)-box(WS,Wb-WS,-1,Db-WS,FL,Hs-PLt)
 shell=shell-box(BR,Wb-BR,BR,Db-BR,Hs-TTH,Hs+1)
 _C=[(BR+Pq*(i+.5),BR+Pq*(j+.5)) for i in range(8) for j in range(8)]
-shell=shell+M.batch_boolean([M.cylinder(TUBEH,BOSS,BOSS,48).translate([x,y,Hs-TTH-0.01]) for x,y in _C],m3.OpType.Add)   # tested tube, now on the board
-shell=shell-M.batch_boolean([M.cylinder(TUBEH+0.02,1.75,1.75,32).translate([x,y,Hs-TTH]) for x,y in _C],m3.OpType.Add)
+def peg_at(x,y,z0):   # solid peg: 0.6 mm fillet cone at the base (strength), 0.5 mm chamfered tip (lead-in)
+    return (M.cylinder(TUBEH-0.5,BOSS,BOSS,48)+M.cylinder(0.5,BOSS,BOSS-0.5,48).translate([0,0,TUBEH-0.5])+M.cylinder(0.6,BOSS+0.6,BOSS,48)).translate([x,y,z0])
+shell=shell+M.batch_boolean([peg_at(x,y,Hs-TTH-0.01) for x,y in _C],m3.OpType.Add)
 dx0,dx1=WS+CL,Wb-WS-CL; dy1=Db-WS-CL; dz0=FL+CL; dz1=dz0+DH; WT=1.6*SC
 drw=box(dx0,dx1,0,dy1,dz0,dz1)-box(dx0+WT,dx1-WT,2.8*SC,dy1-WT,dz0+2.0*SC,dz1+1)
 drw=drw ^ facets(Wb,Db,Hs)
@@ -192,6 +193,15 @@ lid=lid-M.batch_boolean([M.sphere(0.75,24).translate([min(max(x,0),Wb),min(max(y
 sv(cov.rotate([180,0,0]).translate([0,Db,Hs+CAIR+CTOP]),'box_cover_160.stl')   # prints top-down on the plate
 sv(lid.translate([0,0,-JZ]),'box_lid_160.stl')      # prints face UP: border is a top surface, ironed
 sv(base,'box_base_160.stl')
+def peg_r(r,x,y,z0):
+    return (M.cylinder(TUBEH-0.5,r,r,48)+M.cylinder(0.5,r,r-0.5,48).translate([0,0,TUBEH-0.5])+M.cylinder(0.6,r+0.6,r,48)).translate([x,y,z0])
+SIZES=(3.0-0.05,3.0-0.075,3.0-0.10)       # pegs 1/2/3: 0.05, 0.075, 0.10 mm smaller radius than the square's hole
+strip=box(0,3*18+4,0,16,0,2.0)
+for k,r in enumerate(SIZES):
+    strip=strip+peg_r(r,11+18*k,8,1.99)
+    strip=strip-M.batch_boolean([box(11+18*k-3+2.2*j,11+18*k-2+2.2*j,-1,1.0,1.2,3) for j in range(k+1)],m3.OpType.Add)   # 1/2/3 notches in front of each peg
+PT=strip; assert len(PT.decompose())==1
+sv(PT,'peg_test_160.stl')
 HS=12.0     # hole spacing in the test strip
 ft=box(0,3*HS+4,0,14,0,PLt)-M.batch_boolean([M.cylinder(2.4*SC,r,r,24).translate([2+HS/2+HS*i,7,PLt-2.4*SC]) for i,r in enumerate((BHOLE-0.05,BHOLE,BHOLE+0.05))],m3.OpType.Add)
 tt=tileS(); tb=tt.bounding_box()
