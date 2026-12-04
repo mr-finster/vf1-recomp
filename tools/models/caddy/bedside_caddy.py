@@ -2,8 +2,8 @@
 import numpy as np, manifold3d as m3
 M=m3.Manifold; CS=m3.CrossSection
 O='/home/user/vf1-recomp/build/exports/caddy/'
-L,D=235.0,40.0          # length, depth out from the table (slimmer)
-HB,HF=48.0,30.0         # back height, front height (taller front)
+L,D=235.0,32.0          # length, depth out from the table (slimmer)
+HB,HF=48.0,36.0         # back height, front height (taller front)
 W=2.0; FL=2.4; RC=10.0  # wall, floor, plan corner radius
 LW=1.0; EMB=0.7         # line width and height of the leaf drawing
 def box(x0,x1,y0,y1,z0,z1): return M.cube([x1-x0,y1-y0,z1-z0]).translate([x0,y0,z0])
