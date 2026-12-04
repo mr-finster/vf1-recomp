@@ -99,7 +99,7 @@ for col,hexc in (('WHITE','#FFFFFF'),('BLACK','#3B3B3B')):
 case=dict(BEST,layer_height='0.08',raft_layers='0',brim_type='auto_brim',wall_loops='3',sparse_infill_density='15%',thick_bridges='1',filament_colour=['#3B3B3B'])
 build('chess_160_case_LID.3mf',[('box_lid_160','%sbox_lid_160.stl'%C,128,128)],dict(case,ironing_type='top',ironing_speed='30',ironing_flow='10%'))
 build('chess_160_case_BASE.3mf',[('box_base_160','%sbox_base_160.stl'%C,128,128)],case)
-build('chess_160_DRAWER.3mf',[('box_drawer_160','%sbox_drawer_160.stl'%C,128,128)],dict(case,ironing_type='top',ironing_speed='30',ironing_flow='10%'))
+build('chess_160_DRAWER.3mf',[('box_drawer_160','%sbox_drawer_160.stl'%C,128,128)],dict(case,elefant_foot_compensation='0.12',ironing_type='top',ironing_speed='30',ironing_flow='10%'))
 
 build('chess_160_WHITE_full_plate.3mf',[('white_full_plate_160','%swhite_full_plate_160.stl'%C,128,128)],dict(fine,ironing_type='top',ironing_speed='30',ironing_flow='10%',filament_colour=['#FFFFFF']))
 
