@@ -7,11 +7,11 @@ src=src[:src.index("def save(")]
 exec(src)
 O='/home/user/vf1-recomp/build/exports/caddy/'
 TILE_MM=float(sys.argv[1]) if len(sys.argv)>1 else 60.0   # one 660-px repeat = this many mm
-RELIEF=0.6; EMBED=0.4; RES=0.25; REC=0.5; PI=3.0   # recessed panel depth and inset
+RELIEF=0.6; EMBED=0.4; RES=0.1; REC=0.5; PI=3.0   # recessed panel depth and inset
 im=Image.open(O+'monstera_src.webp').convert('RGB')
 a=np.asarray(im).astype(float)
 mask=((a[:,:,1]-a[:,:,0])>40).astype(np.uint8)*255          # leaf = raised, veins/holes/background = flat
-tile=Image.fromarray(mask[:660,:660]).filter(ImageFilter.GaussianBlur(1.2))   # one seamless repeat, softened edges
+tile=Image.fromarray(mask[:660,:660]).filter(ImageFilter.GaussianBlur(3.5))   # soft, smooth edges   # one seamless repeat, softened edges
 T=np.asarray(tile).astype(float)/255.0
 def h(u,v):   # wrap-around bilinear sample -> seamless
     px=(u/TILE_MM*660)%660; py=(-v/TILE_MM*660)%660
@@ -36,7 +36,7 @@ def whole_only(H,margin):
     small={k for k,c in zip(*np.unique(lab,return_counts=True)) if k and c*RES*RES<20}   # stray fragments
     keep=~np.isin(lab,list((edge|small)-{0})); print('leaf blobs',n,'cut off at edges',len(edge-{0}))
     K=keep&B
-    for _ in range(3):   # grow the kept leaves just enough to keep their soft edges, drop every other faint fringe
+    for _ in range(8):   # grow the kept leaves just enough to keep their soft edges, drop every other faint fringe
         K=K|np.roll(K,1,0)|np.roll(K,-1,0)|np.roll(K,1,1)|np.roll(K,-1,1)
     return H*K
 def slab(u0,u1,zmax,to_world,filt=None,zmin=0.4):
@@ -71,5 +71,7 @@ def save(m,name):
     nn=np.cross(T_[:,1]-T_[:,0],T_[:,2]-T_[:,0]);nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-12
     r=np.zeros(len(F),np.dtype([('n','<3f4'),('v','<9f4'),('a','<u2')]));r['n']=nn;r['v']=T_.reshape(-1,9)
     open(O+name,'wb').write(name.encode().ljust(80,b' ')+np.uint32(len(F)).tobytes()+r.tobytes())
+caddy=caddy.simplify(0.005)   # merge sub-micron slivers so the STL stays watertight in float32
 save(caddy,'bedside_caddy_monstera.stl')
+_t=caddy.to_mesh(); np.savez(O+'bedside_caddy_monstera_mesh.npz',V=np.asarray(_t.vert_properties)[:,:3].astype(np.float64),F=np.asarray(_t.tri_verts))   # exact topology for the 3mf
 b=caddy.bounding_box(); print('size',[round(b[i+3]-b[i],1) for i in range(3)],'parts',len(caddy.decompose()),'vol',round(caddy.volume()/1000,1),'tris',caddy.num_tri())
