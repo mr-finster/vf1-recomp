@@ -7,7 +7,7 @@ src=src[:src.index("def save(")]
 exec(src)
 O='/home/user/vf1-recomp/build/exports/caddy/'
 TILE_MM=float(sys.argv[1]) if len(sys.argv)>1 else 60.0   # one 660-px repeat = this many mm
-RELIEF=0.6; EMBED=0.4; RES=0.25
+RELIEF=0.6; EMBED=0.4; RES=0.25; REC=0.5; PI=3.0   # recessed panel depth and inset
 im=Image.open(O+'monstera_src.webp').convert('RGB')
 a=np.asarray(im).astype(float)
 mask=((a[:,:,1]-a[:,:,0])>40).astype(np.uint8)*255          # leaf = raised, veins/holes/background = flat
@@ -33,13 +33,14 @@ def whole_only(H,margin):
             for jj,ii in ((j+1,i),(j-1,i),(j,i+1),(j,i-1)):
                 if 0<=jj<ny and 0<=ii<nx and Bd[jj,ii] and not lab[jj,ii]: lab[jj,ii]=n; st.append((jj,ii))
     m=int(margin/RES); edge=set(np.unique(np.r_[lab[:m].ravel(),lab[-m:].ravel(),lab[:,:m].ravel(),lab[:,-m:].ravel()]))
-    keep=~np.isin(lab,list(edge-{0})); print('leaf blobs',n,'cut off at edges',len(edge-{0}))
+    small={k for k,c in zip(*np.unique(lab,return_counts=True)) if k and c*RES*RES<20}   # stray fragments
+    keep=~np.isin(lab,list((edge|small)-{0})); print('leaf blobs',n,'cut off at edges',len(edge-{0}))
     K=keep&B
     for _ in range(3):   # grow the kept leaves just enough to keep their soft edges, drop every other faint fringe
         K=K|np.roll(K,1,0)|np.roll(K,-1,0)|np.roll(K,1,1)|np.roll(K,-1,1)
     return H*K
-def slab(u0,u1,zmax,to_world,filt=None):
-    us=np.arange(u0,u1+1e-9,RES); zs=np.arange(0.4,zmax+1e-9,RES)
+def slab(u0,u1,zmax,to_world,filt=None,zmin=0.4):
+    us=np.arange(u0,u1+1e-9,RES); zs=np.arange(zmin,zmax+1e-9,RES)
     U,Z=np.meshgrid(us,zs); hh=h(U,Z); hh=filt(hh) if filt else hh; top=EMBED+RELIEF*hh
     ny,nx=top.shape; idx=lambda j,i,k:(j*nx+i)*2+k
     V=np.zeros((ny*nx*2,3)); V[0::2]=np.c_[U.ravel(),Z.ravel(),top.ravel()]; V[1::2]=np.c_[U.ravel(),Z.ravel(),np.zeros(nx*ny)]
@@ -56,7 +57,11 @@ def slab(u0,u1,zmax,to_world,filt=None):
 arc=RC*np.pi/2; e=D-RC
 uf0=e+arc; uf1=uf0+(L-2*RC); ur0=uf1+arc
 left =slab(0,e,HB,lambda V:np.c_[EMBED-V[:,2],V[:,0],V[:,1]])                       # x=0 face, outward -x
-front=slab(uf0+2,uf1-2,HF-1.5,lambda V:np.c_[RC+(V[:,0]-uf0),D-EMBED+V[:,2],V[:,1]],filt=lambda H:whole_only(H,1.0))       # y=D face, outward +y
+px0,px1,pz0,pz1=RC+PI,L-RC-PI,PI,HF-PI-1.0
+pan=CS([[(px0,pz0),(px1,pz0),(px1,pz1),(px0,pz1)]]).offset(-2,m3.JoinType.Round).offset(2,m3.JoinType.Round)
+recess=M.extrude(pan,REC+1).rotate([90,0,0]).translate([0,D+1,0])        # shallow framed panel in the front
+body=body-recess
+front=slab(uf0+PI+1,uf1-PI-1,pz1-1,lambda V:np.c_[RC+(V[:,0]-uf0),D-REC-EMBED+V[:,2],V[:,1]],filt=lambda H:whole_only(H,1.0),zmin=pz0+1)       # y=D face, outward +y
 right=slab(ur0,ur0+e,HB,lambda V:np.c_[L-EMBED+V[:,2],e-(V[:,0]-ur0),V[:,1]])       # x=L face, outward +x
 clip=M.extrude(plan(-2),HB+5) ^ (yz(M.extrude(side(0),L+10)).translate([-5,0,0]) + box(-5,L+5,D-1,D+3,0,HF))     # stop the texture at the curved top edge
 tex=front^clip   # front only: ends and inside stay plain

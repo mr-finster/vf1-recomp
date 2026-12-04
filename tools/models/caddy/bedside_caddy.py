@@ -24,6 +24,19 @@ def yz(m): return m.rotate([90,0,90])
 outer=M.extrude(plan(0),HB+5) ^ yz(M.extrude(side(0),L+2)).translate([-1,0,0])
 inner=M.extrude(plan(W),HB+20).translate([0,0,FL]) ^ yz(M.extrude(side(30),L+2)).translate([-1,0,0])
 body=outer-inner
+# ---- rounded top rim: lower the walls by W/2 and run a W/2-radius bead along the wall centre line ----
+def ztop(y): u=np.clip(y/D,0,1); return HB-(HB-HF)*(3*u*u-2*u*u*u)
+RR=W/2
+body=body ^ yz(M.extrude(side(-RR),L+2)).translate([-1,0,0])
+mid=np.array(plan(W/2).to_polygons()[0])
+pts=[]
+for a_,b_ in zip(mid,np.roll(mid,-1,0)):
+    n_=max(2,int(np.hypot(*(b_-a_))/1.0)+1)
+    for t_ in np.linspace(0,1,n_,endpoint=False): pts.append(a_+(b_-a_)*t_)
+pts=np.array(pts); P3=[(x,y,ztop(y)-RR) for x,y in pts]
+sph=M.sphere(RR,16)
+caps=[M.hull_points(np.vstack([np.asarray(sph.translate(list(P3[i])).to_mesh().vert_properties)[:,:3],np.asarray(sph.translate(list(P3[(i+1)%len(P3)])).to_mesh().vert_properties)[:,:3]])) for i in range(len(P3))]
+body=body+M.batch_boolean(caps,m3.OpType.Add)
 # ---- organic geometric pattern: raised Voronoi cell lines on the front ----
 rng=np.random.default_rng(7)
 fx0,fx1,fz0,fz1=RC,L-RC,FL+1.5,HF-2.5
