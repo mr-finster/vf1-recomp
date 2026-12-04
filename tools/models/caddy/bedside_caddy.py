@@ -49,12 +49,14 @@ region=CS([[(fx0,fz0),(fx1,fz0),(fx1,fz1),(fx0,fz1)]])
 pattern=(region-CS.batch_boolean(cells,m3.OpType.Add))^region
 pat=M.extrude(pattern,EMB).rotate([90,0,0]).translate([0,D+EMB,0])
 print('cells',sum(1 for c in cells if c.area()>1),'pattern area',round(pattern.area()),'of',round(region.area()))
-caddy=body+pat
+import sys
+PLAIN='--plain' in sys.argv
+caddy=body if PLAIN else body+pat
 def save(m,name):
     t=m.to_mesh();V=np.asarray(t.vert_properties)[:,:3];F=np.asarray(t.tri_verts);T=V[F]
     nn=np.cross(T[:,1]-T[:,0],T[:,2]-T[:,0]);nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-12
     r=np.zeros(len(F),np.dtype([('n','<3f4'),('v','<9f4'),('a','<u2')]));r['n']=nn;r['v']=T.reshape(-1,9)
     open(O+name,'wb').write(name.encode().ljust(80,b' ')+np.uint32(len(F)).tobytes()+r.tobytes())
 save(caddy,'bedside_caddy.stl')
-P2=caddy.rotate([90,0,0]); bb=P2.bounding_box(); save(P2.translate([-bb[0],-bb[1],-bb[2]]),'bedside_caddy_PRINT_on_back.stl')
+P2=caddy.rotate([90,0,0]); bb=P2.bounding_box(); save(P2.translate([-bb[0],-bb[1],-bb[2]]),('bedside_caddy_plain_PRINT_on_back.stl' if PLAIN else 'bedside_caddy_PRINT_on_back.stl'))
 b=caddy.bounding_box(); print('size',[round(b[i+3]-b[i],1) for i in range(3)],'parts',len(caddy.decompose()),'vol cm3',round(caddy.volume()/1000,1))
