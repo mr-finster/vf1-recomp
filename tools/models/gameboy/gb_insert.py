@@ -4,7 +4,7 @@ import numpy as np, manifold3d as m3
 M=m3.Manifold
 O='/home/user/vf1-recomp/build/exports/gameboy/insert/'
 def box(x0,x1,y0,y1,z0,z1): return M.cube([x1-x0,y1-y0,z1-z0]).translate([x0,y0,z0])
-TW,TL,H=229.0,219.0,35.0; W=1.6; FL=2.0
+TW,TL,H=229.0,219.0,35.0; W=1.26; FL=1.6   # 3 nozzle lines; floor 8 layers
 # upper block columns: case | console | case
 dw=90+1.5; cw=(TW-4*W-dw)/2              # console bay 91.5 wide; case pockets fill the rest (~65.9, dust case 64)
 X=[W, W+cw, 2*W+cw, 2*W+cw+dw, 3*W+cw+dw, 3*W+2*cw+dw]
@@ -16,7 +16,7 @@ cl=(dl-W)/2
 for x0,x1 in ((X[0],X[1]),(X[4],X[5])):
     P+=[box(x0,x1,sy0,sy0+cl,FL,H+1), box(x0,x1,sy1-cl,sy1,FL,H+1)]
 # front strip: camera | AA (4 side by side, long axis front-back) | loose carts flat, long side across
-aa_w=4*14.5+2.0; cart_w=65.5+2.0
+aa_w=2*14.5+2.0; cart_w=65.5+2.0           # AAs stacked 2 x 2
 cam_w=TW-4*W-aa_w-cart_w
 bx=[W, W+cam_w, 2*W+cam_w, 2*W+cam_w+aa_w, 3*W+cam_w+aa_w, 3*W+cam_w+aa_w+cart_w]
 for k in range(3): P.append(box(bx[2*k],bx[2*k+1],strip0,strip1,FL,H+1))
