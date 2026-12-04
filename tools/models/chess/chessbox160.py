@@ -181,9 +181,9 @@ JZ=Hs-PLt                                     # joint: underside of the board pl
 lid=shell ^ box(-1,Wb+1,-1,Db+1,JZ,Hs+1)
 base=shell ^ box(-1,Wb+1,-1,Db+1,-1,JZ)
 PEGS=[(WS/2,Db*0.25),(WS/2,Db*0.70),(Wb-WS/2,Db*0.25),(Wb-WS/2,Db*0.70),(Wb*0.33,Db-WS/2),(Wb*0.67,Db-WS/2)]
-PEGL=4.0; PEGHOLE=4.6
-base=base+M.batch_boolean([M.cylinder(PEGL,BOSS,BOSS,48).translate([x,y,JZ]) for x,y in PEGS],m3.OpType.Add)      # pegs up from the base walls (tile-tube size)
-lid=lid-M.batch_boolean([M.cylinder(PEGHOLE,BHOLE,BHOLE,24).translate([x,y,JZ-0.01]) for x,y in PEGS],m3.OpType.Add)  # tested hole, in the lid underside
+PEGL=4.0; PEGHOLE=4.6; JPR=2.2; JHR=JPR+0.15   # lid joint: slimmer peg, looser hole (the tile-size fit split the 1 mm wall)
+base=base+M.batch_boolean([(M.cylinder(PEGL-0.6,JPR,JPR,48)+M.cylinder(0.6,JPR,JPR-0.5,48).translate([0,0,PEGL-0.6])).translate([x,y,JZ]) for x,y in PEGS],m3.OpType.Add)      # pegs up from the base walls (tile-tube size)
+lid=lid-M.batch_boolean([M.cylinder(PEGHOLE,JHR,JHR,24).translate([x,y,JZ-0.01]) for x,y in PEGS],m3.OpType.Add)  # tested hole, in the lid underside
 # ---- slip-on cover: faceted cap over the top 8 mm, 4 click bumps into dimples in the lid sides ----
 CW=2.0; CG=0.3; CDROP=8.0; CAIR=3.0; CTOP=2.0; CZB=Hs-4.0
 cov=facets(Wb+2*(CW+CG),Db+2*(CW+CG),CDROP+CAIR+CTOP).translate([-(CW+CG),-(CW+CG),Hs-CDROP]) - facets(Wb+2*CG,Db+2*CG,CDROP+CAIR+0.01,cb=0.0,ct=0.0).translate([-CG,-CG,Hs-CDROP-0.01])   # straight inner walls (no bevel pinching the opening)
