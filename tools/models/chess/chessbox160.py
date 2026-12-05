@@ -188,6 +188,10 @@ lid=lid-M.batch_boolean([M.cylinder(PEGHOLE,JHR,JHR,24).translate([x,y,JZ-0.01])
 CW=2.0; CG=0.3; CDROP=8.0; CAIR=3.0; CTOP=2.0; CZB=Hs-4.0
 cov=facets(Wb+2*(CW+CG),Db+2*(CW+CG),CDROP+CAIR+CTOP).translate([-(CW+CG),-(CW+CG),Hs-CDROP]) - facets(Wb+2*CG,Db+2*CG,CDROP+CAIR+0.01,cb=0.0,ct=0.0).translate([-CG,-CG,Hs-CDROP-0.01])   # straight inner walls (no bevel pinching the opening)
 CB=[(Wb/2,-CG),(Wb/2,Db+CG),(-CG,Db/2),(Wb+CG,Db/2)]
+FLAPD=6.0; FX0,FX1=Wb*0.2,Wb*0.8   # front flap: hangs over the drawer face so it can't slide out with the cover on
+flap=box(FX0,FX1,-(CW+CG),-CG,Hs-CDROP-FLAPD,Hs-CDROP+3.0)
+flap=flap-M.hull_points([[x,y,z] for x in (FX0-1,FX1+1) for y,z in ((-CG+0.01,Hs-CDROP-FLAPD-0.01),(-CG-0.8,Hs-CDROP-FLAPD-0.01),(-CG+0.01,Hs-CDROP-FLAPD+0.8))])   # 0.8 mm lead-in on the inner bottom edge
+cov=cov+flap
 cov=cov+M.batch_boolean([M.sphere(0.55,24).translate([x,y,CZB]) for x,y in CB],m3.OpType.Add)
 lid=lid-M.batch_boolean([M.sphere(0.75,24).translate([min(max(x,0),Wb),min(max(y,0),Db),CZB]) for x,y in CB],m3.OpType.Add)
 sv(cov.rotate([180,0,0]).translate([0,Db,Hs+CAIR+CTOP]),'box_cover_160.stl')   # prints top-down on the plate
