@@ -105,6 +105,7 @@ def bridge(sub, passes=200):
                 row = xs[ys == cy]; x = row.min() if step < 0 else row.max(); x0 = x
                 while 0 <= x < sub.shape[1] and (I[cy, x] or sub[cy, x]): x += step
                 if 0 <= x < sub.shape[1] and abs(x - x0) < (best[0] if best else 1e9): best = (abs(x - x0), 'h', cy, x0, x)
+        if best is None: sub[I] = True; continue          # nothing to tie it to inside this area: let it paint
         _, kind, c, a0, a1 = best; lo, hi = sorted((a0, a1))
         if kind == 'v': sub[lo:hi+1, max(0, c-hw):c+hw+1] = False
         else: sub[max(0, c-hw):c+hw+1, lo:hi+1] = False

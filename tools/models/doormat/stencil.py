@@ -1,9 +1,12 @@
 # Builds the doormat stencil as interlocking tiles (lap joints) that fit the A1 bed.
 import runpy, os, sys, numpy as np, cv2, manifold3d as m3
 HERE = os.path.dirname(os.path.abspath(__file__))
-g = runpy.run_path(os.path.join(HERE, 'design.py')); mask, PX, W, H = g['mask'], g['PX'], g['W'], g['H']
+if os.environ.get('MASK'):
+    mask = np.load(os.environ['MASK']); PX = 4; W, H = mask.shape[1]/PX, mask.shape[0]/PX
+else:
+    g = runpy.run_path(os.path.join(HERE, 'design.py')); mask, PX, W, H = g['mask'], g['PX'], g['W'], g['H']
 T = 1.2; HALF = 0.6; LAP = 10.0; CL = 0.2; NX, NY = 3, 2
-OUT = '/home/user/vf1-recomp/build/exports/doormat/'
+OUT = os.environ.get('OUT', '/home/user/vf1-recomp/build/exports/doormat/')
 # paint areas -> polygons in mm (y up)
 cs, hier = cv2.findContours(mask.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
 polys = []
