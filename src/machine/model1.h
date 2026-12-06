@@ -506,6 +506,7 @@ public:
 	void set_random_seed(uint32_t seed) { m_random_state = seed ? seed : 1; }   // (netplay: the same fighters made on both sides; never the clock's)
 	void save_state(std::vector<uint8_t> &out, std::vector<m1::StateSection> *sections = nullptr, bool append = false);   // (append: after what out holds)
 	bool load_state(const uint8_t *p, size_t n);
+	bool load_state_keep_sound(const uint8_t *p, size_t n);   // (Practice's ring out: the UART to the sound board left as it is)
 	template <class IO> void state(IO &io);
 	template <class IO> void lle_state(IO &io);   // (model1_tgp_lle.cpp)
 	bool state_sane() const;   // (a loaded state's values used as an index, an offset, a shift or a count: as the board makes them)

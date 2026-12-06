@@ -227,3 +227,14 @@ bool model1::load_state(const uint8_t *p, size_t n)
 	m_tiles_updated = ~0ull;
 	return true;
 }
+
+// Practice's ring out: the main board's UART to the sound board kept as it is now (the byte on its way, the one
+// waiting, a reply in): the sound board isn't in a state and went on, so a byte cut off or sent twice would leave a
+// note held or a command half heard
+bool model1::load_state_keep_sound(const uint8_t *p, size_t n)
+{
+	const int txbuf = m_uart_txbuf, shift = m_uart_shift, rx = m_uart_rx, shift_left = m_uart_shift_left, rx_left = m_uart_rx_left;
+	if (!load_state(p, n)) return false;
+	m_uart_txbuf = txbuf; m_uart_shift = shift; m_uart_rx = rx; m_uart_shift_left = shift_left; m_uart_rx_left = rx_left;
+	return true;
+}
