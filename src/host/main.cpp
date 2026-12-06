@@ -3998,7 +3998,8 @@ int main(int argc, char **argv)
 				if (prac.sep_known && sx * prac.sep[0] + sz * prac.sep[1] < 0) { prac.dummy_left = !prac.dummy_left; fprintf(stderr, "practice: the fighters crossed: the dummy on the %s\n", prac.dummy_left ? "left" : "right"); }
 				if (sx * sx + sz * sz > 1e-6f) { prac.sep[0] = sx; prac.sep[1] = sz; prac.sep_known = true; }
 				prac.dummy.counter = cfg.practice_counter;
-				const uint8_t in = prac.dummy.next(stun_of(1), hurt, prac.dummy_left);
+				const int cs = (word(1) & 0x400f) == 0x4004 ? practice::GUARDED : stun_of(1);   // (0x4004: a strike guarded (guard held, 4); 0x4002 is guard held alone)
+				const uint8_t in = prac.dummy.next(cs, hurt, prac.dummy_left);
 				if (prac.dummy.kind == practice::COUNTER && prac.dummy.fire == 3) fprintf(stderr, "practice: the dummy guarded, counters with %s\n", practice::COUNTERS[prac.dummy.counter].name);
 				m.m_inputs[2] = uint8_t(~in);
 			}
@@ -4035,7 +4036,7 @@ int main(int argc, char **argv)
 			m.smooth_cut();
 			prac.out_at = 0;
 			for (auto &d : prac.dmg) d.reset();
-			prac.dummy.stunned = prac.dummy.hit = false; prac.dummy.fire = prac.dummy.rest = 0;
+			prac.dummy.stunned = prac.dummy.guarded = prac.dummy.hit = false; prac.dummy.fire = prac.dummy.rest = 0;
 			prac.ch_set = false;
 			prac.dummy_left = prac.sep_known = false;
 			fprintf(stderr, "practice: the round over: back to its start%s (board frame %llu, game frame %lld)\n", ok ? "" : " (failed)", (unsigned long long)m.frame_number(), (long long)game_run);
