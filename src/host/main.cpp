@@ -3981,22 +3981,22 @@ int main(int argc, char **argv)
 			if (test_record_n > 0 && into == uint64_t(test_record + test_record_n) && prac.recording) prac.recording = false;
 		}
 		if (fight && recs) {
+			// (which way the dummy faces on screen: right as a round starts; the fighters' line (their places, +0x4c x
+			// and +0x54 z) turns with the camera, which keeps their sides, but a crossing (a throw, a jump over)
+			// turns it round in a frame: the sides swapped)
+			float a[3], b[3]; memcpy(a, rec_at(0, 0x4c), 12); memcpy(b, rec_at(1, 0x4c), 12);
+			const float sx = b[0] - a[0], sz = b[2] - a[2];
+			if (prac.sep_known && sx * prac.sep[0] + sz * prac.sep[1] < 0) { prac.dummy_left = !prac.dummy_left; fprintf(stderr, "practice: the fighters crossed: the dummy on the %s\n", prac.dummy_left ? "left" : "right"); }
+			if (sx * sx + sz * sz > 1e-6f) { prac.sep[0] = sx; prac.sep[1] = sz; prac.sep_known = true; }
 			if (prac.recording) {   // (Record dummy: player 1's controls the dummy's, player 1 held still; 10 s at most)
 				const uint8_t mine = uint8_t(~m.m_inputs[1]);
-				prac.dummy.rec.push_back(mine);
+				prac.dummy.rec.push_back(prac.dummy_left ? practice::mirror(mine) : mine);   // (kept as if facing left: played back the way it then faces)
 				m.m_inputs[2] = uint8_t(~mine);
 				m.m_inputs[1] = 0xff;
 				if (prac.dummy.rec.size() >= practice::RECORD_MAX) prac.recording = false;
 			} else {
 				int e, full;
 				const bool hurt = energy(1, e, full) && prac.dmg[1].last >= 0 && e < prac.dmg[1].last;
-				// (which way the dummy faces on screen: right as a round starts; the fighters' line (their places, +0x4c x
-				// and +0x54 z) turns with the camera, which keeps their sides, but a crossing (a throw, a jump over)
-				// turns it round in a frame: the sides swapped)
-				float a[3], b[3]; memcpy(a, rec_at(0, 0x4c), 12); memcpy(b, rec_at(1, 0x4c), 12);
-				const float sx = b[0] - a[0], sz = b[2] - a[2];
-				if (prac.sep_known && sx * prac.sep[0] + sz * prac.sep[1] < 0) { prac.dummy_left = !prac.dummy_left; fprintf(stderr, "practice: the fighters crossed: the dummy on the %s\n", prac.dummy_left ? "left" : "right"); }
-				if (sx * sx + sz * sz > 1e-6f) { prac.sep[0] = sx; prac.sep[1] = sz; prac.sep_known = true; }
 				prac.dummy.counter = cfg.practice_counter;
 				const int cs = (word(1) & 0x400f) == 0x4004 ? practice::GUARDED : stun_of(1);   // (0x4004: a strike guarded (guard held, 4); 0x4002 is guard held alone)
 				const uint8_t in = prac.dummy.next(cs, hurt, prac.dummy_left);
