@@ -749,7 +749,7 @@ struct settings
 		num("ring_cheat", ring_cheat, 0, 2);
 		num("practice_dummy", practice_dummy, 0, 5);   // (not Playback: a recording isn't kept)
 		num("practice_counter", practice_counter, 0, 53);
-		num("practice_fighter", practice_fighter, 0, 7);
+		num("practice_fighter", practice_fighter, 0, 8);
 		num("practice_stage", practice_stage, 0, 8);
 		num("practice_ring", practice_ring, 0, 2);
 		num("practice_inputs", practice_inputs, 0, 2);
@@ -2427,6 +2427,13 @@ int main(int argc, char **argv)
 		(void)code;
 #endif
 		m.set_random_fighter(cfg.random_fighter > 0, cfg.random_fighter > 0, cfg.random_cpu);   // (first: see above)
+		if (practice_on && practice_starting && cfg.practice_fighter == practice::DURAL) {
+			// (Practice's Dural: player 2's Akira is her (Cheats' secret character, #7), player 1's Akira his own; the
+			// player's Cheats back at the next restart, Practice's end)
+			m.set_random_player(0, "");
+			m.set_random_player(1, "#7");
+			m.set_random_fighter(true, false, false);
+		}
 		m.set_akira_slot(akira_now());
 		load_secret_icon(m, akira_now(), icon_dirs());
 		SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
@@ -3734,7 +3741,7 @@ int main(int argc, char **argv)
 			[&](int) { cfg.practice_counter_hit = !cfg.practice_counter_hit; cfg_dirty = true; } });
 		p.items.push_back({ tr::PR_FIGHTER, tr::PR_FIGHTER_HELP,
 			[&] { return std::string(practice::FIGHTER_NAME[cfg.practice_fighter]); },
-			[&](int d) { cfg.practice_fighter = wrap(cfg.practice_fighter + d, practice::N_FIGHTERS); cfg_dirty = true; if (prac.phase != practice_state::OFF) prac.redo = true; } });
+			[&](int d) { cfg.practice_fighter = wrap(cfg.practice_fighter + d, practice::N_DUMMY_FIGHTERS); cfg_dirty = true; if (prac.phase != practice_state::OFF) prac.redo = true; } });
 		p.items.push_back({ tr::PR_STAGE, tr::PR_STAGE_HELP,
 			[&] { return cfg.practice_stage ? tr::fill(tr::PR_STAGE_OF, { { "name", practice::FIGHTER_NAME[cfg.practice_stage - 1] } }) : std::string(tr::C_RANDOM); },   // (practice_stage: 0 the game's pick, else its owner's column + 1)
 			[&](int d) { cfg.practice_stage = wrap(cfg.practice_stage + d, vf1net::STAGES + 1); cfg_dirty = true; if (prac.phase != practice_state::OFF) prac.redo = true; } });
@@ -3760,7 +3767,7 @@ int main(int argc, char **argv)
 	if (const char *tp = getenv("VF1_TEST_PRACTICE")) {
 		int d = 2, f = 0, st = 0, r = 0, c = 18, ch = 0;
 		sscanf(tp, "%d,%d,%d,%d,%d,%d", &d, &f, &st, &r, &c, &ch);
-		cfg.practice_dummy = std::clamp(d, 0, practice::N_DUMMY - 1); cfg.practice_fighter = std::clamp(f, 0, practice::N_FIGHTERS - 1);
+		cfg.practice_dummy = std::clamp(d, 0, practice::N_DUMMY - 1); cfg.practice_fighter = std::clamp(f, 0, practice::N_DUMMY_FIGHTERS - 1);
 		cfg.practice_stage = std::clamp(st, 0, vf1net::STAGES); cfg.practice_ring = std::clamp(r, 0, 2);
 		cfg.practice_counter = std::clamp(c, 0, practice::N_COUNTERS - 1); cfg.practice_counter_hit = ch != 0;
 		practice_test_start = [&] { practice_begin({}); };
@@ -3964,7 +3971,7 @@ int main(int argc, char **argv)
 			if (!(nv[0x7503] & 0x08)) {
 				if (!prac.picked && since % 40 < 4) { if (!g_pc_mode && since % 80 < 4) press(0, IN0_COIN2); else press(0, IN0_START2); }
 			} else if (!prac.picked) {
-				const int col = nv[0x751c], want = cfg.practice_fighter, c = since % 12;
+				const int col = nv[0x751c], want = cfg.practice_fighter == practice::DURAL ? 0 : cfg.practice_fighter, c = since % 12;
 				if (col != want) { if (c < 2) press(2, col < want ? PL_RIGHT : PL_LEFT); }
 				else if (c >= 4) {   // (P held 8 frames: a shorter press wasn't taken)
 					press(2, PL_PUNCH);
