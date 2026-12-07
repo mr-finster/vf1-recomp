@@ -3600,8 +3600,10 @@ int main(int argc, char **argv)
 		snap_interp = interp = false;
 		m.run_cpu = [](int n) { rec::run(n); };
 	};
+	std::function<void()> practice_end;   // (Practice ended for good: set below, once its state's there)
 	online.adapter.on_begin = [&] {
 		native_again();
+		if (practice_end) practice_end();   // (an online match: Practice off, its picture settings too (frame_inputs isn't run))
 		if (!g_match_board) {   // (this player's own, given back after the match)
 			own_backup = m.nvram();
 			memcpy(own_eeprom, m.eeprom(), sizeof own_eeprom);
@@ -3699,6 +3701,16 @@ int main(int argc, char **argv)
 		fprintf(stderr, "practice: off\n");
 		reset_game();
 	};
+	practice_end = [&] {   // (as practice_stop, without the restart: the match's board is about to take over)
+		if (prac.phase == practice_state::OFF) return;
+		prac = practice_state();
+		practice_hide();
+		practice_on = false;
+		m.set_practice_hud(false);
+		m.set_test_chamber(false);
+		m.set_track_side(false);
+		fprintf(stderr, "practice: off (an online match)\n");
+	};
 	auto online_busy = [&] { return g_match_board || online.playing() || online.phase() != Online::Phase::off || online.in_room2(); };
 	std::function<menu_page()> practice_page;
 	practice_page = [&] {
@@ -3715,6 +3727,8 @@ int main(int argc, char **argv)
 			[&](int d) {
 				const bool had_row = cfg.practice_dummy == practice::COUNTER;
 				cfg.practice_dummy = wrap(cfg.practice_dummy + d, practice::N_DUMMY); cfg_dirty = true;
+				if (cfg.practice_dummy == practice::PLAYBACK && prac.dummy.rec.empty())   // (nothing recorded: Playback not offered)
+					cfg.practice_dummy = wrap(cfg.practice_dummy + d, practice::N_DUMMY);
 				if (had_row != (cfg.practice_dummy == practice::COUNTER))   // (the Counter row comes or goes at once, Dummy still selected)
 					menu.replace(practice_page(), prac.phase == practice_state::OFF ? 1 : 0);
 				if (prac.phase != practice_state::OFF) { prac.dummy.kind = cfg.practice_dummy; prac.dummy.at = 0; }   // (live in a fight)
@@ -4101,6 +4115,10 @@ int main(int argc, char **argv)
 			const bool reeling = d & 0x0c018000;   // (being hit, thrown or knocked down: the game's own word)
 			if ((word(0) & 0x2000) && !own && !reeling) { w1 |= 0x20; prac.ch_set = true; }
 			else if (prac.ch_set) { if ((d & 0x0f) != 3) w1 = uint8_t(w1 & ~0x20); prac.ch_set = false; }
+		} else if (prac.ch_set && recs) {   // (the setting turned off, or the fight left, with the bit ours: taken off)
+			uint8_t &w1 = *rec_at(1, -0x36 + 1);
+			if ((word(1) & 0x0f) != 3) w1 = uint8_t(w1 & ~0x20);
+			prac.ch_set = false;
 		}
 		// (the energy bars show the damage: a fighter's refilled once not hit for SHOW frames, or at once when low, under
 		// a third, so no hit or combo ever knocks them out)
@@ -4892,7 +4910,7 @@ int main(int argc, char **argv)
 		if (test_reset_at > 0 && (long long)frames_run == test_reset_at) { fprintf(stderr, "(test) the game restarted, as F3\n"); reset_game(); }
 		if (prac.phase != practice_state::OFF) {   // (Practice: its overlay hidden while paused; the dummy's fighter or the stage changed: the select again once the menu's closed, the recording kept)
 			if (menu.is_open()) practice_hide();
-			else if (prac.redo) {
+			else if (prac.redo && !online_busy()) {
 				const auto rec = prac.dummy.rec;
 				practice_begin(rec);
 			}
