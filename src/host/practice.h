@@ -19,10 +19,11 @@ inline uint8_t mirror(uint8_t v) { return uint8_t((v & ~(RIGHT | LEFT)) | ((v & 
 // The dummy's fighter (Practice's setting 0-7): the select's eight, by their place in its row (the cursor's column,
 // backup RAM 40749c, player 2's 0x80 on)
 constexpr int N_FIGHTERS = 8;
-// The dummy's fighters: the select's eight, then Dural (DURAL: player 2's Akira as her, Cheats' secret character's way,
-// for Practice only)
-constexpr int DURAL = 8, N_DUMMY_FIGHTERS = 9;
-constexpr const char *FIGHTER_NAME[N_DUMMY_FIGHTERS] = { "Akira", "Pai", "Lau", "Wolf", "Jeffry", "Kage", "Sarah", "Jacky", "Dural" };
+// The dummy's fighters: the select's eight. (Not Dural: made from player 2's Akira, the secret character's way, she
+// came out bronze, not chrome, with a part of Akira's left on: the arcade's own Dural fight sets her look up in ways
+// not found yet)
+constexpr int N_DUMMY_FIGHTERS = N_FIGHTERS;
+constexpr const char *FIGHTER_NAME[N_DUMMY_FIGHTERS] = { "Akira", "Pai", "Lau", "Wolf", "Jeffry", "Kage", "Sarah", "Jacky" };
 // Each fighter's stage (by the select's column, as FIGHTER_NAME): the game's stage number (501161, the stage loaded),
 // found in 1P fights (the stage is the fight's number less one, its opponent the stage's owner): 0 Jacky's (the beach,
 // clouds), 1 Jeffry's (the canyon), 2 Sarah's (the city at night), 3 Kage's (the lake), 4 Pai's (the karst mountains),

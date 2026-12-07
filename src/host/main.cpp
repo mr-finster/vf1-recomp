@@ -749,7 +749,7 @@ struct settings
 		num("ring_cheat", ring_cheat, 0, 2);
 		num("practice_dummy", practice_dummy, 0, 5);   // (not Playback: a recording isn't kept)
 		num("practice_counter", practice_counter, 0, 53);
-		num("practice_fighter", practice_fighter, 0, 8);
+		num("practice_fighter", practice_fighter, 0, 7);
 		num("practice_stage", practice_stage, 0, 8);
 		num("practice_ring", practice_ring, 0, 2);
 		num("practice_inputs", practice_inputs, 0, 2);
@@ -2427,13 +2427,6 @@ int main(int argc, char **argv)
 		(void)code;
 #endif
 		m.set_random_fighter(cfg.random_fighter > 0, cfg.random_fighter > 0, cfg.random_cpu);   // (first: see above)
-		if (practice_on && practice_starting && cfg.practice_fighter == practice::DURAL) {
-			// (Practice's Dural: player 2's Akira is her (Cheats' secret character, #7), player 1's Akira his own; the
-			// player's Cheats back at the next restart, Practice's end)
-			m.set_random_player(0, "");
-			m.set_random_player(1, "#7");
-			m.set_random_fighter(true, false, false);
-		}
 		m.set_akira_slot(akira_now());
 		load_secret_icon(m, akira_now(), icon_dirs());
 		SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
@@ -3972,7 +3965,7 @@ int main(int argc, char **argv)
 			if (!(nv[0x7503] & 0x08)) {
 				if (!prac.picked && since % 40 < 4) { if (!g_pc_mode && since % 80 < 4) press(0, IN0_COIN2); else press(0, IN0_START2); }
 			} else if (!prac.picked) {
-				const int col = nv[0x751c], want = cfg.practice_fighter == practice::DURAL ? 0 : cfg.practice_fighter, c = since % 12;
+				const int col = nv[0x751c], want = cfg.practice_fighter, c = since % 12;
 				if (col != want) { if (c < 2) press(2, col < want ? PL_RIGHT : PL_LEFT); }
 				else if (c >= 4) {   // (P held 8 frames: a shorter press wasn't taken)
 					press(2, PL_PUNCH);
