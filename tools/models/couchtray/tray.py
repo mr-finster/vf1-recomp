@@ -2,7 +2,7 @@
 # Shallow tray: floor rests on the recess floor, walls fill the recess (can't slide), lip rises
 # 8 mm above the tray floor (~2.4 mm above the border). Lifts straight out for cleaning.
 import numpy as np, manifold3d as m3, struct, os
-RW,RD,RH=250.0,110.0,8.0   # recess
+RW,RD,RH=236.0,96.0,8.0    # recess FLOOR (250x110 opening minus ~7 mm step each side)
 CLR=0.3                    # per side
 R=10.0                     # outer corner radius (bigger than the recess corner so it can't bind)
 FLOOR=2.0; LIP=8.0; WALL=2.4; CH=0.6
@@ -28,3 +28,9 @@ g={}; exec(src,g); g['C']=O
 g['build']('couch_tray.3mf',[('couch_tray',O+'couch_tray.stl',128,128)],
   dict(g['BEST'],layer_height='0.08',wall_loops='3',top_shell_layers='6',bottom_shell_layers='5',sparse_infill_density='100%',ironing_flow='15%',ironing_spacing='0.1',ironing_speed='20',
        brim_type='no_brim',raft_layers='0',ironing_type='top',timelapse_type='0'))
+
+# quick fit test: 2 mm tall outline ring of the tray's base (~10 min)
+ring=slab(W,D,R,0,2.0)-slab(W-6,D-6,R-3,-1,3)
+mm=ring.to_mesh(); F=mm.tri_verts; a=np.zeros(len(F),np.dtype([('n','<3f4'),('v','<9f4'),('a','<u2')])); a['v']=mm.vert_properties[:,:3][F].reshape(-1,9)
+open(O+'couch_tray_fit_ring.stl','wb').write(b'\0'*80+struct.pack('<I',len(F))+a.tobytes())
+g['build']('couch_tray_fit_ring.3mf',[('fit_ring',O+'couch_tray_fit_ring.stl',128,128)],dict(g['BEST'],layer_height='0.2',wall_loops='3',brim_type='no_brim',timelapse_type='0'))
