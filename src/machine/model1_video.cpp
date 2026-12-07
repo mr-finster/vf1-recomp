@@ -2474,20 +2474,19 @@ void model1::chamber_floor(bitmap_rgb32 &bitmap)
 	constexpr uint32_t KEY = 0xff000000;
 	const int s = m_scale, W = bitmap.width(), H = bitmap.height(), aw = SCREEN_W + 2 * m_ext;
 	const float hy = m_chamber_hy;
-	// the sky as the layer has it, at arcade pixels (the widescreen's stretched across, as drawn); KEY none
-	const bool direct = m_scale == 1 && m_ext == 0 && !m_parts;   // (drawn straight into the picture, not m_tile_tmp)
-	const bool stretch = m_ext && m_wide_frame;
-	auto sky_at = [&](int X, int y) -> uint32_t {
-		if (direct) return bitmap.pix(y, X);
-		if (m_tile_tmp.width() != aw || y < 0 || y >= m_tile_tmp.height()) return KEY;
-		const int x = stretch ? m_ext + int((X + 0.5f) * SCREEN_W / W) : std::clamp(X / s, 0, aw - 1);
-		return m_tile_tmp.pix(y, x);
+	// the sky as it's drawn (the picture's pixel X, Y: the hi-res panorama, its smooth motion's and the widescreen's
+	// moves and stretch all in it): the picture so far, or in parts what the ops so far put together. A mirror of the
+	// layer's own tiles was off from it (shifted and stretched against the sky seen)
+	(void)aw;
+	auto sky_at = [&](int X, int Y) -> uint32_t {
+		if (Y < 0 || Y >= H) return KEY;
+		return m_parts ? (compose_pixel(*m_parts, X, Y) & 0xffffff) : (bitmap.pix(Y, X) & 0xffffff);
 	};
 	{
 		double sum[3] = {}; int n = 0;
 		for (int y = 0; y < int(hy); y += 3)
 			for (int X = 0; X < W; X += 7 * s) {
-				const uint32_t c = sky_at(X, y);
+				const uint32_t c = sky_at(X, y * s);
 				if (c == KEY) continue;
 				sum[0] += (c >> 16) & 0xff; sum[1] += (c >> 8) & 0xff; sum[2] += c & 0xff; n++;
 			}
@@ -2513,7 +2512,7 @@ void model1::chamber_floor(bitmap_rgb32 &bitmap)
 			const float y = (Y + 0.5f) / s, t = std::clamp((y - hy) / std::max(float(SCREEN_H) - hy, 1.0f), 0.0f, 1.0f);
 			float g[3];
 			for (int k = 0; k < 3; k++) g[k] = top[k] + t * (bot[k] - top[k]);
-			const int my = int(std::floor(2 * hy - y));    // (the row mirrored over the horizon)
+			const int my = int(std::floor(2 * hy * s - Y - 1));   // (the picture's row mirrored over the horizon: d below, d above)
 			const float a = my >= 0 ? 0.22f * (1.0f - t) : 0.0f;
 			for (int X = 0; X < W; X++) {
 				const uint32_t c = a > 0 ? sky_at(X, my) : KEY;
