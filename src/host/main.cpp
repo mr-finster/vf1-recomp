@@ -607,6 +607,7 @@ struct settings
 	int practice_ring = 0;          // Practice: the ring (0 the game's, 1 tiny, 2 unlimited), as Cheats' Ring
 	int practice_inputs = 2;        // Practice: the input display: 0 off, 1 player 1, 2 both
 	bool practice_damage = true;    // Practice: each hit's damage shown
+	bool practice_hitboxes = false; // Practice: the game's collision spheres drawn over the fight (practice_hits)
 	bool practice_counter_hit = false;   // Practice: every hit on the dummy a counter hit (its record's move word's bit 0x2000 while player 1's attack is out)
 	static constexpr const char *BUILD = VF_VERSION " " VF_DATE " " VF_COMMIT;   // (what auto_3d was learnt by)
 	std::string auto_3d;    // Auto's findings, per render scale and antialiasing ("3x1:g,2x0:c")
@@ -754,6 +755,7 @@ struct settings
 		num("practice_ring", practice_ring, 0, 2);
 		num("practice_inputs", practice_inputs, 0, 2);
 		flag("practice_damage", practice_damage);
+		flag("practice_hitboxes", practice_hitboxes);
 		flag("practice_counter_hit", practice_counter_hit);
 		if (auto it = kv.find("auto_3d"); it != kv.end()) auto_3d = it->second;
 		// (Auto's findings by another build (another version or commit) forgotten, so each new build looks
@@ -850,8 +852,8 @@ struct settings
 		if (vs_rounds_3) fprintf(f, "vs_rounds_3 = 1\n");
 		fprintf(f, "crt_colours = %d\nbrightness = %d\ngamma = %d\n", crt_colours, brightness, gamma);
 		if (ring_cheat) fprintf(f, "ring_cheat = %d\n", ring_cheat);
-		fprintf(f, "practice_dummy = %d\npractice_counter = %d\npractice_fighter = %d\npractice_stage = %d\npractice_ring = %d\npractice_inputs = %d\npractice_damage = %d\npractice_counter_hit = %d\n",
-				practice_dummy == 6 ? 2 : practice_dummy, practice_counter, practice_fighter, practice_stage, practice_ring, practice_inputs, int(practice_damage), int(practice_counter_hit));
+		fprintf(f, "practice_dummy = %d\npractice_counter = %d\npractice_fighter = %d\npractice_stage = %d\npractice_ring = %d\npractice_inputs = %d\npractice_damage = %d\npractice_counter_hit = %d\npractice_hitboxes = %d\n",
+				practice_dummy == 6 ? 2 : practice_dummy, practice_counter, practice_fighter, practice_stage, practice_ring, practice_inputs, int(practice_damage), int(practice_counter_hit), int(practice_hitboxes));
 		if (!auto_3d.empty()) fprintf(f, "auto_3d = %s\nauto_3d_build = %s\n", auto_3d.c_str(), BUILD);
 		if (!roms_folder.empty()) fprintf(f, "roms_folder = %s\n", roms_folder.c_str());
 		fprintf(f, "online_name = %s\nonline_delay = %d\nonline_connection = %d\nonline_port = %d\n", online.name.c_str(), online.delay,
@@ -3651,6 +3653,19 @@ int main(int argc, char **argv)
 	// or a guard's stun), its place at +0x4c (x, a float); the rounds won 501281 and 501282; the round's phase 50127c
 	// (5 fighting); the ring's half width 501276 (a float, the ROM's width / 200); the next fight's stage 501160; the
 	// select's players in the backup RAM's 407483 (player 2's 0x80 on: 0x08 in) and their cursors' columns 40749c
+	// Practice's Hitboxes: the game's own collision spheres, read from the fighters' records each frame (display only:
+	// nothing written). VF1's collision (the fight's frame, ff9c2c): each fighter has 30 spheres, their centres made by
+	// the TGP each frame into the record's +a7c (two frames' worth, 0x294 apart, the newest the one work RAM 50130a
+	// names: x[30] at +0, y[30] at +0x78, z[30] at +0xf0), their radii in the fighter's body table ([[rec-0x50]+8],
+	// +0x14 + 0x1c each). ffb07e tests every pair (player 1's sphere i against player 2's j) with the TGP's cpa (the
+	// closest the two centres came, between last frame's places and this one's) against the radii's sum (ffb02b's
+	// table, 501989): a touch sets bit j of row i in the bitmap at 501911. ffaf45 then reads it: player 1 hits when one
+	// of its attack's spheres (the list at [fd933e + 4 x its record's +14a0], a count and the spheres) touches any of
+	// player 2's; player 2 when one of its attack's (the mask at fd92ca + 4 x its +14a0) touches any of player 1's.
+	// +14a0 is 0 (no spheres) but while a strike can hit
+	struct HitSphere { float c[3], r; int p; bool attack; };
+	std::vector<HitSphere> prac_hits;
+	bool hit_shot_due = false;   // (VF1_TEST_HITBOXES_SHOTS: the window to VF_SHOT_DIR/hit_<pass>.png after this pass's drawing)
 	struct practice_state {
 		enum { OFF, STARTING, SELECT, FIGHT } phase = OFF;
 		practice::DummyInput dummy;
@@ -3765,6 +3780,9 @@ int main(int argc, char **argv)
 		p.items.push_back({ tr::PR_DAMAGE, tr::PR_DAMAGE_HELP,
 			[&] { return on_off(cfg.practice_damage); },
 			[&](int) { cfg.practice_damage = !cfg.practice_damage; cfg_dirty = true; } });
+		p.items.push_back({ tr::PR_HITBOXES, tr::PR_HITBOXES_HELP,
+			[&] { return on_off(cfg.practice_hitboxes); },
+			[&](int) { cfg.practice_hitboxes = !cfg.practice_hitboxes; cfg_dirty = true; } });
 		if (prac.phase != practice_state::OFF)
 			p.items.push_back({ tr::PR_STOP, tr::PR_STOP_HELP, {}, {}, [&] { practice_stop(); } });
 		p.items.push_back(back_item());
@@ -3778,6 +3796,7 @@ int main(int argc, char **argv)
 		cfg.practice_dummy = std::clamp(d, 0, practice::N_DUMMY - 1); cfg.practice_fighter = std::clamp(f, 0, practice::N_DUMMY_FIGHTERS - 1);
 		cfg.practice_stage = std::clamp(st, 0, vf1net::STAGES); cfg.practice_ring = std::clamp(r, 0, 2);
 		cfg.practice_counter = std::clamp(c, 0, practice::N_COUNTERS - 1); cfg.practice_counter_hit = ch != 0;
+		if (getenv("VF1_TEST_HITBOXES")) cfg.practice_hitboxes = true;   // (tests: Hitboxes on)
 		practice_test_start = [&] { practice_begin({}); };
 	}
 	auto main_page = [&] {
@@ -3955,7 +3974,63 @@ int main(int argc, char **argv)
 	}
 	// Practice, before each frame: its way into the fight, the dummy's inputs, the damage read before the refill, the
 	// ring, a ring out's reset (practice_state's places)
+	// Practice's Hitboxes over the picture: each sphere put on the screen with the fight's own camera (model1::hit_cam,
+	// the last picture's), see-through: player 1's body green, player 2's blue, an attack's red while it can hit
+	auto draw_hitboxes = [&] {
+		const bool want = cfg.practice_hitboxes && prac.phase == practice_state::FIGHT && !online_busy();
+		m.set_hit_cam(want);
+		if (!want || prac_hits.empty()) return;
+		model1::hit_cam_t cam;
+		int lw = 0, lh = 0;
+		SDL_RendererLogicalPresentation mode;
+		SDL_GetRenderLogicalPresentation(ren, &lw, &lh, &mode);
+		if (!m.hit_cam(cam) || lw <= 0 || lh <= 0) return;
+		static const bool log_hits = getenv("VF1_TEST_HITBOXES_LOG") != nullptr;
+		static int hit_shots = getenv("VF1_TEST_HITBOXES_SHOTS") ? atoi(getenv("VF1_TEST_HITBOXES_SHOTS")) : 0;   // (tests: the window as the first n attacks' spheres are drawn)
+		for (const HitSphere &h : prac_hits)
+			if (h.attack) {
+				if (log_hits) fprintf(stderr, "hitboxes: an attack's drawn at pass %lld\n", (long long)frames_run);
+				if (hit_shots > 0) { hit_shots--; hit_shot_due = true; }
+				break;
+			}
+		const float sx = float(lw) / float(m.arcade_width()), sy = float(lh) / float(model1::SCREEN_H);
+		std::vector<SDL_Vertex> fill, line;
+		constexpr int N = 32;
+		for (int pass = 0; pass < 2; pass++)   // (the bodies first, the attacks over them)
+			for (const HitSphere &h : prac_hits) {
+				if (h.attack != (pass == 1)) continue;
+				float x, y, z;
+				if (!model1::hit_project(cam, h.c, x, y, z)) continue;
+				const float rx = h.r * cam.zoomx / z * sx, ry = h.r * cam.zoomy / z * sy;
+				x *= sx; y *= sy;
+				const SDL_FColor c = h.attack ? SDL_FColor{ 1.0f, 0.15f, 0.1f, 1 } : h.p == 0 ? SDL_FColor{ 0.2f, 1.0f, 0.3f, 1 } : SDL_FColor{ 0.25f, 0.55f, 1.0f, 1 };
+				SDL_FColor cf = c; cf.a = h.attack ? 0.40f : 0.22f;
+				for (int k = 0; k < N; k++) {
+					const float a0 = 2 * float(M_PI) * k / N, a1 = 2 * float(M_PI) * (k + 1) / N;
+					const SDL_FPoint p0{ x + rx * std::cos(a0), y + ry * std::sin(a0) }, p1{ x + rx * std::cos(a1), y + ry * std::sin(a1) };
+					fill.push_back({ { x, y }, cf, {} }); fill.push_back({ p0, cf, {} }); fill.push_back({ p1, cf, {} });
+					// (the edge: a thin band, a pixel of the window's or so)
+					const float in = 0.85f;
+					const SDL_FPoint q0{ x + rx * in * std::cos(a0), y + ry * in * std::sin(a0) }, q1{ x + rx * in * std::cos(a1), y + ry * in * std::sin(a1) };
+					SDL_FColor ce = c; ce.a = 0.9f;
+					if (rx * (1 - in) > 2.5f || ry * (1 - in) > 2.5f) {   // (big: a band 2 logical pixels wide)
+						const float bx = std::max(0.0f, 1 - 2.0f / std::max(rx, 1e-3f)), by = std::max(0.0f, 1 - 2.0f / std::max(ry, 1e-3f));
+						const SDL_FPoint r0{ x + rx * bx * std::cos(a0), y + ry * by * std::sin(a0) }, r1{ x + rx * bx * std::cos(a1), y + ry * by * std::sin(a1) };
+						line.push_back({ p0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ r0, ce, {} });
+						line.push_back({ r0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ r1, ce, {} });
+					} else {
+						line.push_back({ p0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ q0, ce, {} });
+						line.push_back({ q0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ q1, ce, {} });
+					}
+				}
+				SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+				SDL_RenderGeometry(ren, nullptr, fill.data(), int(fill.size()), nullptr, 0);
+				SDL_RenderGeometry(ren, nullptr, line.data(), int(line.size()), nullptr, 0);
+				fill.clear(); line.clear();
+			}
+	};
 	auto practice_frame = [&] {
+		prac_hits.clear();
 		prac.frame++;
 		std::vector<uint8_t> &wr = m.work_ram(), &nv = m.nvram();
 		const int scene = vf1net::scene_byte(m), since = int(prac.frame - prac.phase_at);
@@ -4127,6 +4202,50 @@ int main(int argc, char **argv)
 			if (!energy(p, e, full)) continue;
 			if (e < full && (e * 3 < full || !prac.dmg[p].shown(prac.frame))) { const int16_t f = int16_t(full); memcpy(rec_at(p, -0x2e), &f, 2); e = full; }
 			prac.dmg[p].refilled(e);
+		}
+		if (cfg.practice_hitboxes && fight && recs && !online_busy()) {   // (Hitboxes: read only)
+			const std::vector<uint8_t> &rom = m.maincpu_rom();
+			auto rd8 = [&](uint32_t a, uint8_t &v) {
+				if (a >= 0x400000 && a - 0x400000 < nv.size()) v = nv[a - 0x400000];
+				else if (a >= 0x500000 && a - 0x500000 < wr.size()) v = wr[a - 0x500000];
+				else if (a < rom.size()) v = rom[a];
+				else return false;
+				return true;
+			};
+			auto rd32 = [&](uint32_t a, uint32_t &v) {
+				uint8_t b[4];
+				for (int k = 0; k < 4; k++) if (!rd8(a + k, b[k])) return false;
+				v = uint32_t(b[0]) | uint32_t(b[1]) << 8 | uint32_t(b[2]) << 16 | uint32_t(b[3]) << 24;
+				return true;
+			};
+			auto rdf = [&](uint32_t a, float &f) { uint32_t v; if (!rd32(a, v)) return false; memcpy(&f, &v, 4); return std::isfinite(f); };
+			const uint32_t newest = wr[0x1309] & 1;   // (50130a/501309: ffaa82 writes the spheres into the latter's, after the swap)
+			// (the spheres' space: ffaa82's TGP matrix, (3, 3, 3) + 2/9 x (the world less player 1's place): back to the world)
+			float origin[3]; memcpy(origin, rec_at(0, 0x4c), 12);
+			float scale = 0; { uint32_t k = 0x3e638e2a; memcpy(&scale, &k, 4); }
+			for (int p = 0; p < 2; p++) {
+				const uint32_t r = base + uint32_t(p) * 0x1800;
+				uint32_t body = 0, parts = 0, attack = 0;
+				if (!rd32(r - 0x50, body) || !rd32(body + 8, parts)) continue;
+				uint8_t id = 0;
+				rd8(r + 0x14a0, id);
+				if (id) {
+					if (p == 0) {   // (player 1's: a list)
+						uint32_t list = 0; uint8_t n = 0, k = 0;
+						if (rd32(0xfd933e + 4u * id, list) && rd8(list, n))
+							for (int i = 0; i < n && i < 30; i++) if (rd8(list + 1 + i, k) && k < 30) attack |= 1u << k;
+					} else rd32(0xfd92ca + 4u * id, attack);   // (player 2's: a mask)
+				}
+				const uint32_t at = r + 0xa7c + newest * 0x294;
+				for (int i = 0; i < 30; i++) {
+					HitSphere h{ {}, 0, p, ((attack >> i) & 1) != 0 };
+					if (!rdf(at + 4 * i, h.c[0]) || !rdf(at + 0x78 + 4 * i, h.c[1]) || !rdf(at + 0xf0 + 4 * i, h.c[2]) || !rdf(parts + 0x14 + 0x1c * i, h.r)) continue;
+					if (h.r <= 0 || h.r > 10) continue;
+					for (int k = 0; k < 3; k++) h.c[k] = origin[k] + (h.c[k] - 3.0f) / scale;
+					h.r /= scale;
+					prac_hits.push_back(h);
+				}
+			}
 		}
 		const std::string L_COMBO = menu_escape(tr::PR_HIT_COMBO), L_DMG = menu_escape(tr::PR_DMG);
 		for (int p = 0; p < 2; p++) {
@@ -5479,6 +5598,7 @@ int main(int argc, char **argv)
 			crt_paint.draw(ren, show_target ? (aa_now() > 1 && gc.resolved() ? gc.resolved() : gc.target()) : tex, nullptr, cfg.crt_colours, cfg.brightness, cfg.gamma);   // (CRT colours, brightness, gamma: the picture only)
 		crt_on = cfg.crt_colours || cfg.brightness != 100 || cfg.gamma != 100;
 		if (!m.random_select_hidden() && !m.hud_hidden_now()) draw_hud_flags();   // (Display > HUD Off: none over a fight)
+		draw_hitboxes();
 		draw_filter();
 		menu.render(true);
 		static const int shot_at = getenv("VF_SHOT_AT") ? atoi(getenv("VF_SHOT_AT")) : -1;   // testing: the window at that pass too
@@ -5559,7 +5679,9 @@ int main(int argc, char **argv)
 			return s;
 		}();
 		const bool shot_listed = shots_at.count(frames_run) > 0;
-		if ((quit_after >= 0 && frames_run == quit_after) || (shot_at >= 0 && frames_run == shot_at) || shot_listed) {
+		const bool hit_shot = hit_shot_due;
+		hit_shot_due = false;
+		if ((quit_after >= 0 && frames_run == quit_after) || (shot_at >= 0 && frames_run == shot_at) || shot_listed || hit_shot) {
 			int lw, lh;
 			SDL_RendererLogicalPresentation mode;
 			SDL_GetRenderLogicalPresentation(ren, &lw, &lh, &mode);
@@ -5568,7 +5690,10 @@ int main(int argc, char **argv)
 				if (SDL_Surface *x = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_XRGB8888)) {
 					std::vector<uint32_t> px(size_t(x->w) * x->h);
 					for (int y = 0; y < x->h; y++) memcpy(&px[size_t(y) * x->w], (uint8_t *)x->pixels + y * x->pitch, x->w * 4);
-					if (shot_listed) {
+					if (hit_shot) {
+						const char *d = getenv("VF_SHOT_DIR");
+						write_png((std::string(d ? d : "build") + "/hit_" + std::to_string(frames_run) + ".png").c_str(), px.data(), x->w, x->h);
+					} else if (shot_listed) {
 						const char *d = getenv("VF_SHOT_DIR");
 						write_png((std::string(d ? d : "build") + "/shot_" + std::to_string(frames_run) + ".png").c_str(), px.data(), x->w, x->h);
 					} else

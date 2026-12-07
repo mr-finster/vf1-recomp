@@ -2553,6 +2553,7 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 
 		m_view->init_translation_matrix();
 		m_fc_vp_full = false;
+		m_hit_cam_taken = false;
 		float old_z = 0;
 		m_head_seen.clear();
 		neck_settle();
@@ -2576,7 +2577,9 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 					struct stamp_t { model1 *m; quad_t *from; uint32_t adr; ~stamp_t() { for (quad_t *q = from; q < m->m_quadpt; q++) q->obj = adr; } }
 						stamp{ this, first_quad, readi(list_offset + 4) };
 					float blended[12], current[12];
+					bool was_blended = false;
 					if (m_replaying && smooth_matrix(readi(list_offset + 4), blended)) {
+						was_blended = true;
 						memcpy(current, m_view->translation, sizeof current);
 						m_view->set_translation_matrix(blended);
 						push_object(readi(list_offset + 2), readi(list_offset + 4), readi(list_offset + 6), old_z);
@@ -2584,6 +2587,25 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 						m_shade_from = m_shade_to = m_shade_light = nullptr;
 					} else
 						push_object(readi(list_offset + 2), readi(list_offset + 4), readi(list_offset + 6), old_z);
+					// (Practice's Hitboxes: the fight's camera, from its full view's first stage model, drawn at the world's
+					// origin: its matrix is the world to the view. Not the free camera's)
+					if (!m_hit_cam_taken && m_fc_vp_full && !m_fc_live && stage_model(readi(list_offset + 4) & 0x7fffff) && m_hit_cam_on.load(std::memory_order_relaxed)) {
+						m_hit_cam_taken = true;
+						const view_t *v = m_view.get();
+						hit_cam_t c;
+						if (was_blended) memcpy(c.mat, blended, sizeof c.mat);
+						else memcpy(c.mat, v->translation, sizeof c.mat);
+						// (the stage's models are made at their own scale: VF1's floor 1.875 times the fighters' world across, 1
+						// up (the matrix's columns' lengths). Each column made a unit: the camera's turn alone, the world's)
+						for (int k = 0; k < 3; k++) {
+							const float l = std::sqrt(c.mat[3 * k] * c.mat[3 * k] + c.mat[3 * k + 1] * c.mat[3 * k + 1] + c.mat[3 * k + 2] * c.mat[3 * k + 2]);
+							if (l > 1e-6f) for (int j = 0; j < 3; j++) c.mat[3 * k + j] /= l;
+						}
+						c.zoomx = v->zoomx; c.zoomy = v->zoomy; c.viewx = v->viewx; c.viewy = v->viewy; c.xc = float(v->xc); c.yc = float(v->yc);
+						c.ext = v->ext; c.vxx = v->vxx; c.vyy = v->vyy; c.vzz = v->vzz; c.ayyc = v->ayyc; c.ayys = v->ayys;
+						std::lock_guard<std::mutex> lk(m_side_mx);
+						m_hit_cam = c; m_hit_cam_n++;
+					}
 				}
 				list_offset += 8;
 				break;

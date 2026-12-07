@@ -557,6 +557,29 @@ public:
 	float m_view_right[3] = { 1, 0, 0 };
 	uint64_t m_view_right_n = 0;
 	std::atomic<bool> m_practice_hud{ false };
+	// Practice's Hitboxes: the fight's camera in the last picture drawn (its full view's first stage model: the world
+	// to the view, and the view's projection), for the host to put the fighters' collision spheres on the screen. A
+	// world point (x, y, z) goes to the arcade's pixels (the frame's, widescreen's sides included) by hit_project
+	struct hit_cam_t { float mat[12]; float zoomx, zoomy, viewx, viewy, xc, yc, ext, vxx, vyy, vzz, ayyc, ayys; };
+	void set_hit_cam(bool on) { m_hit_cam_on.store(on, std::memory_order_relaxed); if (!on) { std::lock_guard<std::mutex> lk(m_side_mx); m_hit_cam_n = 0; } }
+	bool hit_cam(hit_cam_t &c) { std::lock_guard<std::mutex> lk(m_side_mx); if (!m_hit_cam_n) return false; c = m_hit_cam; return true; }
+	static bool hit_project(const hit_cam_t &c, const float w[3], float &sx, float &sy, float &z)
+	{
+		const float *t = c.mat;
+		const float xx = t[0] * w[0] + t[3] * w[1] + t[6] * w[2] + t[9] + c.vxx;
+		const float y = t[1] * w[0] + t[4] * w[1] + t[7] * w[2] + t[10] + c.vyy;
+		const float zz = t[2] * w[0] + t[5] * w[1] + t[8] * w[2] + t[11] + c.vzz;
+		const float x = c.ayyc * xx - c.ayys * zz;
+		z = c.ayys * xx + c.ayyc * zz;
+		if (z < 0.05f) return false;
+		sx = c.xc + (x / z) * c.zoomx + c.viewx + c.ext;
+		sy = c.yc - ((y / z) * c.zoomy + c.viewy);
+		return true;
+	}
+	std::atomic<bool> m_hit_cam_on{ false };
+	hit_cam_t m_hit_cam{};
+	uint64_t m_hit_cam_n = 0;
+	bool m_hit_cam_taken = false;   // (this picture's taken already)
 	void practice_hud(std::vector<std::pair<uint32_t, uint16_t>> &undo);
 	// Where a player's flag goes in the last picture drawn (its two cells, 16 x 16 arcade pixels: x from the frame's
 	// left edge, widescreen's sides included; y from its top), false when it isn't on screen (no fight's HUD)
