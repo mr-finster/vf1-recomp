@@ -4081,13 +4081,17 @@ int main(int argc, char **argv)
 		}
 		m.fight_cheats(0, false, true);   // (the clock held: No time limit's)
 		// Counter hit: the dummy's move word's bit 0x2000 (an attack on its way: a strike on it x1.5, at ffb842), set
-		// for the next frame only while player 1's attack is out (its own 0x2000) and the dummy's free, taken off after
-		// (held on, the game would take the dummy as forever attacking)
+		// while player 1's attack is out (its own 0x2000) and the dummy's not reeling from a hit (free, getting up, or in a
+		// move's recovery, low bits 1/4/5: as the arcade counts its recovery), taken off after (held on, the game would take
+		// the dummy as forever attacking). Kept on while player 1's attack is out: off every other frame, as it was, a hit
+		// was a counter hit only half the time, and none in the ~40 frames of getting up (low bits 1, 5, 4)
 		if (cfg.practice_counter_hit && fight && recs) {
 			uint8_t &w1 = *rec_at(1, -0x36 + 1);
 			const uint32_t d = word(1);
-			if ((word(0) & 0x2000) && (d & 0x200f) == 0) { w1 |= 0x20; prac.ch_set = true; }
-			else if (prac.ch_set) { if (!(d & 0x0f)) w1 = uint8_t(w1 & ~0x20); prac.ch_set = false; }
+			const bool own = (d & 0x2000) && !prac.ch_set;   // (the dummy's own attack out: left alone)
+			const bool reeling = d & 0x0c018000;   // (being hit, thrown or knocked down: the game's own word)
+			if ((word(0) & 0x2000) && !own && !reeling) { w1 |= 0x20; prac.ch_set = true; }
+			else if (prac.ch_set) { if ((d & 0x0f) != 3) w1 = uint8_t(w1 & ~0x20); prac.ch_set = false; }
 		}
 		// (the energy bars show the damage: a fighter's refilled once not hit for SHOW frames, or at once when low, under
 		// a third, so no hit or combo ever knocks them out)
