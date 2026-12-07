@@ -277,6 +277,13 @@ uint8_t model1::uart_status()
 	return st;
 }
 
+bool model1::replay_music()
+{
+	if (!m_audio || m_music < 0) return false;
+	m_audio->rx_byte(0xae); m_audio->rx_byte(0x10); m_audio->rx_byte(uint8_t(m_music));
+	return true;
+}
+
 uint8_t model1::uart_read()
 {
 	uint8_t v = m_uart_rx >= 0 ? uint8_t(m_uart_rx) : 0;
@@ -288,6 +295,8 @@ void model1::uart_tick(int cycles)
 {
 	if (m_uart_shift >= 0 && (m_uart_shift_left -= cycles) <= 0) {
 		if (static const bool sl = getenv("VF_SNDLOG") != nullptr; sl) fprintf(stderr, "SND %llu %02x\n", (unsigned long long)m_frame, m_uart_shift & 0xff);   // TESTONLY
+		m_snd_last[0] = m_snd_last[1]; m_snd_last[1] = m_snd_last[2]; m_snd_last[2] = uint8_t(m_uart_shift);
+		if (m_snd_last[0] == 0xae && m_snd_last[1] == 0x10) m_music = m_snd_last[2];
 		if (m_audio) m_audio->rx_byte(uint8_t(m_uart_shift));
 		else if (on_uart_tx) on_uart_tx(uint8_t(m_uart_shift));
 		m_uart_shift = -1;

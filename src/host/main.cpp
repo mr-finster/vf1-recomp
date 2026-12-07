@@ -3672,6 +3672,7 @@ int main(int argc, char **argv)
 		float ring_own = 0;           // (the ring's half width as the game set it for this match: Normal's)
 		bool dummy_left = false;      // (the dummy on the left of the screen, facing right: after a crossing)
 	} prac;
+	int sound_quiet = 0;   // (frames the sound's been silent: Practice's music started again once it ends)
 	auto practice_hide = [&] { for (int p = 0; p < 2; p++) menu.set_practice(p, "", ""); };
 	auto practice_begin = [&](const std::vector<uint8_t> &rec) {
 		practice_on = true;
@@ -3985,6 +3986,8 @@ int main(int argc, char **argv)
 		}
 		prac.was_recording = prac.recording;
 		const bool fight = prac.phase == practice_state::FIGHT && scene == 9;
+		// (the fight's song ended by itself, after about 5.5 minutes, the sound a second and a half silent: started again)
+		if (fight && sound_quiet >= 90 && m.replay_music()) { sound_quiet = 0; fprintf(stderr, "practice: the music ended: started again (game frame %llu)\n", (unsigned long long)m.frame_number()); }
 		// (the fighters' records, each one's move word and place)
 		uint32_t base = 0; memcpy(&base, &wr[0x130c], 4);
 		const bool recs = base >= 0x400080 && base + 0x1800 + 0x50 - 0x400000 <= nv.size();
@@ -4188,6 +4191,7 @@ int main(int argc, char **argv)
 					m.smooth_state(sa, older, newer);
 					if (older < 0 || uint64_t(older) + 1 < hold_from) m.smooth_cut();
 				}
+				if (!m.m_audio_out.empty()) { int pk = 0; for (int16_t v : m.m_audio_out) pk = std::max(pk, std::abs(int(v))); sound_quiet = pk < 50 ? sound_quiet + 1 : 0; }
 				if (rec.wav && rec.on) {   // (recording: the sound to its file only)
 					fwrite(m.m_audio_out.data(), sizeof(int16_t), m.m_audio_out.size(), rec.wav);
 					rec.wav_bytes += uint32_t(m.m_audio_out.size() * sizeof(int16_t));

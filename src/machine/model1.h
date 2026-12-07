@@ -585,6 +585,9 @@ public:
 	// Sound: the board runs alongside when enabled; its output (stereo, m1audio::OUT_RATE)
 	// collects here until the host takes it.
 	void enable_sound();
+	// Practice: the fight's music started again (its last ae 10 nn command to the sound board, sent again): a song
+	// stops by itself after about 5.5 minutes with no new command (by its timing, likely a 16-bit count of a 200 Hz tick), longer than a round lasts
+	bool replay_music();
 	void set_volumes(float music, float effects);   // music / effects and voices, 1 = as the cabinet
 	std::vector<int16_t> m_audio_out;
 
@@ -945,6 +948,7 @@ private:
 	int m_uart_txbuf = -1, m_uart_shift = -1, m_uart_rx = -1;
 	int m_uart_shift_left = 0, m_uart_rx_left = 0;
 	std::unique_ptr<class m1audio> m_audio;
+	uint8_t m_snd_last[3]{}; int m_music = -1;   // (the last bytes sent the sound board; the last song started)
 	void uart_write(uint8_t v);
 	uint8_t uart_status();
 	uint8_t uart_read();
