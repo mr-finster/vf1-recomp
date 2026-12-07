@@ -33,5 +33,5 @@ with open(O+'couch_tray.stl','wb') as f:
 src=open('/home/user/vf1-recomp/tools/models/chess/make3mf160.py').read().split("fine=dict")[0]
 g={}; exec(src,g); g['C']=O
 g['build']('couch_tray.3mf',[('couch_tray',O+'couch_tray.stl',128,128)],
-  dict(g['BEST'],layer_height='0.12',wall_loops='3',top_shell_layers='6',bottom_shell_layers='5',sparse_infill_density='15%',
+  dict(g['BEST'],layer_height='0.08',wall_loops='3',top_shell_layers='6',bottom_shell_layers='5',sparse_infill_density='15%',
        brim_type='no_brim',raft_layers='0',ironing_type='top',timelapse_type='0'))
