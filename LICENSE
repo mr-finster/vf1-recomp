@@ -28,5 +28,5 @@ This licence covers the code in this repository written for this project. It doe
   holders: third_party/mame/ and the files in src/ whose headers say they come from, follow or are
   ported from MAME (third_party/mame/README.md lists them);
 - the rest of third_party/ (Musashi, ymfm, sljit, the Z80 core, RmlUi, GLM, stb_image) and
-  assets/fonts/ (Barlow Condensed, SIL Open Font License 1.1): each under its own licence, in
+  assets/fonts/ (Barlow Condensed, JetBrains Mono and Noto Sans, SIL Open Font License 1.1): each under its own licence, in
   its folder or at the top of its files.
