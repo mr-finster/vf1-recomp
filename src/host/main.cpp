@@ -4051,7 +4051,10 @@ int main(int argc, char **argv)
 				// down or rising a new one; launched, in the air, a juggle's hits go on counting)
 				float y; memcpy(&y, rec_at(p, 0x50), 4);
 				const bool down = (w & 0x0c010000) || ((w & 0x8000) && y < 0.3f);
-				const bool free_now = (stun_of(p) == 0 && !(w & 0x800)) || (w & 0x400f) == 0x4002 || down;
+				// (a standing hit's stun runs low bits 1, 5, then 4: in 4 it can act already (the Guard dummy, hit by a low
+				// kick, guards 2 frames into it), so a hit there's a new combo, not one it couldn't have stopped)
+				const bool recovering = (w & 0x0c01c00f) == 4;
+				const bool free_now = (stun_of(p) == 0 && !(w & 0x800)) || (w & 0x400f) == 0x4002 || down || recovering;
 				prac.dmg[p].frame(e, prac.frame, free_now ? 1 : 0);
 				if (prac.dmg[p].at != at || prac.dmg[p].hits != was)
 					fprintf(stderr, "practice: a hit on player %d: %d (%d of %d left; %s)\n", p + 1, prac.dmg[p].hit, e, full, prac.dmg[p].text().c_str());
