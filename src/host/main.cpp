@@ -4048,7 +4048,12 @@ int main(int argc, char **argv)
 				// (able to act: its stun 0 (or its own attack, 0x2000) and not being hit (0x800, the frame a hit lands), or
 				// guarding (0x4000, guard held: 2); a hit's stun, a knockdown and getting up keep the low four bits on)
 				const uint32_t w = word(p);
-				const bool free_now = (stun_of(p) == 0 && !(w & 0x800)) || (w & 0x400f) == 0x4002;
+				// (down: lying or getting up (0x04000000, 0x08000000, 0x00010000), or a knockdown's 0x8000 with the body on the
+				// floor (its height +0x50 under 0.3: 1 standing, about 0.1 lying): a combo's over there, a hit on the fighter
+				// down or rising a new one; launched, in the air, a juggle's hits go on counting)
+				float y; memcpy(&y, rec_at(p, 0x50), 4);
+				const bool down = (w & 0x0c010000) || ((w & 0x8000) && y < 0.3f);
+				const bool free_now = (stun_of(p) == 0 && !(w & 0x800)) || (w & 0x400f) == 0x4002 || down;
 				prac.dmg[p].frame(e, prac.frame, free_now ? 1 : 0);
 				if (prac.dmg[p].at != at || prac.dmg[p].hits != was)
 					fprintf(stderr, "practice: a hit on player %d: %d (%d of %d left; %s)\n", p + 1, prac.dmg[p].hit, e, full, prac.dmg[p].text().c_str());
