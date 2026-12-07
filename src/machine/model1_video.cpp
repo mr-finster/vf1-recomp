@@ -1317,6 +1317,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 	if (fighters_only && stage_model(poly_adr)) return;
 	static const bool stage_only = getenv("VF_STAGE_ONLY") != nullptr;   // TESTONLY (the stage alone: a still's background)
 	if (stage_only && !stage_model(poly_adr)) return;
+	if (m_chamber_now && m_fc_vp_full && stage_model(poly_adr)) return;   // (Practice's Unlimited ring: its floor instead, chamber_floor)
 	dump_part(tex_adr, poly_adr, size);
 	// Protect against bad data when attacking a super destroyer
 	if(tex_adr == 0xffffffff || size >= 0x1000000)
@@ -2399,6 +2400,127 @@ void model1::free_cam_frame()
 	auto horizon = [](double pitch, float zoom) { return std::tan(std::clamp(pitch, -80 * M_PI / 180, 80 * M_PI / 180)) * zoom; };
 	if (m_fc_zoom[1] > 0 && m_fc_game_zoom[1] > 0) m_fc_sky_dy = float(horizon(game_pitch, m_fc_game_zoom[1]) - horizon(m_fc.pitch, m_fc_zoom[1]));
 	m_fc_live = true;
+}
+
+// Practice's Unlimited ring: the ground's horizon in the picture about to be drawn, from the stage's first model in the
+// fight's full view (its matrix's y column: the world's up in the view, VF's ground level). A direction along the ground
+// straight ahead (x 0) goes to y/z = -Nz/Ny on screen: the horizon's row. Looking straight down (Ny about 0): the floor
+// everywhere (row 0); a row past the screen's ends clamped (0..383). No such model (a title, the select, another
+// window) or the free camera on: the game's own picture
+void model1::chamber_frame()
+{
+	m_chamber_now = false;
+	if (!m_test_chamber.load(std::memory_order_relaxed)) m_chamber_fresh = true;
+	if (!m_test_chamber.load(std::memory_order_relaxed) || !m_fight_cam || m_fc_live) return;
+	uint16_t *const list_was = m_display_list_current;
+	struct put_back { model1 &m; uint16_t *l; ~put_back() { m.m_display_list_current = l; } } pb{ *this, list_was };
+	if (m_replaying) { if (m_logic[m_replay_older ? 0 : 1].list.empty()) return; m_display_list_current = m_logic[m_replay_older ? 0 : 1].list.data(); }
+	else if ((m_listctl[1] & 0x1f) == 0x1f) set_current_render_list();
+	else return;
+	const view_t *v = m_view.get();
+	float mat[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }, yc = v->yc, zoomy = v->zoomy, viewy = v->viewy;
+	bool full = false;
+	int off = 0;
+	for (int n = 0; n < 0x8000; n++) {
+		const int type = readi(off);
+		if (type == 0) off += 2;
+		else if (type == 1 || type == 0x41) {
+			if (type == 1 && full && stage_model(readi(off + 4) & 0x7fffff)) {
+				float N[3] = { mat[3], mat[4], mat[5] };
+				const float nx = v->ayyc * N[0] - v->ayys * N[2], nz = v->ayys * N[0] + v->ayyc * N[2];
+				N[0] = nx; N[2] = nz;
+				if (N[1] < 0) for (float &c : N) c = -c;
+				const float len = std::sqrt(N[0] * N[0] + N[1] * N[1] + N[2] * N[2]);
+				if (len < 1e-6f || zoomy <= 0) return;
+				float hy = 0;
+				if (N[1] > 1e-3f * len) hy = yc - (-N[2] / N[1] * zoomy + viewy);
+				m_chamber_hy = std::isfinite(hy) ? std::clamp(hy, 0.0f, float(SCREEN_H - 1)) : 0.0f;
+				m_chamber_now = true;
+				return;
+			}
+			off += 8;
+		}
+		else if (type == 2) off = skip_direct(off);
+		else if (type == 3) {
+			yc = 383 - (readi16(off + 6) - 39);
+			full = fc_full_view(readi16(off + 8), readi16(off + 12), 383 - (readi16(off + 14) - 39), 383 - (readi16(off + 10) - 39));
+			off += 16;
+		}
+		else if (type == 4) off += 6 + (readi(off + 4) + 1) * 2;
+		else if (type == 5 || type == 6) off += 6 + readi(off + 4) * 2;
+		else if (type == 7 || type == 8) off += 4;
+		else if (type == 9) { zoomy = readf(off + 4) * 4; off += 6; }
+		else if (type == 0xc) { viewy = readf(off + 4); off += 6; }
+		else if (type == 0xa) off += 8;
+		else if (type == 0xb) { for (int i = 0; i < 12; i++) mat[i] = readf(off + 2 + 2 * i); off += 26; }
+		else break;   // (0xf: the end)
+	}
+}
+
+// Practice's Unlimited ring's floor, under the horizon (chamber_frame) in the backdrop just drawn (the sky's layer, 4):
+// the stage's sky's own colour (its average over the horizon, kept from a tall sky and eased toward each new one, so a
+// sweep from above, the sky a few rows of the screen's top, never jumps it), toward a light grey far, darker near,
+// and the sky mirrored over the horizon in it, fainter as it comes near (VF2's Practice's floor). Into the picture,
+// or drawn in parts: an image of its own over the backdrop (KEY over the horizon)
+void model1::chamber_floor(bitmap_rgb32 &bitmap)
+{
+	constexpr uint32_t KEY = 0xff000000;
+	const int s = m_scale, W = bitmap.width(), H = bitmap.height(), aw = SCREEN_W + 2 * m_ext;
+	const float hy = m_chamber_hy;
+	// the sky as the layer has it, at arcade pixels (the widescreen's stretched across, as drawn); KEY none
+	const bool direct = m_scale == 1 && m_ext == 0 && !m_parts;   // (drawn straight into the picture, not m_tile_tmp)
+	const bool stretch = m_ext && m_wide_frame;
+	auto sky_at = [&](int X, int y) -> uint32_t {
+		if (direct) return bitmap.pix(y, X);
+		if (m_tile_tmp.width() != aw || y < 0 || y >= m_tile_tmp.height()) return KEY;
+		const int x = stretch ? m_ext + int((X + 0.5f) * SCREEN_W / W) : std::clamp(X / s, 0, aw - 1);
+		return m_tile_tmp.pix(y, x);
+	};
+	{
+		double sum[3] = {}; int n = 0;
+		for (int y = 0; y < int(hy); y += 3)
+			for (int X = 0; X < W; X += 7 * s) {
+				const uint32_t c = sky_at(X, y);
+				if (c == KEY) continue;
+				sum[0] += (c >> 16) & 0xff; sum[1] += (c >> 8) & 0xff; sum[2] += c & 0xff; n++;
+			}
+		// (the first picture of a fight's: its own sky's at once, not eased from the last fight's)
+		if (n && hy >= 60) for (int k = 0; k < 3; k++) m_chamber_kept[k] += (float(sum[k] / n) - m_chamber_kept[k]) * (m_chamber_fresh ? 1.0f : 0.15f);
+		if (n && hy >= 60) m_chamber_fresh = false;
+	}
+	float top[3], bot[3];
+	for (int k = 0; k < 3; k++) {
+		top[k] = m_chamber_kept[k] * 0.7f + 0xb8 * 0.3f;   // (the horizon: the sky's colour, toward a light grey)
+		bot[k] = top[k] * 0.42f;                          // (near: darker)
+	}
+	bitmap_rgb32 *out = &bitmap;
+	if (m_parts) {
+		if (m_floor.width() != W || m_floor.height() != H) m_floor.allocate(W, H);
+		out = &m_floor;
+	}
+	const int Y0 = int(std::ceil(hy * s));
+	parallel_rows(H, [&](int ya, int yb) {
+		for (int Y = ya; Y < yb; Y++) {
+			uint32_t *row = &out->pix(Y);
+			if (Y < Y0) { if (out != &bitmap) std::fill(row, row + W, KEY); continue; }
+			const float y = (Y + 0.5f) / s, t = std::clamp((y - hy) / std::max(float(SCREEN_H) - hy, 1.0f), 0.0f, 1.0f);
+			float g[3];
+			for (int k = 0; k < 3; k++) g[k] = top[k] + t * (bot[k] - top[k]);
+			const int my = int(std::floor(2 * hy - y));    // (the row mirrored over the horizon)
+			const float a = my >= 0 ? 0.22f * (1.0f - t) : 0.0f;
+			for (int X = 0; X < W; X++) {
+				const uint32_t c = a > 0 ? sky_at(X, my) : KEY;
+				float r = g[0], gg = g[1], b = g[2];
+				if (c != KEY) { r += a * (float((c >> 16) & 0xff) - r); gg += a * (float((c >> 8) & 0xff) - gg); b += a * (float(c & 0xff) - b); }
+				row[X] = uint32_t(std::clamp(int(r), 0, 255)) << 16 | uint32_t(std::clamp(int(gg), 0, 255)) << 8 | uint32_t(std::clamp(int(b), 0, 255));
+			}
+		}
+	});
+	if (m_parts) {
+		m_parts->img[TEX_FLOOR] = { &m_floor.pix(0), W, H, size_t(W), ++m_floor_gen };
+		gpu_op o; o.tex = TEX_FLOOR; o.sw = o.dw = float(W); o.sh = o.dh = float(H);
+		m_parts->ops.push_back(o);
+	}
 }
 
 void model1::free_cam_move(double fwd, double right, double up, double dyaw, double dpitch)

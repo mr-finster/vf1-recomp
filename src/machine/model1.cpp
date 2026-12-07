@@ -3692,8 +3692,10 @@ void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 	}
 	m_screen_now = m_wide_frame ? nullptr : known;
 	free_cam_frame();   // (the free camera's view for this picture, before the sky it turns)
+	chamber_frame();    // (Practice's Unlimited ring: the ground's horizon, before the floor's drawn under it)
 	draw_tiles(bitmap, cliprect, 6, segas24_tile::DRAW_OPAQUE);
 	draw_tiles(bitmap, cliprect, 4, segas24_tile::DRAW_OPAQUE);
+	if (m_chamber_now) chamber_floor(bitmap);
 	if (m_screen_now && m_parts) {
 		// its painted sides, as an image of their own over the backdrop (KEY between them)
 		if (m_sides.width() != bitmap.width() || m_sides.height() != bitmap.height()) {

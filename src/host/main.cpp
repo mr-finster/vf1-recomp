@@ -3685,6 +3685,7 @@ int main(int argc, char **argv)
 		prac = practice_state();
 		practice_hide();
 		m.set_practice_hud(false);
+		m.set_test_chamber(false);
 	};
 	auto practice_stop = [&] {
 		if (prac.phase == practice_state::OFF) return;
@@ -3692,6 +3693,7 @@ int main(int argc, char **argv)
 		practice_hide();
 		practice_on = false;
 		m.set_practice_hud(false);
+		m.set_test_chamber(false);
 		fprintf(stderr, "practice: off\n");
 		reset_game();
 	};
@@ -4091,7 +4093,11 @@ int main(int argc, char **argv)
 		}
 		if (menu.is_open()) return false;
 		if (prac.phase != practice_state::OFF && (g_match_board || online.playing())) { prac = practice_state(); practice_hide(); practice_on = false; }
-		m.set_practice_hud(prac.phase == practice_state::FIGHT && vf1net::scene_byte(m) == 9);   // (the clock and the WIN boxes not shown)
+		{
+			const bool fight = prac.phase == practice_state::FIGHT && vf1net::scene_byte(m) == 9;
+			m.set_practice_hud(fight);                                  // (the clock and the WIN boxes not shown)
+			m.set_test_chamber(fight && cfg.practice_ring == 2);        // (Unlimited: wider than the stage, a floor to the horizon)
+		}
 		if (prac.phase != practice_state::OFF) practice_frame();
 		else if (cfg.infinite_energy || cfg.one_hit_ko || cfg.no_time_limit) m.fight_cheats(cfg.infinite_energy, cfg.one_hit_ko, cfg.no_time_limit);
 		return true;

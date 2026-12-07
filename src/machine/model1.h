@@ -416,7 +416,7 @@ public:
 	// the CPU blends it with what's drawn (parts_below), if no polygon has covered it by then
 	static constexpr uint32_t SHADOW_KEY = 0xfd000000;
 	static constexpr int PAD = 32;                  // arcade pixels round a moved backdrop's image
-	enum { TEX_L6, TEX_L4, TEX_L6M, TEX_L4M, TEX_MID, TEX_TOP, TEX_SKY, TEX_3D, TEX_SIDES, TEX_COUNT };
+	enum { TEX_L6, TEX_L4, TEX_L6M, TEX_L4M, TEX_MID, TEX_TOP, TEX_SKY, TEX_3D, TEX_SIDES, TEX_FLOOR, TEX_COUNT };
 	struct gpu_image { const uint32_t *px = nullptr; int w = 0, h = 0; size_t stride = 0; uint64_t gen = 0; };
 	struct gpu_op { int tex = -1; float sx = 0, sy = 0, sw = 0, sh = 0, dx = 0, dy = 0, dw = 0, dh = 0; int clip_x0 = 0, clip_x1 = 1 << 30; uint32_t colour = 0; };
 	struct gpu_parts {
@@ -541,6 +541,11 @@ public:
 	// Practice's fight: the HUD's TIME clock and the WIN boxes not shown (the energy bars and the names kept), in the
 	// picture only (practice_hud)
 	void set_practice_hud(bool on) { m_practice_hud.store(on, std::memory_order_relaxed); }
+	// Practice's Unlimited ring, in a fight (the picture only): the stage's 3D (its models, under 80000) left out, and a
+	// floor in the backdrop out to the horizon, the stage's sky's colour, lighter far and darker near, the sky mirrored
+	// in it faintly (as VF2's Practice's: the stage's own floor ends long before the ring's edge)
+	void set_test_chamber(bool on) { m_test_chamber.store(on, std::memory_order_relaxed); }
+	std::atomic<bool> m_test_chamber{ false };
 	std::atomic<bool> m_practice_hud{ false };
 	void practice_hud(std::vector<std::pair<uint32_t, uint16_t>> &undo);
 	// Where a player's flag goes in the last picture drawn (its two cells, 16 x 16 arcade pixels: x from the frame's
@@ -897,6 +902,17 @@ private:
 	float m_fc_view[12] = {};          // F: the game's view space to the free camera's (3x3 by rows, then the move)
 	float m_fc_sky_dx = 0, m_fc_sky_dy = 0;   // the sky moved by the turn from the game's camera (arcade pixels)
 	void free_cam_frame();             // the anchor in the list to be drawn, F from it
+	// Practice's Unlimited ring (set_test_chamber): the picture about to be drawn's ground horizon (chamber_frame, from
+	// the stage's first model in the fight's full view), the stage's 3D then left out and a floor drawn in the backdrop
+	// from that row down (chamber_floor)
+	bool m_chamber_now = false;
+	float m_chamber_hy = 0;            // (arcade rows from the top)
+	float m_chamber_kept[3] = { 0x90, 0x90, 0x98 };   // (the sky's colour, eased)
+	bool m_chamber_fresh = true;       // (no floor drawn since the chamber went on: the sky's colour taken at once)
+	bitmap_rgb32 m_floor;              // (drawn in parts: the floor, KEY over the horizon)
+	uint64_t m_floor_gen = 0;
+	void chamber_frame();
+	void chamber_floor(bitmap_rgb32 &bitmap);
 	void free_cam_point(point_t *p) const
 	{
 		const float *F = m_fc_view, x = p->x, y = p->y, z = p->z;
