@@ -546,6 +546,16 @@ public:
 	// in it faintly (as VF2's Practice's: the stage's own floor ends long before the ring's edge)
 	void set_test_chamber(bool on) { m_test_chamber.store(on, std::memory_order_relaxed); }
 	std::atomic<bool> m_test_chamber{ false };
+	// Practice: the screen's right as a direction in the fighters' world (x, y, z), from the fight's view in the last
+	// picture drawn (its stage's first model's matrix: the view's x row; uniform in x and z, so a sign and a ratio are
+	// right whatever VF's scale), or false with none yet since tracking began. A fighter is right of the other when
+	// their places' difference along it is positive: the side the player sees, whatever the fighters' line does
+	void set_track_side(bool on) { m_track_side.store(on, std::memory_order_relaxed); if (!on) { std::lock_guard<std::mutex> lk(m_side_mx); m_view_right_n = 0; } }
+	bool view_right(float r[3]) { std::lock_guard<std::mutex> lk(m_side_mx); if (!m_view_right_n) return false; for (int k = 0; k < 3; k++) r[k] = m_view_right[k]; return true; }
+	std::atomic<bool> m_track_side{ false };
+	std::mutex m_side_mx;
+	float m_view_right[3] = { 1, 0, 0 };
+	uint64_t m_view_right_n = 0;
 	std::atomic<bool> m_practice_hud{ false };
 	void practice_hud(std::vector<std::pair<uint32_t, uint16_t>> &undo);
 	// Where a player's flag goes in the last picture drawn (its two cells, 16 x 16 arcade pixels: x from the frame's

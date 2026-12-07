@@ -3664,7 +3664,6 @@ int main(int argc, char **argv)
 		bool redo = false;            // (the dummy's fighter or the stage changed in a fight: the select again once the menu's closed)
 		float ring_own = 0;           // (the ring's half width as the game set it for this match: Normal's)
 		bool dummy_left = false;      // (the dummy on the left of the screen, facing right: after a crossing)
-		float sep[2] = {}; bool sep_known = false;   // (the line from player 1 to the dummy last frame, x and z)
 	} prac;
 	auto practice_hide = [&] { for (int p = 0; p < 2; p++) menu.set_practice(p, "", ""); };
 	auto practice_begin = [&](const std::vector<uint8_t> &rec) {
@@ -3686,6 +3685,7 @@ int main(int argc, char **argv)
 		practice_hide();
 		m.set_practice_hud(false);
 		m.set_test_chamber(false);
+		m.set_track_side(false);
 	};
 	auto practice_stop = [&] {
 		if (prac.phase == practice_state::OFF) return;
@@ -3694,6 +3694,7 @@ int main(int argc, char **argv)
 		practice_on = false;
 		m.set_practice_hud(false);
 		m.set_test_chamber(false);
+		m.set_track_side(false);
 		fprintf(stderr, "practice: off\n");
 		reset_game();
 	};
@@ -3947,7 +3948,7 @@ int main(int argc, char **argv)
 			prac.phase = practice_state::FIGHT; prac.phase_at = prac.frame;
 			for (auto &d : prac.dmg) d.reset();
 			for (auto &l : prac.log) l.reset();
-			prac.dummy_left = prac.sep_known = false;
+			prac.dummy_left = false;
 			memcpy(&prac.ring_own, &wr[0x1276], 4);
 			fprintf(stderr, "practice: the fight's on at game frame %lld (the ring's half width %.2f)\n", (long long)game_run, prac.ring_own);
 		} else if (scene == 7 && prac.phase == practice_state::STARTING) {
@@ -3997,13 +3998,21 @@ int main(int argc, char **argv)
 			if (test_record_n > 0 && into == uint64_t(test_record + test_record_n) && prac.recording) prac.recording = false;
 		}
 		if (fight && recs) {
-			// (which way the dummy faces on screen: right as a round starts; the fighters' line (their places, +0x4c x
-			// and +0x54 z) turns with the camera, which keeps their sides, but a crossing (a throw, a jump over)
-			// turns it round in a frame: the sides swapped)
+			// (which way the dummy faces on screen: the side of player 1 it's on as the player sees it, the fighters'
+			// places (+0x4c x, +0x54 z) along the screen's right in the world (model1::view_right, the last picture's
+			// view). Not their line's turn from frame to frame: a throw that takes them round over several frames (Wolf's
+			// P+G: the dummy from x 1.46 to -0.26 with z 0.25 apart) never turns it past a right angle in one, and
+			// went unseen. Kept as it was while they're nearly in line with the camera (one in front of the other, the
+			// side under a fifth of their distance): no flapping. No view yet: right, as a round starts)
 			float a[3], b[3]; memcpy(a, rec_at(0, 0x4c), 12); memcpy(b, rec_at(1, 0x4c), 12);
 			const float sx = b[0] - a[0], sz = b[2] - a[2];
-			if (prac.sep_known && sx * prac.sep[0] + sz * prac.sep[1] < 0) { prac.dummy_left = !prac.dummy_left; fprintf(stderr, "practice: the fighters crossed: the dummy on the %s\n", prac.dummy_left ? "left" : "right"); }
-			if (sx * sx + sz * sz > 1e-6f) { prac.sep[0] = sx; prac.sep[1] = sz; prac.sep_known = true; }
+			if (float r[3]; m.view_right(r)) {
+				const float along = r[0] * sx + r[2] * sz, size = std::sqrt((r[0] * r[0] + r[2] * r[2]) * (sx * sx + sz * sz));
+				if (size > 1e-6f && std::fabs(along) > 0.2f * size && (along < 0) != prac.dummy_left) {
+					prac.dummy_left = along < 0;
+					fprintf(stderr, "practice: the sides switched: the dummy on the %s (game frame %lld)\n", prac.dummy_left ? "left" : "right", (long long)game_run);
+				}
+			}
 			if (prac.recording) {   // (Record dummy: player 1's controls the dummy's, player 1 held still; 10 s at most)
 				const uint8_t mine = uint8_t(~m.m_inputs[1]);
 				prac.dummy.rec.push_back(prac.dummy_left ? practice::mirror(mine) : mine);   // (kept as if facing left: played back the way it then faces)
@@ -4056,7 +4065,7 @@ int main(int argc, char **argv)
 			for (auto &d : prac.dmg) d.reset();
 			prac.dummy.stunned = prac.dummy.guarded = prac.dummy.hit = false; prac.dummy.fire = prac.dummy.rest = 0;
 			prac.ch_set = false;
-			prac.dummy_left = prac.sep_known = false;
+			prac.dummy_left = false;
 			fprintf(stderr, "practice: the round over: back to its start%s (board frame %llu, game frame %lld)\n", ok ? "" : " (failed)", (unsigned long long)m.frame_number(), (long long)game_run);
 		}
 		m.fight_cheats(0, false, true);   // (the clock held: No time limit's)
@@ -4097,6 +4106,7 @@ int main(int argc, char **argv)
 			const bool fight = prac.phase == practice_state::FIGHT && vf1net::scene_byte(m) == 9;
 			m.set_practice_hud(fight);                                  // (the clock and the WIN boxes not shown)
 			m.set_test_chamber(fight && cfg.practice_ring == 2);        // (Unlimited: wider than the stage, a floor to the horizon)
+			if (fight != m.m_track_side.load(std::memory_order_relaxed)) m.set_track_side(fight);   // (the dummy's side on screen)
 		}
 		if (prac.phase != practice_state::OFF) practice_frame();
 		else if (cfg.infinite_energy || cfg.one_hit_ko || cfg.no_time_limit) m.fight_cheats(cfg.infinite_energy, cfg.one_hit_ko, cfg.no_time_limit);

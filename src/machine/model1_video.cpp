@@ -2410,8 +2410,9 @@ void model1::free_cam_frame()
 void model1::chamber_frame()
 {
 	m_chamber_now = false;
-	if (!m_test_chamber.load(std::memory_order_relaxed)) m_chamber_fresh = true;
-	if (!m_test_chamber.load(std::memory_order_relaxed) || !m_fight_cam || m_fc_live) return;
+	const bool chamber = m_test_chamber.load(std::memory_order_relaxed), side = m_track_side.load(std::memory_order_relaxed);
+	if (!chamber) m_chamber_fresh = true;
+	if ((!chamber && !side) || !m_fight_cam) return;
 	uint16_t *const list_was = m_display_list_current;
 	struct put_back { model1 &m; uint16_t *l; ~put_back() { m.m_display_list_current = l; } } pb{ *this, list_was };
 	if (m_replaying) { if (m_logic[m_replay_older ? 0 : 1].list.empty()) return; m_display_list_current = m_logic[m_replay_older ? 0 : 1].list.data(); }
@@ -2426,6 +2427,12 @@ void model1::chamber_frame()
 		if (type == 0) off += 2;
 		else if (type == 1 || type == 0x41) {
 			if (type == 1 && full && stage_model(readi(off + 4) & 0x7fffff)) {
+				if (side) {   // (the screen's right in the world: the view's x row, for the host's which side each fighter's on)
+					std::lock_guard<std::mutex> lk(m_side_mx);
+					m_view_right[0] = mat[0]; m_view_right[1] = mat[3]; m_view_right[2] = mat[6];
+					m_view_right_n++;
+				}
+				if (!chamber || m_fc_live) return;
 				float N[3] = { mat[3], mat[4], mat[5] };
 				const float nx = v->ayyc * N[0] - v->ayys * N[2], nz = v->ayys * N[0] + v->ayyc * N[2];
 				N[0] = nx; N[2] = nz;
