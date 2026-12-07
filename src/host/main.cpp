@@ -3812,7 +3812,13 @@ int main(int argc, char **argv)
 	};
 	auto open_menu = [&] {
 		menu.set_title(menu_title());
-		if (menu.ready() && !menu.is_open()) menu.open(main_page());
+		if (!menu.ready() || menu.is_open()) return;
+		menu_page root = main_page();
+		int prac_row = -1;   // (in Practice: straight to its page, the main page under it (Back))
+		if (prac.phase != practice_state::OFF)
+			for (size_t i = 0; i < root.items.size(); i++) if (root.items[i].label == tr::P_PRACTICE.c_str()) prac_row = int(i);
+		menu.open(std::move(root));
+		if (prac_row >= 0) { menu.select_row(prac_row); menu.push(practice_page()); }
 	};
 	// The game's clock: game frames due since it started, paced by the wall clock at the arcade's
 	// rate, trimmed by up to 1% to keep the sound queue at QUEUED frames. A frame runs when the
