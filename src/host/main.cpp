@@ -4035,7 +4035,11 @@ int main(int argc, char **argv)
 				if (!energy(p, e, full)) continue;
 				const int was = prac.dmg[p].hits;
 				const uint64_t at = prac.dmg[p].at;
-				prac.dmg[p].frame(e, prac.frame, stun_of(p));
+				// (able to act: its stun 0 (or its own attack, 0x2000) and not being hit (0x800, the frame a hit lands), or
+				// guarding (0x4000, guard held: 2); a hit's stun, a knockdown and getting up keep the low four bits on)
+				const uint32_t w = word(p);
+				const bool free_now = (stun_of(p) == 0 && !(w & 0x800)) || (w & 0x400f) == 0x4002;
+				prac.dmg[p].frame(e, prac.frame, free_now ? 1 : 0);
 				if (prac.dmg[p].at != at || prac.dmg[p].hits != was)
 					fprintf(stderr, "practice: a hit on player %d: %d (%d of %d left; %s)\n", p + 1, prac.dmg[p].hit, e, full, prac.dmg[p].text().c_str());
 			}

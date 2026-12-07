@@ -108,21 +108,23 @@ struct DummyInput {
 // fighter less than COMBO_GAP frames apart are one combo. Kept too: the damage taken since practice started, and the
 // best combo's
 struct Damage {
-	static constexpr int COMBO_GAP = 24, COMBO_MAX_GAP = 120, SHOW = 150;   // (frames: 0.4 s between a combo's hits (a jab every 0.5 s is two hits, not a combo); shown 2.5 s after the last)
+	static constexpr int COMBO_GAP = 24, SHOW = 150;   // (frames: a combo's hits with the state not known, 0.4 s apart at most; shown 2.5 s after the last)
 	int last = -1;              // (the energy last frame; -1 not known yet)
 	int hit = 0, hits = 0, total = 0, all = 0, best = 0;
 	uint64_t at = 0;            // (the frame of the last hit)
 	bool any = false;
-	// a frame's energy: a fall is a hit
-	int free_for = 0;           // (frames the fighter's been free (its stun 0) since the last hit)
-	// a frame's energy: a fall is a hit. stun: the fighter's stun byte (-1 not known); a hit before it's been free again
-	// (launched, juggled, knocked down) carries the combo on, however long since the last
-	void frame(int energy, uint64_t now, int stun = -1)
+	int free_for = 0;           // (frames the fighter's been able to act since the last hit)
+	// a frame's energy: a fall is a hit. state: the fighter able to act this frame (1: standing free, guarding,
+	// attacking; 0: in a hit's stun, launched, down or getting up; -1 not known). A hit carries the combo on only if the
+	// fighter hasn't been able to act since the last (a frame's grace: the game's word clears the frame a stun ends):
+	// however long a juggle or a knockdown's, a hit after it's got up, or a jab after a jab it's recovered from, starts
+	// a new one. Not known: the old way, hits 0.4 s apart at most
+	void frame(int energy, uint64_t now, int state = -1)
 	{
-		if (stun == 0) free_for++;
+		if (state == 1) free_for++;
 		if (last >= 0 && energy < last) {
 			const int d = last - energy;
-			const bool on = now - at <= uint64_t(COMBO_GAP) || (stun >= 0 && free_for < 3 && now - at <= uint64_t(COMBO_MAX_GAP));   // (not free since, but a 2 s gap at most: a stun byte that never clears doesn't make one combo of everything)
+			const bool on = state < 0 ? now - at <= uint64_t(COMBO_GAP) : free_for < 2;
 			free_for = 0;
 			if (any && on) { hits++; total += d; }
 			else { hits = 1; total = d; }
