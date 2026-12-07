@@ -840,6 +840,7 @@ T(PR_FIGHTER_HELP, "在選人時為木樁選擇。你的角色由你自己選。
 T(PR_STAGE, "場地")
 T(PR_STAGE_HELP, "對戰的場地。隨機：由遊戲選擇。")
 T(PR_STAGE_N, "場地{n}")
+T(PR_STAGE_OF, "{name}的場地")
 T(PR_INPUTS, "輸入顯示")
 T(PR_INPUTS_HELP, "你（和木樁）的輸入顯示在畫面側邊，附帶每個按住的幀數。")
 T(PR_DAMAGE, "傷害顯示")

@@ -20,6 +20,12 @@ inline uint8_t mirror(uint8_t v) { return uint8_t((v & ~(RIGHT | LEFT)) | ((v & 
 // backup RAM 40749c, player 2's 0x80 on)
 constexpr int N_FIGHTERS = 8;
 constexpr const char *FIGHTER_NAME[N_FIGHTERS] = { "Akira", "Pai", "Lau", "Wolf", "Jeffry", "Kage", "Sarah", "Jacky" };
+// Each fighter's stage (by the select's column, as FIGHTER_NAME): the game's stage number (501161, the stage loaded),
+// found in 1P fights (the stage is the fight's number less one, its opponent the stage's owner): 0 Jacky's (the beach,
+// clouds), 1 Jeffry's (the canyon), 2 Sarah's (the city at night), 3 Kage's (the lake), 4 Pai's (the karst mountains),
+// 5 Wolf's (the sunset), 6 Lau's (the desert), 7 Akira's (the dusk clouds). A versus takes the stage after 501160's
+// (it's stepped on, and 7 round to 0, as the fight's set up): that's set one before
+constexpr int STAGE_OF[N_FIGHTERS] = { 7, 4, 6, 5, 1, 3, 2, 0 };
 
 // The dummy: what player 2 does. Guard is VF's own button: standing it guards highs and mids, crouching (Down) lows
 enum Dummy { STAND, CROUCH, GUARD, GUARD_CROUCH, GUARD_RANDOM, COUNTER, PLAYBACK, N_DUMMY };   // (COUNTER: guards, then counters; PLAYBACK: a recording, on a loop. No CPU: VF2's, taken out there too)

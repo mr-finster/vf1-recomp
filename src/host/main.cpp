@@ -3736,7 +3736,7 @@ int main(int argc, char **argv)
 			[&] { return std::string(practice::FIGHTER_NAME[cfg.practice_fighter]); },
 			[&](int d) { cfg.practice_fighter = wrap(cfg.practice_fighter + d, practice::N_FIGHTERS); cfg_dirty = true; if (prac.phase != practice_state::OFF) prac.redo = true; } });
 		p.items.push_back({ tr::PR_STAGE, tr::PR_STAGE_HELP,
-			[&] { return cfg.practice_stage ? tr::fill(tr::PR_STAGE_N, { { "n", std::to_string(cfg.practice_stage) } }) : std::string(tr::C_RANDOM); },
+			[&] { return cfg.practice_stage ? tr::fill(tr::PR_STAGE_OF, { { "name", practice::FIGHTER_NAME[cfg.practice_stage - 1] } }) : std::string(tr::C_RANDOM); },   // (practice_stage: 0 the game's pick, else its owner's column + 1)
 			[&](int d) { cfg.practice_stage = wrap(cfg.practice_stage + d, vf1net::STAGES + 1); cfg_dirty = true; if (prac.phase != practice_state::OFF) prac.redo = true; } });
 		{
 			static const tr::text PRING[] = { tr::C_RING_NORMAL, tr::C_RING_TINY, tr::PR_RING_UNLIMITED };
@@ -3950,7 +3950,7 @@ int main(int argc, char **argv)
 			for (auto &l : prac.log) l.reset();
 			prac.dummy_left = false;
 			memcpy(&prac.ring_own, &wr[0x1276], 4);
-			fprintf(stderr, "practice: the fight's on at game frame %lld (the ring's half width %.2f)\n", (long long)game_run, prac.ring_own);
+			fprintf(stderr, "practice: the fight's on at game frame %lld (the ring's half width %.2f, stage %d)\n", (long long)game_run, prac.ring_own, int(wr[0x1161]));
 		} else if (scene == 7 && prac.phase == practice_state::STARTING) {
 			prac.phase = practice_state::SELECT; prac.phase_at = prac.frame; prac.picked = false;
 		}
@@ -3959,7 +3959,7 @@ int main(int argc, char **argv)
 			else press(0, IN0_START1);
 		}
 		if (prac.phase == practice_state::SELECT && cfg.practice_stage && (scene == 7 || scene == 8))   // (the stage asked for, as the fight's loaded)
-			wr[vf1net::NEXT_STAGE] = uint8_t(cfg.practice_stage - 1);
+			wr[vf1net::NEXT_STAGE] = uint8_t((practice::STAGE_OF[cfg.practice_stage - 1] + 7) & 7);   // (the game steps it on: the one before)
 		if (prac.phase == practice_state::SELECT && scene == 7 && nv.size() > 0x7600) {   // (player 2 in, steered to the dummy's fighter)
 			if (!(nv[0x7503] & 0x08)) {
 				if (!prac.picked && since % 40 < 4) { if (!g_pc_mode && since % 80 < 4) press(0, IN0_COIN2); else press(0, IN0_START2); }

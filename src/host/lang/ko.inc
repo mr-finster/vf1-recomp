@@ -840,6 +840,7 @@ T(PR_FIGHTER_HELP, "선택 화면에서 더미에게 골라짐. 내 캐릭터는
 T(PR_STAGE, "스테이지")
 T(PR_STAGE_HELP, "대전 스테이지. 랜덤: 게임이 고름.")
 T(PR_STAGE_N, "스테이지 {n}")
+T(PR_STAGE_OF, "{name}의 스테이지")
 T(PR_INPUTS, "입력 표시")
 T(PR_INPUTS_HELP, "내 입력(과 더미의 입력)을 화면 옆에 누른 프레임 수와 함께 표시.")
 T(PR_DAMAGE, "대미지 표시")

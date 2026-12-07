@@ -840,6 +840,7 @@ T(PR_FIGHTER_HELP, "在选人时为木桩选择。你的角色由你自己选。
 T(PR_STAGE, "场地")
 T(PR_STAGE_HELP, "对战的场地。随机：由游戏选择。")
 T(PR_STAGE_N, "场地{n}")
+T(PR_STAGE_OF, "{name}的场地")
 T(PR_INPUTS, "输入显示")
 T(PR_INPUTS_HELP, "你（和木桩）的输入显示在屏幕侧边，附带每个按住的帧数。")
 T(PR_DAMAGE, "伤害显示")

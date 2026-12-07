@@ -839,6 +839,7 @@ T(PR_FIGHTER_HELP, "Seçimde manken için seçilir. Kendininkini sen seçersin."
 T(PR_STAGE, "Sahne")
 T(PR_STAGE_HELP, "Dövüşün sahnesi. Rastgele: oyunun seçimi.")
 T(PR_STAGE_N, "Sahne {n}")
+T(PR_STAGE_OF, "{name} sahnesi")
 T(PR_INPUTS, "Giriş göstergesi")
 T(PR_INPUTS_HELP, "Senin (ve mankenin) girişlerin ekranın kenarında, her birinin kare sayısıyla.")
 T(PR_DAMAGE, "Vuruş hasarı")

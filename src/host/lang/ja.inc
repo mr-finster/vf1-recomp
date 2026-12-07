@@ -840,6 +840,7 @@ T(PR_FIGHTER_HELP, "セレクトでダミーに選ばれる。自分のキャラ
 T(PR_STAGE, "ステージ")
 T(PR_STAGE_HELP, "対戦のステージ。ランダム：ゲームが選ぶ。")
 T(PR_STAGE_N, "ステージ{n}")
+T(PR_STAGE_OF, "{name}のステージ")
 T(PR_INPUTS, "入力表示")
 T(PR_INPUTS_HELP, "自分（とダミー）の入力を画面の横に、押したフレーム数と一緒に表示。")
 T(PR_DAMAGE, "ダメージ表示")

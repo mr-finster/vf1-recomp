@@ -840,6 +840,7 @@ T(PR_FIGHTER_HELP, "Se elige para el muñeco en la selección. Tú eliges el tuy
 T(PR_STAGE, "Escenario")
 T(PR_STAGE_HELP, "El escenario del combate. Aleatorio: lo elige el juego.")
 T(PR_STAGE_N, "Escenario {n}")
+T(PR_STAGE_OF, "Escenario de {name}")
 T(PR_INPUTS, "Ver entradas")
 T(PR_INPUTS_HELP, "Tus entradas (y las del muñeco) al lado de la pantalla, con los frames de cada una.")
 T(PR_DAMAGE, "Daño")

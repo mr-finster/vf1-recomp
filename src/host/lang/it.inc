@@ -840,6 +840,7 @@ T(PR_FIGHTER_HELP, "Scelto per il manichino alla selezione. Il tuo lo scegli tu.
 T(PR_STAGE, "Arena")
 T(PR_STAGE_HELP, "L'arena dell'incontro. Casuale: la sceglie il gioco.")
 T(PR_STAGE_N, "Arena {n}")
+T(PR_STAGE_OF, "Arena di {name}")
 T(PR_INPUTS, "Mostra comandi")
 T(PR_INPUTS_HELP, "I tuoi comandi (e del manichino) sul lato dello schermo, con i frame di ognuno.")
 T(PR_DAMAGE, "Danni")

@@ -840,6 +840,7 @@ T(PR_FIGHTER_HELP, "Choisi pour le mannequin à la sélection. Vous choisissez l
 T(PR_STAGE, "Arène")
 T(PR_STAGE_HELP, "L'arène du combat. Aléatoire : le choix du jeu.")
 T(PR_STAGE_N, "Arène {n}")
+T(PR_STAGE_OF, "Arène de {name}")
 T(PR_INPUTS, "Affichage des commandes")
 T(PR_INPUTS_HELP, "Vos commandes (et celles du mannequin) sur le côté, avec les frames de chacune.")
 T(PR_DAMAGE, "Dégâts")

@@ -840,6 +840,7 @@ T(PR_FIGHTER_HELP, "Wird bei der Auswahl für den Dummy gewählt. Deinen wählst
 T(PR_STAGE, "Stage")
 T(PR_STAGE_HELP, "Die Stage des Kampfes. Zufall: die Wahl des Spiels.")
 T(PR_STAGE_N, "Stage {n}")
+T(PR_STAGE_OF, "Stage von {name}")
 T(PR_INPUTS, "Eingabeanzeige")
 T(PR_INPUTS_HELP, "Deine Eingaben (und die des Dummys) am Bildschirmrand, mit den gehaltenen Frames.")
 T(PR_DAMAGE, "Trefferschaden")
