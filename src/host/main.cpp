@@ -2399,6 +2399,8 @@ int main(int argc, char **argv)
 	// the arcade settings as their page opened (and the ring): see arcade_page
 	std::optional<std::array<int, 12>> assign_before;
 	bool practice_on = false;   // (Practice: its clock held, the game's own code patched as No time limit's, at its restarts)
+	std::function<void()> practice_restarted;   // (Practice ended by a restart: set with practice_state below)
+	bool practice_starting = false;             // (Practice's own Start's restart: not one that ends it)
 	auto reset_game = [&](bool keep_coins = true) {
 		// (never on a match's board: the host's backup booted, the same on both sides; end_match gives this player's
 		// back first)
@@ -2411,7 +2413,7 @@ int main(int argc, char **argv)
 		apply_players();
 		// the cheats' code patches, as they are now (every restart: the menu's Reset game and Play style
 		// too, not only a cheat changed); the game's code then new: recompiled before the reset
-		bool code = m.set_no_time_limit(cfg.no_time_limit || practice_on);
+		bool code = m.set_no_time_limit(cfg.no_time_limit || (practice_on && practice_starting));   // (Practice's own Start only: any other restart ends it)
 		code |= m.set_strands_moved(cfg.random_fighter > 0);
 #ifdef VF_NATIVE
 		if (code && !interp && !recompile()) {
@@ -2434,6 +2436,7 @@ int main(int argc, char **argv)
 		if (const bool coins = settle_coins(), language = settle_language(); coins || language) boot();   // (the service menu may have set coins)
 		make_texture();
 		show_frame = false;
+		if (practice_restarted && !practice_starting) practice_restarted();   // (any restart (a setting changed, F3, ...) ends Practice; its own Start sets it up again after)
 	};
 	auto save_settings = [&] { return cfg.save(settings_path); };
 	// (the scale to save: the one in use, the render scale over its antialiasing; never the CPU cut's 1x for this run, the
@@ -3666,18 +3669,29 @@ int main(int argc, char **argv)
 	auto practice_hide = [&] { for (int p = 0; p < 2; p++) menu.set_practice(p, "", ""); };
 	auto practice_begin = [&](const std::vector<uint8_t> &rec) {
 		practice_on = true;
+		practice_starting = true;
 		reset_game();   // (closes the menu)
+		practice_starting = false;
 		prac = practice_state();
 		prac.phase = practice_state::STARTING;
 		prac.dummy.kind = cfg.practice_dummy;
 		prac.dummy.rec = rec;
 		fprintf(stderr, "practice: on (dummy %d, fighter %s, stage %d, ring %d)\n", cfg.practice_dummy, practice::FIGHTER_NAME[cfg.practice_fighter], cfg.practice_stage, cfg.practice_ring);
 	};
+	practice_restarted = [&] {
+		practice_on = false;   // (the next restart without No time limit's patch, unless the cheat's on)
+		if (prac.phase == practice_state::OFF) return;
+		fprintf(stderr, "practice: off (the game restarted)\n");
+		prac = practice_state();
+		practice_hide();
+		m.set_practice_hud(false);
+	};
 	auto practice_stop = [&] {
 		if (prac.phase == practice_state::OFF) return;
 		prac = practice_state();
 		practice_hide();
 		practice_on = false;
+		m.set_practice_hud(false);
 		fprintf(stderr, "practice: off\n");
 		reset_game();
 	};
@@ -4017,7 +4031,9 @@ int main(int argc, char **argv)
 		}
 		if (fight) {
 			wr[vf1net::Score::ROUNDS_P1] = wr[vf1net::Score::ROUNDS_P2] = 0;   // (no rounds won: the match never ends)
-			const float half = cfg.practice_ring == 1 ? 3.0f : cfg.practice_ring == 2 ? 25.0f : prac.ring_own;   // (Tiny 600, Unlimited 5000: Cheats' rings)
+			// (Tiny 600, Cheats' Tiny ring. Unlimited: a half width of 1000 (200000), as VF2's; Cheats' 5000 (25) was
+			// reached walking back for a minute (x -25.3: a ring out). The floor's under them however far they go)
+			const float half = cfg.practice_ring == 1 ? 3.0f : cfg.practice_ring == 2 ? 1000.0f : prac.ring_own;
 			if (half > 0) memcpy(&wr[0x1276], &half, 4);
 			// (a ring out: no replay, win pose or next round's intro. The board as the round began (50127c, its phase: 5
 			// fighting), put back a second after it ends)
@@ -4075,6 +4091,7 @@ int main(int argc, char **argv)
 		}
 		if (menu.is_open()) return false;
 		if (prac.phase != practice_state::OFF && (g_match_board || online.playing())) { prac = practice_state(); practice_hide(); practice_on = false; }
+		m.set_practice_hud(prac.phase == practice_state::FIGHT && vf1net::scene_byte(m) == 9);   // (the clock and the WIN boxes not shown)
 		if (prac.phase != practice_state::OFF) practice_frame();
 		else if (cfg.infinite_energy || cfg.one_hit_ko || cfg.no_time_limit) m.fight_cheats(cfg.infinite_energy, cfg.one_hit_ko, cfg.no_time_limit);
 		return true;
@@ -4830,6 +4847,8 @@ int main(int argc, char **argv)
 		if (window_moved) { window_moved = false; remember_window(); }
 		SDL_Event e;
 		if (practice_test_start && frames_run > 1) { practice_test_start(); practice_test_start = nullptr; }
+		static const long long test_reset_at = getenv("VF1_TEST_RESET_AT") ? atoll(getenv("VF1_TEST_RESET_AT")) : -1;   // (tests: the game restarted, as F3, at that frame run)
+		if (test_reset_at > 0 && (long long)frames_run == test_reset_at) { fprintf(stderr, "(test) the game restarted, as F3\n"); reset_game(); }
 		if (prac.phase != practice_state::OFF) {   // (Practice: its overlay hidden while paused; the dummy's fighter or the stage changed: the select again once the menu's closed, the recording kept)
 			if (menu.is_open()) practice_hide();
 			else if (prac.redo) {

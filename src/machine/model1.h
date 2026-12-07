@@ -12,6 +12,7 @@
 #include <array>
 #include <future>
 #include <functional>
+#include <atomic>
 #include <string>
 
 #include "mame_lite.h"
@@ -537,6 +538,11 @@ public:
 	// the energy bars not shown, and the tags (the room's run of wins) there instead, in the game's heading letters
 	// (random_fighter_hud: drawn into the picture only, as the names)
 	void set_hud_room2(bool on) { std::lock_guard<std::mutex> lk(m_hud_mx); m_hud_room2 = on; }
+	// Practice's fight: the HUD's TIME clock and the WIN boxes not shown (the energy bars and the names kept), in the
+	// picture only (practice_hud)
+	void set_practice_hud(bool on) { m_practice_hud.store(on, std::memory_order_relaxed); }
+	std::atomic<bool> m_practice_hud{ false };
+	void practice_hud(std::vector<std::pair<uint32_t, uint16_t>> &undo);
 	// Where a player's flag goes in the last picture drawn (its two cells, 16 x 16 arcade pixels: x from the frame's
 	// left edge, widescreen's sides included; y from its top), false when it isn't on screen (no fight's HUD)
 	bool hud_flag_at(int pl, int &x, int &y) const { if (pl < 0 || pl > 1 || m_hud_flag_x[pl] < 0) return false; x = m_hud_flag_x[pl]; y = m_hud_flag_y[pl]; return true; }

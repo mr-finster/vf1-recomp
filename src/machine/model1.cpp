@@ -2326,6 +2326,26 @@ void model1::random_fighter_hud(const std::string *names, std::vector<std::pair<
 	if (names && undo) hud_edges(*undo);
 }
 
+// Practice's HUD (set_practice_hud): the fight's TIME and its clock (rows 2-7, columns 27-34 of the tile map's page 0)
+// and each side's WIN and its boxes (rows 6-7, columns 17-26 and 35-44) shown as the empty cell around them (bf83),
+// only on a fight's HUD (its WIN markers, 8900-8902 on row 7, there). The energy bars (rows 3-5, to column 26 and from
+// 35) and the names' boxes are kept
+void model1::practice_hud(std::vector<std::pair<uint32_t, uint16_t>> &undo)
+{
+	constexpr int W = 64;
+	constexpr uint16_t EMPTY = 0xbf83;
+	auto at = [&](int x, int y) { return m_tiles.tile_r(uint32_t(y * W + x)); };
+	auto put = [&](int x, int y) {
+		if (at(x, y) == EMPTY) return;
+		undo.push_back({ uint32_t(y * W + x), at(x, y) });
+		m_tiles.tile_w(uint32_t(y * W + x), EMPTY, 0xffff);
+	};
+	auto win_at = [&](int x) { return (at(x, 7) & 0x7fff) == 0x0900 && (at(x + 1, 7) & 0x7fff) == 0x0901 && (at(x + 2, 7) & 0x7fff) == 0x0902; };
+	if (!win_at(17) || !win_at(42)) return;
+	for (int y = 2; y <= 7; y++) for (int x = 27; x <= 34; x++) put(x, y);
+	for (int y = 6; y <= 7; y++) { for (int x = 17; x <= 26; x++) put(x, y); for (int x = 35; x <= 44; x++) put(x, y); }
+}
+
 // The font's letters carry the box's edges in their own tiles (a dark line along the top of the upper tile, a light
 // one along the bottom of the lower), its space and its signs ('-', '.') not: in netplay's names (and the flag's
 // cells, spaces) the box's lines broke under them. Each of those in the names' cells is shown as a copy of itself with
@@ -3610,6 +3630,10 @@ void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 		if (!m_hud_names[0].empty() || !m_hud_names[1].empty() || m_hud_room2) {
 			random_fighter_hud(m_hud_names, &undo);
 			if (!undo.empty()) m_tiles_updated = ~0ull;   // (decoded with them)
+		}
+		if (m_practice_hud.load(std::memory_order_relaxed)) {   // (Practice: the clock and the WIN boxes taken out, this picture only)
+			practice_hud(undo);
+			if (!undo.empty()) m_tiles_updated = ~0ull;
 		}
 	}
 	view_t *view = m_view.get();
