@@ -5,7 +5,7 @@ import numpy as np, manifold3d as m3, struct, os
 RW,RD,RH=236.0,96.0,8.0    # recess FLOOR (250x110 opening minus ~7 mm step each side)
 CLR=0.3                    # per side
 R=10.0                     # outer corner radius (bigger than the recess corner so it can't bind)
-FLOOR=2.0; LIP=8.0; WALL=2.4; CH=0.6
+FLOOR=1.6; LIP=8.4; WALL=1.6; CH=0.6
 W,D=RW-2*CLR,RD-2*CLR; H=FLOOR+LIP
 def rr(w,d,r):
     return m3.CrossSection.square([w-2*r,d-2*r],center=True).offset(r,m3.JoinType.Round,circular_segments=96)
@@ -26,8 +26,8 @@ with open(O+'couch_tray.stl','wb') as f:
 src=open('/home/user/vf1-recomp/tools/models/chess/make3mf160.py').read().split("fine=dict")[0]
 g={}; exec(src,g); g['C']=O
 g['build']('couch_tray.3mf',[('couch_tray',O+'couch_tray.stl',128,128)],
-  dict(g['BEST'],layer_height='0.08',wall_loops='3',top_shell_layers='6',bottom_shell_layers='5',sparse_infill_density='100%',ironing_flow='15%',ironing_spacing='0.1',ironing_speed='20',
-       brim_type='no_brim',raft_layers='0',ironing_type='top',timelapse_type='0'))
+  dict(g['BEST'],layer_height='0.16',wall_loops='2',top_shell_layers='6',top_shell_thickness='1.0',bottom_shell_layers='4',sparse_infill_density='15%',sparse_infill_pattern='gyroid',top_surface_pattern='monotonicline',top_surface_speed=['40'],only_one_wall_top='1',
+       brim_type='no_brim',raft_layers='0',ironing_type='no ironing',timelapse_type='0'))
 
 # quick fit test: 2 mm tall outline ring of the tray's base (~10 min)
 ring=slab(W,D,R,0,2.0)-slab(W-6,D-6,R-3,-1,3)
