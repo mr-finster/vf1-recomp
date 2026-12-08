@@ -49,6 +49,14 @@ struct Look
 	std::array<uint32_t, COLOURS> rgb{};       // a colour of the player's own (0x01RRGGBB, else 0): local only, as VF4's
 	bool operator==(const Look &) const = default;
 	bool as_made() const { return *this == Look{}; }
+	// (anything seen or heard: the head, a part, a colour, the voice; not the moves alone)
+	bool visible() const
+	{
+		Look m;
+		m.row = row;
+		m.slot = slot;
+		return !(*this == m);
+	}
 };
 
 // (the moves: a row of the fighter's own fighter's made 0, as a code reads it (each look one code); the one fighter whose
@@ -76,7 +84,8 @@ struct Profile
 	std::array<std::array<Slot, SLOTS>, FIGHTERS> slots{};
 	std::array<uint8_t, FIGHTERS> active{};   // (the look each fighter wears: an index into slots)
 	// Online: one look a side (VF1's handshake holds one), the one this fighter wears (Customize's Options: Take
-	// online); -1 the first fighter, in the select's order, wearing one
+	// online); -1 the first fighter, in the select's order, whose look shows (its looks, colours or voice; else the first wearing
+	// one, its moves only)
 	int online = -1;
 	uint8_t random_lock = 0;   // Random (Y / R) changes: 0 everything, 1 the looks only, 2 the moves only (Options)
 	Look &worn(int fighter) { return slots[size_t(fighter)][active[size_t(fighter)]].look; }

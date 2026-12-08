@@ -3,6 +3,7 @@
 // family refused (VF2's, VF3's, VF4's check seeds, VF4's shorter codes), a look's code only on its own fighter, the
 // online extra's room (C + the code within src/net's 32 letters), and looks.ini written and read back.
 #include "../src/host/looks.h"
+#include "../src/host/looks_model.h"
 #include <cstdio>
 #include <filesystem>
 #include <random>
@@ -306,6 +307,42 @@ int main()
 		d.load(path);
 		check(d.profiles[0].online == 5 && d.profiles[0].online_fighter() == 5 && d.profiles[1].online == -1 && d.profiles[1].online_fighter() == 3 && d.profiles[2].online_fighter() == -1,
 		      "looks.ini's online fighter kept; none chosen, the first wearing a look; none worn, none");
+		{   // (none chosen: the first whose look shows; a look of moves only passed by, unless none shows)
+			looks::Profile p;
+			p.worn(1).row[looks::R_KICKS] = 4;
+			p.worn(4).voice = 2;
+			const bool shows = p.online_fighter() == 4;
+			p.worn(4) = looks::Look{};
+			p.worn(6).colour[looks::C_HAIR] = 3;
+			const bool colour = p.online_fighter() == 6;
+			p.worn(6) = looks::Look{};
+			const bool moves_only = p.online_fighter() == 1;
+			p.worn(1) = looks::Look{};
+			p.worn(2).slot[10] = 5;
+			const bool slot_only = p.online_fighter() == 2 && !p.worn(2).visible();
+			check(shows && colour && moves_only && slot_only, "online, none chosen: the first fighter whose look shows (voice, colours), passing one of moves only; moves only when none shows");
+		}
+		{   // (what this build refuses, from a code or looks.ini: a torso its frame can't carry, left out; then the stance)
+			looks::Look l;
+			l.part[looks::P_TORSO] = uint8_t(2 * 3 + 1);   // (Wolf's torso, on Pai: too big)
+			l.part[looks::P_HANDS] = 5;
+			const bool big = looks::size_guard(l, 1) == 1 && looks::fit(l, 1) == 1 && l.part[looks::P_TORSO] == 0 && l.part[looks::P_HANDS] == 5 && !looks::size_guard(l, 1);
+			looks::Look k;
+			k.row[looks::R_STANCE] = 4;   // (Pai on Wolf's stance: her own torso too small for it)
+			k.part[looks::P_TORSO] = uint8_t(2 * 4 + 1);   // (Jeffry's: fits Wolf's frame, kept)
+			const bool kept = looks::fit(k, 1) == 0 && k.part[looks::P_TORSO] == 9;
+			k.part[looks::P_TORSO] = 0;
+			const bool stance = looks::fit(k, 1) == 1 && k.row[looks::R_STANCE] == 0 && !looks::size_guard(k, 1);
+			looks::Look both;
+			both.row[looks::R_STANCE] = 4;
+			both.part[looks::P_TORSO] = uint8_t(2 * 1 + 1);   // (Pai's own, chosen: too small, and her own too)
+			const bool two = looks::fit(both, 1) == 2 && !looks::size_guard(both, 1);
+			looks::Book b;
+			b.profiles[2].slots[1][3].look.part[looks::P_TORSO] = uint8_t(2 * 3 + 1);
+			b.profiles[0].worn(3).part[looks::P_TORSO] = uint8_t(2 * 1 + 1);
+			const bool book = looks::fit(b) == 2 && looks::fit(b) == 0;
+			check(big && kept && stance && two && book, "parts this build refuses left out (a torso too big or small for the frame, then the stance), counted; the rest kept");
+		}
 		{   // (saved again and again over the file that's there (Windows' std::rename wouldn't replace it), each read back;
 			// a save that can't be written (its .new a folder; a disk full: .new to /dev/full) false, the file as it was)
 			auto same_as = [&](const looks::Book &x) {

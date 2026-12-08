@@ -1236,6 +1236,8 @@ int main(int argc, char **argv)
 	const std::string looks_path = dir + "/looks.ini";
 	looks::Book book;
 	book.load(looks_path);
+	int looks_left_out = looks::fit(book);   // (parts this build refuses, from a looks.ini made elsewhere: left out, said)
+	if (looks_left_out) fprintf(stderr, "looks.ini: %d part(s) that don't fit their fighter left out\n", looks_left_out);
 	cfg.looks_on = book.any();
 	cfg.random_now();
 	cfg.online.look = online_look(book);
@@ -5465,6 +5467,10 @@ int main(int argc, char **argv)
 				}
 			}
 			if (online.phase() != Online::Phase::off && !cpu_why.empty() && menu.toast_showing()) { menu.toast(""); cpu_why_new = true; }
+			if (looks_left_out && online.phase() == Online::Phase::off) {
+				menu.toast(std::string(tr::CU_INI_LEFT_OUT), 6);
+				looks_left_out = 0;
+			}
 			if (cpu_why_new && online.phase() == Online::Phase::off) {
 				cpu_why_new = false;
 				menu.toast(cpu_notice().str(), 12);

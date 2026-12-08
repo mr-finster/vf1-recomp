@@ -523,11 +523,14 @@ menu_page page(Host &h)
 		int f = -1;
 		looks::Look l;
 		if (!looks::read_code(clip_get(), f, l)) { h.menu.toast(tr::CU_CODE_BAD, 3); return; }
+		const int out = looks::fit(l, f);   // (what this build refuses: left out, and said)
 		at = f;
 		profile().worn(f) = l;
 		h.changed();
 		show();
-		h.menu.toast(tr::fill(tr::CU_CODE_PASTED, { { "fighter", NAMES[f] } }), 3);
+		std::string said = tr::fill(tr::CU_CODE_PASTED, { { "fighter", NAMES[f] } });
+		if (out) said += " · " + left_out(out);
+		h.menu.toast(said, out ? 5 : 3);
 	};
 	// (online: one look a side, the profile's online fighter's; shown, stepped through those wearing one, Enter this one's)
 	auto online = [&h, profile](int d) {
@@ -1679,6 +1682,11 @@ menu_page page(Host &h)
 }
 
 const char *fighter_name(int fighter) { return fighter >= 0 && fighter < looks::FIGHTERS ? NAMES[fighter] : ""; }
+
+std::string left_out(int n)
+{
+	return n == 1 ? std::string(tr::CU_LEFT_OUT_ONE) : tr::fill(tr::CU_LEFT_OUT, { { "n", std::to_string(n) } });
+}
 
 std::string restart_words(int due)
 {

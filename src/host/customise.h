@@ -64,6 +64,8 @@ struct Host
 // once as one becomes due or a different one does (on / off, now / later), none for the changes after (`said`: the
 // one last said, kept by the caller); empty: no toast
 std::string restart_words(int due);
+// (a share code's parts this build refuses, `n` of them left out: what the toast says)
+std::string left_out(int n);
 std::string restart_toast(int &said, int due);
 
 // The screen (a page to push: menu.push(customise::page(host)))

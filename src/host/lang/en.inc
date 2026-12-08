@@ -913,6 +913,9 @@ T(CU_RESTART_OFF_LATER, "The game restarts to take your looks off when it's back
 T(CU_PENDING_NOW, "Restarts when the menu closes")   // Customize: a quiet line under the info bar while that restart is due (the toast says it once)
 T(CU_PENDING_LATER, "Restarts when the game's back at its title")   // (the same, in a game: the restart held till the title)
 T(CU_NOT_SAVED, "Your looks couldn't be saved")   // Customize: a toast when looks.ini couldn't be written (the last saved file kept)
+T(CU_LEFT_OUT_ONE, "1 part doesn't fit this fighter and was left out")   // Customize: after "Look pasted onto X", parts this build refuses (a torso too big or small for the frame) left out
+T(CU_LEFT_OUT, "{n} parts don't fit this fighter and were left out")
+T(CU_INI_LEFT_OUT, "Some parts in your looks didn't fit their fighter and were left out")   // (a toast at start: looks.ini held such parts)
 T(CU_VS_LOOK, "LOOK: {name}")   // (the VS screen, under a player's name, small capitals: their Customize look's fighter, {name} as the game writes it)
 T(CU_ONLINE, "Online look")
 T(CU_ONLINE_HELP, "Online, one look goes with you, worn when you pick its fighter (Enter: this fighter's). Only players with Customize see it.")

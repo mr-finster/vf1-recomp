@@ -57,4 +57,24 @@ inline int size_guard(const Look &l, int fighter)
 }
 inline std::string frame_of(const Look &l, int fighter) { return fighter_name(row_fighter(l, fighter, R_STANCE)); }
 
+// What this build refuses in a look from elsewhere (a share code pasted, looks.ini): a torso its frame can't carry (the
+// size guard, as the editor's tiles refuse it). The torso goes back to the fighter's own; if their own still doesn't
+// fit the stance's frame, the stance goes back to theirs too. The number of parts left out (0: it all fits)
+inline int fit(Look &l, int fighter)
+{
+	if (fighter < 0 || fighter >= FIGHTERS || !size_guard(l, fighter)) return 0;
+	int out = 0;
+	if (l.part[P_TORSO]) { l.part[P_TORSO] = 0; out++; }
+	if (size_guard(l, fighter)) { l.row[R_STANCE] = 0; moves_tidy(l, fighter); out++; }
+	return out;
+}
+inline int fit(Book &b)
+{
+	int out = 0;
+	for (Profile &p : b.profiles)
+		for (int f = 0; f < FIGHTERS; f++)
+			for (Slot &s : p.slots[size_t(f)]) out += fit(s.look, f);
+	return out;
+}
+
 } // namespace looks
