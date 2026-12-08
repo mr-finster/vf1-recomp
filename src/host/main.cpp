@@ -4591,7 +4591,7 @@ int main(int argc, char **argv)
 				if (!F.landed[d]) continue;
 				const int a = d ^ 1;
 				const uint32_t am = att[a] ? att[a] : F.lt[a] < HB_LINGER ? F.linger[a] : 0;
-				uint32_t m = 0, near = 0;
+				uint32_t m = 0, nearest = 0;
 				float best = 1e30f;
 				for (const HitSphere &x : prac_hits)
 					if (x.p == a && (am >> x.i & 1))
@@ -4599,9 +4599,9 @@ int main(int argc, char **argv)
 							if (y.p == d) {
 								const float g = std::sqrt((x.c[0] - y.c[0]) * (x.c[0] - y.c[0]) + (x.c[1] - y.c[1]) * (x.c[1] - y.c[1]) + (x.c[2] - y.c[2]) * (x.c[2] - y.c[2])) - x.r - y.r;
 								if (g <= 0) m |= 1u << y.i;
-								if (g < best) { best = g; near = 1u << y.i; }
+								if (g < best) { best = g; nearest = 1u << y.i; }
 							}
-				if (!m) m = near;
+				if (!m) m = nearest;
 				if (m) { F.struck[d] = m; F.st[d] = 0; F.guarded[d] = F.landed_guard[d]; }
 			}
 			for (int p = 0; p < 2; p++) {
