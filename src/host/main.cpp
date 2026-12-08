@@ -3663,8 +3663,15 @@ int main(int argc, char **argv)
 	// of its attack's spheres (the list at [fd933e + 4 x its record's +14a0], a count and the spheres) touches any of
 	// player 2's; player 2 when one of its attack's (the mask at fd92ca + 4 x its +14a0) touches any of player 1's.
 	// +14a0 is 0 (no spheres) but while a strike can hit
-	struct HitSphere { float c[3], r; int p; bool attack; };
+	struct HitSphere { float c[3], r; int p; bool attack; int i = 0; float linger = 0, struck = 0; bool guarded = false; };   // (linger, struck: the fades' alphas)
 	std::vector<HitSphere> prac_hits;
+	// The overlay's fades, the host's own (never the game's RAM, a savestate or netplay): an attack's spheres kept red
+	// HB_LINGER frames after it stops hitting (a new attack replaces them), and the spheres a strike struck HB_STRUCK
+	// frames, yellow, orange guarded. A strike lands by the game's own result: the defender's energy falls (a hit; the
+	// damage's read, before the refill) or its move word goes guarded (0x4004, as the dummy's); the spheres struck are
+	// the defender's the attack's spheres (on, or lingering) overlap then, else the nearest one
+	constexpr int HB_LINGER = 20, HB_STRUCK = 30;
+	struct hb_fades_t { uint32_t linger[2] = {}, struck[2] = {}; int lt[2] = { HB_LINGER, HB_LINGER }, st[2] = { HB_STRUCK, HB_STRUCK }; bool guarded[2] = {}, landed[2] = {}, landed_guard[2] = {}, was_guard[2] = {}; } hb_fades;
 	bool hit_shot_due = false;   // (VF1_TEST_HITBOXES_SHOTS: the window to VF_SHOT_DIR/hit_<pass>.png after this pass's drawing)
 	struct practice_state {
 		enum { OFF, STARTING, SELECT, FIGHT } phase = OFF;
@@ -3975,7 +3982,8 @@ int main(int argc, char **argv)
 	// Practice, before each frame: its way into the fight, the dummy's inputs, the damage read before the refill, the
 	// ring, a ring out's reset (practice_state's places)
 	// Practice's Hitboxes over the picture: each sphere put on the screen with the fight's own camera (model1::hit_cam,
-	// the last picture's), see-through: player 1's body green, player 2's blue, an attack's red while it can hit
+	// the last picture's), see-through: player 1's body green, player 2's blue, an attack's red while it can hit (and
+	// HB_LINGER frames after, fading), the spheres a strike struck yellow (orange guarded), fading (hb_fades)
 	auto draw_hitboxes = [&] {
 		const bool want = cfg.practice_hitboxes && prac.phase == practice_state::FIGHT && !online_busy();
 		m.set_hit_cam(want);
@@ -3987,8 +3995,11 @@ int main(int argc, char **argv)
 		if (!m.hit_cam(cam) || lw <= 0 || lh <= 0) return;
 		static const bool log_hits = getenv("VF1_TEST_HITBOXES_LOG") != nullptr;
 		static int hit_shots = getenv("VF1_TEST_HITBOXES_SHOTS") ? atoi(getenv("VF1_TEST_HITBOXES_SHOTS")) : 0;   // (tests: the window as the first n attacks' spheres are drawn)
+		static const bool shot_fades = getenv("VF1_TEST_HITBOXES_FADES") != nullptr;   // (tests: the shots only with a fading attack and a struck sphere)
+		bool fading = false, struck = false;
+		for (const HitSphere &h : prac_hits) { fading |= h.linger > 0.3f && h.linger < 0.8f; struck |= h.struck > 0.3f; }
 		for (const HitSphere &h : prac_hits)
-			if (h.attack) {
+			if (shot_fades ? fading && struck : h.attack) {
 				if (log_hits) fprintf(stderr, "hitboxes: an attack's drawn at pass %lld\n", (long long)frames_run);
 				if (hit_shots > 0) { hit_shots--; hit_shot_due = true; }
 				break;
@@ -3996,15 +4007,20 @@ int main(int argc, char **argv)
 		const float sx = float(lw) / float(m.arcade_width()), sy = float(lh) / float(model1::SCREEN_H);
 		std::vector<SDL_Vertex> fill, line;
 		constexpr int N = 32;
-		for (int pass = 0; pass < 2; pass++)   // (the bodies first, the attacks over them)
+		for (int pass = 0; pass < 4; pass++)   // (the bodies first, the struck, the lingering attacks, the attacks over them)
 			for (const HitSphere &h : prac_hits) {
-				if (h.attack != (pass == 1)) continue;
+				if (pass == 0 && h.attack) continue;
+				if (pass == 1 && !(h.struck > 0)) continue;
+				if (pass == 2 && !(h.linger > 0)) continue;
+				if (pass == 3 && !h.attack) continue;
 				float x, y, z;
 				if (!model1::hit_project(cam, h.c, x, y, z)) continue;
 				const float rx = h.r * cam.zoomx / z * sx, ry = h.r * cam.zoomy / z * sy;
 				x *= sx; y *= sy;
-				const SDL_FColor c = h.attack ? SDL_FColor{ 1.0f, 0.15f, 0.1f, 1 } : h.p == 0 ? SDL_FColor{ 0.2f, 1.0f, 0.3f, 1 } : SDL_FColor{ 0.25f, 0.55f, 1.0f, 1 };
-				SDL_FColor cf = c; cf.a = h.attack ? 0.40f : 0.22f;
+				const float fa = pass == 1 ? h.struck : pass == 2 ? h.linger : 1;   // (a fade's alpha)
+				const SDL_FColor c = pass == 1 ? (h.guarded ? SDL_FColor{ 1.0f, 0.55f, 0.0f, fa } : SDL_FColor{ 1.0f, 0.95f, 0.1f, fa })
+				                   : pass >= 2 ? SDL_FColor{ 1.0f, 0.15f, 0.1f, fa } : h.p == 0 ? SDL_FColor{ 0.2f, 1.0f, 0.3f, 1 } : SDL_FColor{ 0.25f, 0.55f, 1.0f, 1 };
+				SDL_FColor cf = c; cf.a = (pass == 0 ? 0.22f : pass == 1 ? 0.5f : 0.40f) * fa;
 				for (int k = 0; k < N; k++) {
 					const float a0 = 2 * float(M_PI) * k / N, a1 = 2 * float(M_PI) * (k + 1) / N;
 					const SDL_FPoint p0{ x + rx * std::cos(a0), y + ry * std::sin(a0) }, p1{ x + rx * std::cos(a1), y + ry * std::sin(a1) };
@@ -4012,7 +4028,7 @@ int main(int argc, char **argv)
 					// (the edge: a thin band, a pixel of the window's or so)
 					const float in = 0.85f;
 					const SDL_FPoint q0{ x + rx * in * std::cos(a0), y + ry * in * std::sin(a0) }, q1{ x + rx * in * std::cos(a1), y + ry * in * std::sin(a1) };
-					SDL_FColor ce = c; ce.a = 0.9f;
+					SDL_FColor ce = c; ce.a = 0.9f * fa;
 					if (rx * (1 - in) > 2.5f || ry * (1 - in) > 2.5f) {   // (big: a band 2 logical pixels wide)
 						const float bx = std::max(0.0f, 1 - 2.0f / std::max(rx, 1e-3f)), by = std::max(0.0f, 1 - 2.0f / std::max(ry, 1e-3f));
 						const SDL_FPoint r0{ x + rx * bx * std::cos(a0), y + ry * by * std::sin(a0) }, r1{ x + rx * bx * std::cos(a1), y + ry * by * std::sin(a1) };
@@ -4144,6 +4160,10 @@ int main(int argc, char **argv)
 				// kick, guards 2 frames into it), so a hit there's a new combo, not one it couldn't have stopped)
 				const bool recovering = (w & 0x0c01c00f) == 4;
 				const bool free_now = (stun_of(p) == 0 && !(w & 0x800)) || (w & 0x400f) == 0x4002 || down || recovering;
+				const bool guard_now = (w & 0x400f) == 0x4004;   // (Hitboxes: a strike guarded, newly)
+				if (guard_now && !hb_fades.was_guard[p]) hb_fades.landed[p] = hb_fades.landed_guard[p] = true;
+				hb_fades.was_guard[p] = guard_now;
+				if (prac.dmg[p].last >= 0 && e < prac.dmg[p].last) { hb_fades.landed[p] = true; hb_fades.landed_guard[p] = false; }   // (Hitboxes: a hit)
 				prac.dmg[p].frame(e, prac.frame, free_now ? 1 : 0);
 				if (prac.dmg[p].at != at || prac.dmg[p].hits != was)
 					fprintf(stderr, "practice: a hit on player %d: %d (%d of %d left; %s)\n", p + 1, prac.dmg[p].hit, e, full, prac.dmg[p].text().c_str());
@@ -4203,6 +4223,7 @@ int main(int argc, char **argv)
 			if (e < full && (e * 3 < full || !prac.dmg[p].shown(prac.frame))) { const int16_t f = int16_t(full); memcpy(rec_at(p, -0x2e), &f, 2); e = full; }
 			prac.dmg[p].refilled(e);
 		}
+		if (!(cfg.practice_hitboxes && fight && recs && !online_busy())) hb_fades = hb_fades_t();   // (the fades start over)
 		if (cfg.practice_hitboxes && fight && recs && !online_busy()) {   // (Hitboxes: read only)
 			const std::vector<uint8_t> &rom = m.maincpu_rom();
 			auto rd8 = [&](uint32_t a, uint8_t &v) {
@@ -4238,7 +4259,7 @@ int main(int argc, char **argv)
 				}
 				const uint32_t at = r + 0xa7c + newest * 0x294;
 				for (int i = 0; i < 30; i++) {
-					HitSphere h{ {}, 0, p, ((attack >> i) & 1) != 0 };
+					HitSphere h{ {}, 0, p, ((attack >> i) & 1) != 0, i };
 					if (!rdf(at + 4 * i, h.c[0]) || !rdf(at + 0x78 + 4 * i, h.c[1]) || !rdf(at + 0xf0 + 4 * i, h.c[2]) || !rdf(parts + 0x14 + 0x1c * i, h.r)) continue;
 					if (h.r <= 0 || h.r > 10) continue;
 					for (int k = 0; k < 3; k++) h.c[k] = origin[k] + (h.c[k] - 3.0f) / scale;
@@ -4246,6 +4267,42 @@ int main(int argc, char **argv)
 					prac_hits.push_back(h);
 				}
 			}
+			// the fades (hb_fades): lingering attacks, the spheres a landed strike struck
+			hb_fades_t &F = hb_fades;
+			uint32_t att[2] = {};
+			for (const HitSphere &h : prac_hits) if (h.attack) att[h.p] |= 1u << h.i;
+			for (int p = 0; p < 2; p++) {
+				if (att[p]) { F.linger[p] = att[p]; F.lt[p] = 0; }
+				else if (F.lt[p] < HB_LINGER) F.lt[p]++;
+			}
+			for (int d = 0; d < 2; d++) {
+				if (!F.landed[d]) continue;
+				const int a = d ^ 1;
+				const uint32_t am = att[a] ? att[a] : F.lt[a] < HB_LINGER ? F.linger[a] : 0;
+				uint32_t m = 0, near = 0;
+				float best = 1e30f;
+				for (const HitSphere &x : prac_hits)
+					if (x.p == a && (am >> x.i & 1))
+						for (const HitSphere &y : prac_hits)
+							if (y.p == d) {
+								const float g = std::sqrt((x.c[0] - y.c[0]) * (x.c[0] - y.c[0]) + (x.c[1] - y.c[1]) * (x.c[1] - y.c[1]) + (x.c[2] - y.c[2]) * (x.c[2] - y.c[2])) - x.r - y.r;
+								if (g <= 0) m |= 1u << y.i;
+								if (g < best) { best = g; near = 1u << y.i; }
+							}
+				if (!m) m = near;
+				if (m) { F.struck[d] = m; F.st[d] = 0; F.guarded[d] = F.landed_guard[d]; }
+			}
+			for (int p = 0; p < 2; p++) {
+				const float la = F.lt[p] < HB_LINGER ? float(HB_LINGER - F.lt[p]) / HB_LINGER : 0, sa = F.st[p] < HB_STRUCK ? float(HB_STRUCK - F.st[p]) / HB_STRUCK : 0;
+				for (HitSphere &h : prac_hits)
+					if (h.p == p) {
+						h.linger = !h.attack && (F.linger[p] >> h.i & 1) ? la : 0;
+						h.struck = F.struck[p] >> h.i & 1 ? sa : 0;
+						h.guarded = F.guarded[p];
+					}
+				if (F.st[p] < HB_STRUCK) F.st[p]++;
+			}
+			F.landed[0] = F.landed[1] = false;
 		}
 		const std::string L_COMBO = menu_escape(tr::PR_HIT_COMBO), L_DMG = menu_escape(tr::PR_DMG);
 		for (int p = 0; p < 2; p++) {
