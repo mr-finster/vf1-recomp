@@ -12,6 +12,7 @@
 #include <array>
 #include <future>
 #include <functional>
+#include <atomic>
 #include <string>
 
 #include "mame_lite.h"
@@ -522,7 +523,7 @@ public:
 	// the CPU blends it with what's drawn (parts_below), if no polygon has covered it by then
 	static constexpr uint32_t SHADOW_KEY = 0xfd000000;
 	static constexpr int PAD = 32;                  // arcade pixels round a moved backdrop's image
-	enum { TEX_L6, TEX_L4, TEX_L6M, TEX_L4M, TEX_MID, TEX_TOP, TEX_SKY, TEX_3D, TEX_SIDES, TEX_COUNT };
+	enum { TEX_L6, TEX_L4, TEX_L6M, TEX_L4M, TEX_MID, TEX_TOP, TEX_SKY, TEX_3D, TEX_SIDES, TEX_FLOOR, TEX_COUNT };
 	struct gpu_image { const uint32_t *px = nullptr; int w = 0, h = 0; size_t stride = 0; uint64_t gen = 0; };
 	struct gpu_op { int tex = -1; float sx = 0, sy = 0, sw = 0, sh = 0, dx = 0, dy = 0, dw = 0, dh = 0; int clip_x0 = 0, clip_x1 = 1 << 30; uint32_t colour = 0; };
 	struct gpu_parts {
@@ -640,6 +641,7 @@ public:
 	void set_random_seed(uint32_t seed) { m_random_state = seed ? seed : 1; }   // (netplay: the same fighters made on both sides; never the clock's)
 	void save_state(std::vector<uint8_t> &out, std::vector<m1::StateSection> *sections = nullptr, bool append = false);   // (append: after what out holds)
 	bool load_state(const uint8_t *p, size_t n);
+	bool load_state_keep_sound(const uint8_t *p, size_t n);   // (Practice's ring out: the UART to the sound board left as it is)
 	template <class IO> void state(IO &io);
 	template <class IO> void lle_state(IO &io);   // (model1_tgp_lle.cpp)
 	bool state_sane() const;   // (a loaded state's values used as an index, an offset, a shift or a count: as the board makes them)
@@ -670,6 +672,49 @@ public:
 	// the energy bars not shown, and the tags (the room's run of wins) there instead, in the game's heading letters
 	// (random_fighter_hud: drawn into the picture only, as the names)
 	void set_hud_room2(bool on) { std::lock_guard<std::mutex> lk(m_hud_mx); m_hud_room2 = on; }
+	// Practice's fight: the HUD's TIME clock and the WIN boxes not shown (the energy bars and the names kept), in the
+	// picture only (practice_hud)
+	void set_practice_hud(bool on) { m_practice_hud.store(on, std::memory_order_relaxed); }
+	// Practice's Unlimited ring, in a fight (the picture only): the stage's 3D (its models, under 80000) left out, and a
+	// floor in the backdrop out to the horizon, the stage's sky's colour, lighter far and darker near, the sky mirrored
+	// in it faintly (as VF2's Practice's: the stage's own floor ends long before the ring's edge)
+	void set_test_chamber(bool on) { m_test_chamber.store(on, std::memory_order_relaxed); }
+	std::atomic<bool> m_test_chamber{ false };
+	// Practice: the screen's right as a direction in the fighters' world (x, y, z), from the fight's view in the last
+	// picture drawn (its stage's first model's matrix: the view's x row; uniform in x and z, so a sign and a ratio are
+	// right whatever VF's scale), or false with none yet since tracking began. A fighter is right of the other when
+	// their places' difference along it is positive: the side the player sees, whatever the fighters' line does
+	void set_track_side(bool on) { m_track_side.store(on, std::memory_order_relaxed); if (!on) { std::lock_guard<std::mutex> lk(m_side_mx); m_view_right_n = 0; } }
+	bool view_right(float r[3]) { std::lock_guard<std::mutex> lk(m_side_mx); if (!m_view_right_n) return false; for (int k = 0; k < 3; k++) r[k] = m_view_right[k]; return true; }
+	std::atomic<bool> m_track_side{ false };
+	std::mutex m_side_mx;
+	float m_view_right[3] = { 1, 0, 0 };
+	uint64_t m_view_right_n = 0;
+	std::atomic<bool> m_practice_hud{ false };
+	// Practice's Hitboxes: the fight's camera in the last picture drawn (its full view's first stage model: the world
+	// to the view, and the view's projection), for the host to put the fighters' collision spheres on the screen. A
+	// world point (x, y, z) goes to the arcade's pixels (the frame's, widescreen's sides included) by hit_project
+	struct hit_cam_t { float mat[12]; float zoomx, zoomy, viewx, viewy, xc, yc, ext, vxx, vyy, vzz, ayyc, ayys; };
+	void set_hit_cam(bool on) { m_hit_cam_on.store(on, std::memory_order_relaxed); if (!on) { std::lock_guard<std::mutex> lk(m_side_mx); m_hit_cam_n = 0; } }
+	bool hit_cam(hit_cam_t &c) { std::lock_guard<std::mutex> lk(m_side_mx); if (!m_hit_cam_n) return false; c = m_hit_cam; return true; }
+	static bool hit_project(const hit_cam_t &c, const float w[3], float &sx, float &sy, float &z)
+	{
+		const float *t = c.mat;
+		const float xx = t[0] * w[0] + t[3] * w[1] + t[6] * w[2] + t[9] + c.vxx;
+		const float y = t[1] * w[0] + t[4] * w[1] + t[7] * w[2] + t[10] + c.vyy;
+		const float zz = t[2] * w[0] + t[5] * w[1] + t[8] * w[2] + t[11] + c.vzz;
+		const float x = c.ayyc * xx - c.ayys * zz;
+		z = c.ayys * xx + c.ayyc * zz;
+		if (z < 0.05f) return false;
+		sx = c.xc + (x / z) * c.zoomx + c.viewx + c.ext;
+		sy = c.yc - ((y / z) * c.zoomy + c.viewy);
+		return true;
+	}
+	std::atomic<bool> m_hit_cam_on{ false };
+	hit_cam_t m_hit_cam{};
+	uint64_t m_hit_cam_n = 0;
+	bool m_hit_cam_taken = false;   // (this picture's taken already)
+	void practice_hud(std::vector<std::pair<uint32_t, uint16_t>> &undo);
 	// Where a player's flag goes in the last picture drawn (its two cells, 16 x 16 arcade pixels: x from the frame's
 	// left edge, widescreen's sides included; y from its top), false when it isn't on screen (no fight's HUD)
 	bool hud_flag_at(int pl, int &x, int &y) const { if (pl < 0 || pl > 1 || m_hud_flag_x[pl] < 0) return false; x = m_hud_flag_x[pl]; y = m_hud_flag_y[pl]; return true; }
@@ -697,6 +742,9 @@ public:
 	// Sound: the board runs alongside when enabled; its output (stereo, m1audio::OUT_RATE)
 	// collects here until the host takes it.
 	void enable_sound();
+	// Practice: the fight's music started again (its last ae 10 nn command to the sound board, sent again): a song
+	// stops by itself after about 5.5 minutes with no new command (by its timing, likely a 16-bit count of a 200 Hz tick), longer than a round lasts
+	bool replay_music();
 	void set_volumes(float music, float effects);   // music / effects and voices, 1 = as the cabinet
 	std::vector<int16_t> m_audio_out;
 
@@ -1024,6 +1072,17 @@ private:
 	float m_fc_view[12] = {};          // F: the game's view space to the free camera's (3x3 by rows, then the move)
 	float m_fc_sky_dx = 0, m_fc_sky_dy = 0;   // the sky moved by the turn from the game's camera (arcade pixels)
 	void free_cam_frame();             // the anchor in the list to be drawn, F from it
+	// Practice's Unlimited ring (set_test_chamber): the picture about to be drawn's ground horizon (chamber_frame, from
+	// the stage's first model in the fight's full view), the stage's 3D then left out and a floor drawn in the backdrop
+	// from that row down (chamber_floor)
+	bool m_chamber_now = false;
+	float m_chamber_hy = 0;            // (arcade rows from the top)
+	float m_chamber_kept[3] = { 0x90, 0x90, 0x98 };   // (the sky's colour, eased)
+	bool m_chamber_fresh = true;       // (no floor drawn since the chamber went on: the sky's colour taken at once)
+	bitmap_rgb32 m_floor;              // (drawn in parts: the floor, KEY over the horizon)
+	uint64_t m_floor_gen = 0;
+	void chamber_frame();
+	void chamber_floor(bitmap_rgb32 &bitmap);
 	void free_cam_point(point_t *p) const
 	{
 		const float *F = m_fc_view, x = p->x, y = p->y, z = p->z;
@@ -1046,6 +1105,7 @@ private:
 	int m_uart_txbuf = -1, m_uart_shift = -1, m_uart_rx = -1;
 	int m_uart_shift_left = 0, m_uart_rx_left = 0;
 	std::unique_ptr<class m1audio> m_audio;
+	uint8_t m_snd_last[3]{}; int m_music = -1;   // (the last bytes sent the sound board; the last song started)
 	void uart_write(uint8_t v);
 	uint8_t uart_status();
 	uint8_t uart_read();

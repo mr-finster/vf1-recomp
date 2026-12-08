@@ -200,6 +200,11 @@ bool model1::render_smooth(double now, bool shown)
 		// came two later
 		const double span = b.frame - a.frame, behind = std::max(span, 2.0);
 		alpha = std::clamp((now - behind - a.frame) / span, 0.0, 1.0);
+		// (a list after a still picture, over 4 frames since the last: shown as it is, not blended in over that
+		// time: on Practice's select, where the 3D changes only as a cursor moves (12 frames apart, the first
+		// heads 211 after the last list), each new head grew out of the last over that time, and the first
+		// took 3.5 s to come in)
+		if (span > 4) alpha = 1;
 	}
 	m_alpha = float(alpha);
 	if (!m_redrawing) m_last_alpha = m_alpha;
