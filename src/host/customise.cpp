@@ -164,6 +164,7 @@ void steered() { if (!easing_reset) easing = false; }   // (the player's own mov
 SDL_FRect cam_box{};
 bool dragging = false;
 bool held_j = false, held_l = false, held_i = false, held_k = false, held_u = false, held_m = false;
+bool held_a = false, held_d = false, held_w = false, held_s = false;   // (W/A/S/D: the same as I/J/K/L)
 
 // Trying on: the tile under the cursor is shown on the fighter once the cursor has rested on it a moment (a sweep across
 // the list starts nothing); A keeps it, leaving it goes back to the look kept
@@ -178,10 +179,10 @@ int list_row = -1;   // (the list open: its row; -1 the rows)
 void steer(float dt)
 {
 	float turn = 0, zoom = 0, rise = 0;
-	if (held_j) turn -= 1;
-	if (held_l) turn += 1;
-	if (held_i) zoom -= 1;
-	if (held_k) zoom += 1;
+	if (held_j || held_a) turn -= 1;
+	if (held_l || held_d) turn += 1;
+	if (held_i || held_w) zoom -= 1;
+	if (held_k || held_s) zoom += 1;
 	if (held_u) rise += 1;
 	if (held_m) rise -= 1;
 	int n = 0;
@@ -1064,14 +1065,19 @@ menu_page page(Host &h)
 			if (in_box(e.wheel.mouse_x, e.wheel.mouse_y)) { steered(); cam.dist -= e.wheel.y * 0.25f; cam.clamp(); return true; }
 			break;
 		case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: {
-			bool *k = e.key.scancode == SDL_SCANCODE_J ? &held_j : e.key.scancode == SDL_SCANCODE_L ? &held_l
-			        : e.key.scancode == SDL_SCANCODE_I ? &held_i : e.key.scancode == SDL_SCANCODE_K ? &held_k
-			        : e.key.scancode == SDL_SCANCODE_U ? &held_u : e.key.scancode == SDL_SCANCODE_M ? &held_m : nullptr;
+			// (W/A/S/D as VF4's: A and D turn as J and L, W and S zoom as I and K; each its own flag, so letting go of
+			// one of a pair still held by the other key keeps the camera moving)
+			const SDL_Scancode sc = e.key.scancode;
+			bool *k = sc == SDL_SCANCODE_J ? &held_j : sc == SDL_SCANCODE_L ? &held_l
+			        : sc == SDL_SCANCODE_I ? &held_i : sc == SDL_SCANCODE_K ? &held_k
+			        : sc == SDL_SCANCODE_U ? &held_u : sc == SDL_SCANCODE_M ? &held_m
+			        : sc == SDL_SCANCODE_A ? &held_a : sc == SDL_SCANCODE_D ? &held_d
+			        : sc == SDL_SCANCODE_W ? &held_w : sc == SDL_SCANCODE_S ? &held_s : nullptr;
 			if (k) { *k = e.type == SDL_EVENT_KEY_DOWN; return true; }
 			break;
 		}
 		case SDL_EVENT_WINDOW_FOCUS_LOST:   // (a key let go in another window never comes here: none held now)
-			held_j = held_l = held_i = held_k = held_u = held_m = false;
+			held_j = held_l = held_i = held_k = held_u = held_m = held_a = held_d = held_w = held_s = false;
 			dragging = false;
 			return false;
 		default: break;
@@ -1215,7 +1221,7 @@ menu_page page(Host &h)
 		}
 		r += "<div class=\"cu-shade\"></div><div class=\"cu-shade low\"></div>";
 		r += "<div class=\"cu-camhints\">" + (pad ? hint("RS", tr::HINT_ROTATE) + hint("LT/RT", tr::HINT_ZOOM) + hint("R3", tr::HINT_RESET, "home")
-		                                       : hint("J/L", tr::HINT_ROTATE) + hint("I/K", tr::HINT_ZOOM) + hint("U/M", tr::HINT_PAN) + hint("Home", tr::HINT_RESET, "home")) + "</div>";
+		                                       : hint("A/D", tr::HINT_ROTATE) + hint("W/S", tr::HINT_ZOOM) + hint("U/M", tr::HINT_PAN) + hint("Home", tr::HINT_RESET, "home")) + "</div>";
 		r += "<div class=\"cu-title\">" + E(tr::G_CUSTOMISE) + "</div>";
 		// the fighter: LB, an arrow, the name, an arrow, RB
 		r += "<div class=\"cu-fighter\">";
@@ -1677,7 +1683,7 @@ menu_page page(Host &h)
 	cam_goal = cam, cam_shown = shown, cam_middle = middle;   // (that view the goal: worked out again as the box's real size comes)
 	cam_last = 0;
 	dragging = false;
-	held_j = held_l = held_i = held_k = held_u = held_m = false;
+	held_j = held_l = held_i = held_k = held_u = held_m = held_a = held_d = held_w = held_s = false;
 	return p;
 }
 
