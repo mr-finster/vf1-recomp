@@ -2585,10 +2585,16 @@ void model1::chamber_frame()
 					m_view_right[0] = mat[0]; m_view_right[1] = mat[3]; m_view_right[2] = mat[6];
 					m_view_right_n++;
 				}
-				if (!chamber || m_fc_live) return;
+				// (the free camera: the game's own picture, as ever; the smooth camera's ease, live without it: the horizon
+				// of the view eased to, its F turning the ground's up as it turns the points)
+				if (!chamber || (m_fc_live && m_fc_on)) return;
 				float N[3] = { mat[3], mat[4], mat[5] };
 				const float nx = v->ayyc * N[0] - v->ayys * N[2], nz = v->ayys * N[0] + v->ayyc * N[2];
 				N[0] = nx; N[2] = nz;
+				if (m_fc_live) {
+					const float *F = m_fc_view, x = N[0], y = N[1], z = N[2];
+					N[0] = F[0] * x + F[1] * y + F[2] * z; N[1] = F[3] * x + F[4] * y + F[5] * z; N[2] = F[6] * x + F[7] * y + F[8] * z;
+				}
 				if (N[1] < 0) for (float &c : N) c = -c;
 				const float len = std::sqrt(N[0] * N[0] + N[1] * N[1] + N[2] * N[2]);
 				if (len < 1e-6f || zoomy <= 0) return;
