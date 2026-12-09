@@ -193,7 +193,7 @@ public:
 			if (m_pre.tex && m_pre.gen == im.gen && t.gen != im.gen && m_pre.rows >= im.h && m_pre.w == im.w && m_pre.h == im.h) {
 				std::swap(t.tex, m_pre.tex);
 				const int ow = t.w, oh = t.h;
-				t.w = im.w; t.h = im.h; t.gen = im.gen;
+				t.w = im.w; t.h = im.h; t.gen = im.gen; t.px = im.px;
 				m_pre.w = ow; m_pre.h = oh; m_pre.gen = ~0ull; m_pre.rows = 0;
 				if (!m_pre.tex) m_pre = {};
 				continue;
@@ -217,10 +217,11 @@ public:
 						uploaded += uint64_t(r.w) * r.h;
 						SDL_UpdateTexture(t.tex, &r, im.px + size_t(c.y0) * im.stride + c.x0, int(im.stride * 4));
 					}
-			} else if (fresh || t.gen != im.gen) {
+			} else if (fresh || t.gen != im.gen || t.px != im.px) {
 				SDL_UpdateTexture(t.tex, nullptr, im.px, int(im.stride * 4));
 				uploaded += uint64_t(im.w) * im.h;
 				t.gen = im.gen;
+				t.px = im.px;
 			}
 		}
 		SDL_Texture *before = SDL_GetRenderTarget(m_ren);
@@ -393,7 +394,7 @@ public:
 
 private:
 	std::vector<uint32_t> m_first_3d;
-	struct part { SDL_Texture *tex = nullptr; int w = 0, h = 0; uint64_t gen = ~0ull; };
+	struct part { SDL_Texture *tex = nullptr; int w = 0, h = 0; uint64_t gen = ~0ull; const uint32_t *px = nullptr; };
 	struct pre_part { SDL_Texture *tex = nullptr; int w = 0, h = 0, rows = 0; uint64_t gen = ~0ull; } m_pre;
 	SDL_Renderer *m_ren = nullptr;
 	SDL_Texture *m_target = nullptr;
