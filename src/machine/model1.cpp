@@ -3911,8 +3911,12 @@ model1::layer_cache &model1::cached_layer(int layer, int flags)
 		for (int y = 0; y < SCREEN_H; y++) {
 			const uint32_t *r = &c.px.pix(y);
 			int a = 0, b = tw;
+			// (eight at a time first: an empty row was a compare and a branch a pixel)
+			auto empty8 = [&](const uint32_t *q) { uint32_t o = 0; for (int k = 0; k < 8; k++) o |= q[k] ^ KEY; return o == 0; };
+			while (a + 8 <= tw && empty8(r + a)) a += 8;
 			while (a < tw && r[a] == KEY) a++;
 			if (a == tw) continue;
+			while (b - 8 >= a && empty8(r + b - 8)) b -= 8;
 			while (b > a && r[b - 1] == KEY) b--;
 			c.x0[y] = int16_t(a); c.x1[y] = int16_t(b);
 		}
