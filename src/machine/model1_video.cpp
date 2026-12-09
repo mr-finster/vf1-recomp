@@ -717,12 +717,68 @@ int model1::quad_t::compare(const model1::quad_t* other) const
 
 void model1::sort_quads() const
 {
+	static const bool timed = getenv("VF_TIME_QUAD_SORT") != nullptr;   // (tests: its time, now and then)
+	struct timer {
+		bool on; uint64_t t0;
+		~timer()
+		{
+			if (!on) return;
+			static uint64_t ns = 0, n = 0;
+			ns += trace_ns() - t0;
+			if (++n % 1000 == 0) fprintf(stderr, "quad sort: %.1f us a list (%llu lists)\n", ns / 1e3 / double(n), (unsigned long long)n);
+		}
+	} tm{ timed, timed ? trace_ns() : 0 };
 	const int count = m_quadpt - &m_quaddb[0];
 	for (int i = 0; i < count; i++)
 	{
 		m_quadind[i] = &m_quaddb[i];
 	}
-	qsort(&m_quadind[0], count, sizeof(model1::quad_t*), comp_quads);
+	// (the order comp_quads gives, the farthest first and ties in list order, in three radix passes of 11 bits over
+	// the depths' bits, as VF4's sort_by_zkey: qsort's calls through comp_quads cost several times as much. -0 and +0,
+	// equal to it, one key here. A NaN depth, which compares equal to everything, leaves the order qsort's)
+	static const bool old_sort = getenv("VF_QSORT_QUADS") != nullptr;   // (tests: qsort, as before)
+	struct keyed { uint32_t k; quad_t *q; };
+	static thread_local std::vector<keyed> a, b;
+	a.resize(size_t(count));
+	b.resize(size_t(count));
+	bool nan = old_sort;
+	for (int i = 0; i < count && !nan; i++) {
+		uint32_t u;
+		memcpy(&u, &m_quaddb[i].z, 4);
+		if ((u & 0x7fffffffu) > 0x7f800000u) nan = true;
+		if ((u & 0x7fffffffu) == 0) u = 0;
+		u = (u & 0x80000000u) ? ~u : u | 0x80000000u;   // (ascending as the floats)
+		a[size_t(i)] = { ~u, &m_quaddb[i] };   // (descending: the farthest first)
+	}
+	if (nan || count < 2) {
+		qsort(&m_quadind[0], count, sizeof(model1::quad_t*), comp_quads);
+		return;
+	}
+	uint32_t cnt[3][2048] = {};
+	for (int i = 0; i < count; i++) {
+		const uint32_t k = a[size_t(i)].k;
+		cnt[0][k & 2047]++; cnt[1][(k >> 11) & 2047]++; cnt[2][k >> 22]++;
+	}
+	keyed *src = a.data(), *dst = b.data();
+	for (int p = 0; p < 3; p++) {
+		const int sh = p * 11;
+		uint32_t *c = cnt[p];
+		if (c[(src[0].k >> sh) & 2047] == uint32_t(count)) continue;   // (one bucket: nothing moves)
+		uint32_t sum = 0;
+		for (int k = 0; k < 2048; k++) { const uint32_t x = c[k]; c[k] = sum; sum += x; }
+		for (int i = 0; i < count; i++) dst[c[(src[i].k >> sh) & 2047]++] = src[i];
+		std::swap(src, dst);
+	}
+	for (int i = 0; i < count; i++) m_quadind[i] = src[i].q;
+	if (static const bool check = getenv("VF_CHECK_QUAD_SORT") != nullptr; check) {   // (tests: the same order as qsort's)
+		std::vector<quad_t *> q(static_cast<size_t>(count));
+		for (int i = 0; i < count; i++) q[size_t(i)] = &m_quaddb[i];
+		qsort(q.data(), count, sizeof(model1::quad_t*), comp_quads);
+		static uint64_t lists = 0, wrong = 0;
+		lists++;
+		if (!std::equal(q.begin(), q.end(), &m_quadind[0])) wrong++;
+		if (lists % 500 == 0 || (wrong && wrong < 5)) fprintf(stderr, "quad sort check: %llu lists, %llu differ (this one %d quads)\n", (unsigned long long)lists, (unsigned long long)wrong, count);
+	}
 }
 
 void model1::unsort_quads() const
