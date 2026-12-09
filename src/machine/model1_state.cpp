@@ -196,7 +196,7 @@ template <class IO> void model1::state(IO &io)
 			m_custom_base.clear();
 			m_custom_id.clear();
 			m_custom_colour.clear();
-			for (int pl = 0; pl < 2; pl++) { m_custom_fighter[pl] = 0; m_custom_from[pl] = 0; m_custom_picked[pl] = false; m_custom_worn[pl] = Look{}; }
+			for (int pl = 0; pl < 2; pl++) { m_custom_fighter[pl] = 0; m_custom_from[pl] = 0; m_custom_picked[pl] = false; m_custom_worn[pl] = model1::Look(); }
 		}
 	}
 

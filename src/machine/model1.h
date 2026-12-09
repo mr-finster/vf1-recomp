@@ -699,17 +699,24 @@ public:
 	// Practice's Hitboxes: the fight's camera in the last picture drawn (its full view's first stage model: the world
 	// to the view, and the view's projection), for the host to put the fighters' collision spheres on the screen. A
 	// world point (x, y, z) goes to the arcade's pixels (the frame's, widescreen's sides included) by hit_project
-	struct hit_cam_t { float mat[12]; float zoomx, zoomy, viewx, viewy, xc, yc, ext, vxx, vyy, vzz, ayyc, ayys; };
+	// (eased: the smooth camera's ease was on, its view F, free_cam_point's, after the game's view as the picture had it)
+	struct hit_cam_t { float mat[12]; float zoomx, zoomy, viewx, viewy, xc, yc, ext, vxx, vyy, vzz, ayyc, ayys; bool eased = false; float F[12] = {}; };
 	void set_hit_cam(bool on) { m_hit_cam_on.store(on, std::memory_order_relaxed); if (!on) { std::lock_guard<std::mutex> lk(m_side_mx); m_hit_cam_n = 0; } }
 	bool hit_cam(hit_cam_t &c) { std::lock_guard<std::mutex> lk(m_side_mx); if (!m_hit_cam_n) return false; c = m_hit_cam; return true; }
 	static bool hit_project(const hit_cam_t &c, const float w[3], float &sx, float &sy, float &z)
 	{
 		const float *t = c.mat;
 		const float xx = t[0] * w[0] + t[3] * w[1] + t[6] * w[2] + t[9] + c.vxx;
-		const float y = t[1] * w[0] + t[4] * w[1] + t[7] * w[2] + t[10] + c.vyy;
+		const float y0 = t[1] * w[0] + t[4] * w[1] + t[7] * w[2] + t[10] + c.vyy;
 		const float zz = t[2] * w[0] + t[5] * w[1] + t[8] * w[2] + t[11] + c.vzz;
-		const float x = c.ayyc * xx - c.ayys * zz;
+		float x = c.ayyc * xx - c.ayys * zz, y = y0;
 		z = c.ayys * xx + c.ayyc * zz;
+		if (c.eased) {
+			const float *F = c.F, px = x, py = y, pz = z;
+			x = F[0] * px + F[1] * py + F[2] * pz + F[9];
+			y = F[3] * px + F[4] * py + F[5] * pz + F[10];
+			z = F[6] * px + F[7] * py + F[8] * pz + F[11];
+		}
 		if (z < 0.05f) return false;
 		sx = c.xc + (x / z) * c.zoomx + c.viewx + c.ext;
 		sy = c.yc - ((y / z) * c.zoomy + c.viewy);

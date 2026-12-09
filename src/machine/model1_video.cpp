@@ -2880,8 +2880,8 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 					} else
 						push_object(readi(list_offset + 2), readi(list_offset + 4), readi(list_offset + 6), old_z);
 					// (Practice's Hitboxes: the fight's camera, from its full view's first stage model, drawn at the world's
-					// origin: its matrix is the world to the view. Not the free camera's)
-					if (!m_hit_cam_taken && m_fc_vp_full && !m_fc_live && stage_model(readi(list_offset + 4) & 0x7fffff) && m_hit_cam_on.load(std::memory_order_relaxed)) {
+					// origin: its matrix is the world to the view. Not the free camera's; the smooth camera's ease's, as drawn)
+					if (!m_hit_cam_taken && m_fc_vp_full && !(m_fc_live && m_fc_on) && stage_model(readi(list_offset + 4) & 0x7fffff) && m_hit_cam_on.load(std::memory_order_relaxed)) {
 						m_hit_cam_taken = true;
 						const view_t *v = m_view.get();
 						hit_cam_t c;
@@ -2895,6 +2895,8 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 						}
 						c.zoomx = v->zoomx; c.zoomy = v->zoomy; c.viewx = v->viewx; c.viewy = v->viewy; c.xc = float(v->xc); c.yc = float(v->yc);
 						c.ext = v->ext; c.vxx = v->vxx; c.vyy = v->vyy; c.vzz = v->vzz; c.ayyc = v->ayyc; c.ayys = v->ayys;
+						c.eased = m_fc_obj;
+						if (c.eased) memcpy(c.F, m_fc_view, sizeof c.F);
 						std::lock_guard<std::mutex> lk(m_side_mx);
 						m_hit_cam = c; m_hit_cam_n++;
 					}
