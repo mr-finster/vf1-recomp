@@ -4096,9 +4096,11 @@ int main(int argc, char **argv)
 	auto prac_kind = [&](int pl) { const std::string &v = cfg.practice_random[pl]; return prac_seed[pl]->typing || prac_seed[pl]->pending ? 2 : v.empty() ? 0 : v == "*" ? 1 : 2; };
 	std::function<menu_page()> prac_fighters_page;
 	auto prac_rebuild = [&](int pl, bool sub) { menu.replace(prac_fighters_page(), sub && prac_sub[pl] >= 0 ? prac_sub[pl] : prac_row[pl]); };
-	auto prac_fighter_value = [&](int pl) {
+	// (own_row false: Practice's own page, what plays: a Seed chosen with none typed yet plays as Random and says so)
+	auto prac_fighter_value = [&](int pl, bool own_row = true) {
 		static const tr::text KIND[] = { tr::C_NORMAL, tr::C_RANDOM, tr::C_SEED };
-		const int k = prac_kind(pl);
+		const std::string &v = cfg.practice_random[pl];
+		const int k = own_row ? prac_kind(pl) : v.empty() ? 0 : v == "*" ? 1 : 2;
 		return k || !pl ? std::string(KIND[k]) : std::string(practice::FIGHTER_NAME[cfg.practice_fighter]);
 	};
 	// Practice > Fighters: your fighter (Normal, Random, Seed) and the dummy's (the select's fighters, Random, Seed)
@@ -4208,8 +4210,11 @@ int main(int argc, char **argv)
 			[&] { return on_off(cfg.practice_counter_hit); },
 			[&](int) { cfg.practice_counter_hit = !cfg.practice_counter_hit; cfg_dirty = true; } });
 		p.items.push_back({ tr::PR_FIGHTERS, tr::PR_FIGHTERS_HELP,   // (yours and the dummy's: a page of their own, Practice's rows fitting whole)
-			[&] { return prac_fighter_value(0) + " / " + prac_fighter_value(1); },
-			{}, [&] { menu.push(prac_fighters_page()); } });
+			[&] { return prac_fighter_value(0, false) + " / " + prac_fighter_value(1, false); },
+			{}, [&] {
+				for (auto &st : prac_seed) st->pending = false;   // (a Seed left with none typed plays as Random: shown as Random again)
+				menu.push(prac_fighters_page());
+			} });
 		p.items.push_back({ tr::PR_STAGE, tr::PR_STAGE_HELP,
 			[&] { return cfg.practice_stage ? tr::fill(tr::PR_STAGE_OF, { { "name", practice::FIGHTER_NAME[cfg.practice_stage - 1] } }) : std::string(tr::C_RANDOM); },   // (practice_stage: 0 the game's pick, else its owner's column + 1)
 			[&](int d) { cfg.practice_stage = wrap(cfg.practice_stage + d, vf1net::STAGES + 1); cfg_dirty = true; if (prac.phase != practice_state::OFF) prac.redo = true; } });
