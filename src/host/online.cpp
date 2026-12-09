@@ -2892,6 +2892,40 @@ std::string secret_name(int k)
 }
 
 
+int seed_key(const SDL_Event &e, std::string &typed, std::string &error, const std::function<bool(const std::string &)> &ok)
+{
+	bool enter = false;
+	if (e.type == SDL_EVENT_KEY_DOWN) {
+		const SDL_Scancode sc = e.key.scancode;
+		SDL_Keycode k = e.key.key;   // (the letter on the key, the keyboard's layout: AZERTY's A is the scancode's Q)
+		if (k == SDLK_UNKNOWN && sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z) k = SDLK_A + (sc - SDL_SCANCODE_A);   // (none given: by its place)
+		if (k >= SDLK_A && k <= SDLK_Z) { if (typed.size() < 12) typed += char('A' + (k - SDLK_A)); }
+		else if (sc == SDL_SCANCODE_BACKSPACE) { if (!typed.empty()) typed.pop_back(); }
+		else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) enter = true;
+		else return 0;
+	} else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+		std::string &t = typed;
+		auto turn = [&](int d) { if (t.empty()) t.push_back('A'); else t.back() = char('A' + ((t.back() - 'A' + d) % 26 + 26) % 26); };
+		switch (e.gbutton.button) {
+		case SDL_GAMEPAD_BUTTON_EAST: return 2;
+		case SDL_GAMEPAD_BUTTON_SOUTH: enter = true; break;
+		case SDL_GAMEPAD_BUTTON_DPAD_UP: turn(+1); break;
+		case SDL_GAMEPAD_BUTTON_DPAD_DOWN: turn(-1); break;
+		case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: if (t.size() < 12) t.push_back(t.empty() ? 'A' : t.back()); break;
+		case SDL_GAMEPAD_BUTTON_DPAD_LEFT: if (!t.empty()) t.pop_back(); break;
+		default: return 0;
+		}
+	} else
+		return 0;
+	error.clear();
+	if (enter) {
+		if (typed.empty()) error = tr::C_SEED_EMPTY;
+		else if (!ok(typed)) error = tr::fill(tr::C_SEED_UNKNOWN, { { "seed", typed } });
+		else return 3;
+	}
+	return 1;
+}
+
 namespace {
 
 // COPY CODE's "Copied": shown for a few seconds whatever makes the page again meanwhile (a room's page is made again as
@@ -3220,43 +3254,17 @@ void fighter_rows(Online &o, OnlineSettings &s, game_menu &menu, std::function<v
 	auto entry = std::make_shared<std::function<bool(const SDL_Event &)>>();
 	*entry = [&s, &menu, changed, rebuild](const SDL_Event &e) {
 		SeedTyping &st = seed_typing();
-		bool enter = false;
-		if (e.type == SDL_EVENT_KEY_DOWN) {
-			const SDL_Scancode sc = e.key.scancode;
-			SDL_Keycode k = e.key.key;   // (the letter on the key, the keyboard's layout)
-			if (k == SDLK_UNKNOWN && sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z) k = SDLK_A + (sc - SDL_SCANCODE_A);
-			if (k >= SDLK_A && k <= SDLK_Z) { if (st.typed.size() < 12) st.typed += char('A' + (k - SDLK_A)); }
-			else if (sc == SDL_SCANCODE_BACKSPACE) { if (!st.typed.empty()) st.typed.pop_back(); }
-			else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) enter = true;
-			else return false;
-		} else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-			std::string &t = st.typed;
-			auto turn = [&](int d) { if (t.empty()) t.push_back('A'); else t.back() = char('A' + ((t.back() - 'A' + d) % 26 + 26) % 26); };
-			switch (e.gbutton.button) {
-			case SDL_GAMEPAD_BUTTON_EAST: st.typing = false; st.error.clear(); rebuild(true); return true;   // (B: as it was)
-			case SDL_GAMEPAD_BUTTON_SOUTH: enter = true; break;
-			case SDL_GAMEPAD_BUTTON_DPAD_UP: turn(+1); break;
-			case SDL_GAMEPAD_BUTTON_DPAD_DOWN: turn(-1); break;
-			case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: if (t.size() < 12) t.push_back(t.empty() ? 'A' : t.back()); break;
-			case SDL_GAMEPAD_BUTTON_DPAD_LEFT: if (!t.empty()) t.pop_back(); break;
-			default: return false;
-			}
-		} else
-			return false;
-		st.error.clear();
-		if (enter) {
-			if (st.typed.empty()) st.error = tr::C_SEED_EMPTY;
-			else if (s.seed_ok && !s.seed_ok(st.typed)) st.error = tr::fill(tr::C_SEED_UNKNOWN, { { "seed", st.typed } });
-			else {
-				s.fighter = s.seed_name = st.typed;
-				st.typing = st.pending = false;
-				changed();
-				rebuild(true);
-				return true;
-			}
+		switch (seed_key(e, st.typed, st.error, [&s](const std::string &n) { return !s.seed_ok || s.seed_ok(n); })) {
+		case 0: return false;
+		case 2: st.typing = false; st.error.clear(); rebuild(true); return true;   // (B: as it was)
+		case 3:
+			s.fighter = s.seed_name = st.typed;
+			st.typing = st.pending = false;
+			changed();
+			rebuild(true);
+			return true;
+		default: menu.refresh(); return false;
 		}
-		menu.refresh();
-		return false;
 	};
 	menu_item it{ tr::C_SEED, tr::C_SEED_HELP,
 		[&s] { const SeedTyping &t = seed_typing(); return t.typing ? t.typed + "_" : t.pending ? std::string(tr::C_SEED_PENDING) : s.fighter; },

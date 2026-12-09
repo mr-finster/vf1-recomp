@@ -170,6 +170,13 @@ public:
 	bool set_random_player(int pl, const std::string &setting);
 	void set_random_player_seed(int pl, uint32_t seed) { if (pl >= 0 && pl < 2 && seed >= 1 && seed <= RANDOM_SEEDS) { m_player_mode[pl] = 2; m_player_seed[pl] = seed; } }   // (netplay: a named fighter by its seed)
 	const std::map<std::string, uint32_t> &random_fighter_names();   // (every name, its seed; made once)
+	// (the name of the random fighter a player picked, its Akira record's (random_fighter_picks), "" none: Practice's
+	// Random says the seed it rolled with it. Read only: nothing of the board's changes)
+	std::string random_name_of(int pl) const {
+		const uint32_t r = m_akira_held[pl & 1];
+		const auto it = r ? m_random_names.find(r) : m_random_names.end();
+		return it == m_random_names.end() ? std::string() : it->second;
+	}
 	// The strands' lookup (an instruction of the game's) to our list, and the special commands'
 	// lookup to ours by record, for Random fighter: before the code is recompiled (true: it changed)
 	void strand_log();   // TESTONLY

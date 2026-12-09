@@ -645,6 +645,12 @@ std::string clean_address(const std::string &s);
 // A secret character's name (model1::UNUSED_CHARACTERS[k]) in the language on: the name as the game has it, what's said
 // of it in brackets translated ("Takeru (early Akira)")
 std::string secret_name(int k);
+// A key or a pad's button while a seed is typed in its row (Cheats' fighters, Online's Your fighter, Practice's
+// fighters: one way of typing for all): letters (the keyboard's layout), Backspace, Enter; a pad's Up / Down the
+// letter, Right the next, Left delete, A Enter, B cancel. ok: whether a fighter has the seed. 0 not a seed's key, 1
+// taken (typed changed, or a mistake put in error: the menu refreshed by the caller), 2 cancelled (B), 3 Enter with a
+// seed a fighter has (typed)
+int seed_key(const SDL_Event &e, std::string &typed, std::string &error, const std::function<bool(const std::string &)> &ok);
 // A name typed (or picked with a pad, as Your name is), at most max of a name's letters: save is given it on Enter or
 // OK, and closes the page with true (false: problem said under it)
 menu_page text_page(game_menu &menu, const std::string &title, const std::string &sub, const std::string &initial, size_t max,
