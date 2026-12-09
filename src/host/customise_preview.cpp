@@ -23,6 +23,7 @@ constexpr int SELECT = 7, FIGHT = 9, ROUND_START = 900;
 constexpr int GAVE_UP = 900;          // (frames from the pick with no round: not this game's way)
 constexpr double FRAME_HZ = 57.524;   // (the board's: model1.h)
 constexpr float PI = 3.14159265f;
+constexpr double STILL_REACH = 0.3;   // (the fighter further than this from their place at the round's start, VF4's units: the camera's taken again)
 constexpr double MIDDLE = 0.85;       // (the point looked at: a fighter's whole body's middle, up from their floor, VF4's units)
 constexpr int DEMO_REST = 50;         // (a demonstration's rest after its inputs, before it starts again)
 // (a demonstration's view: a throw's from the fighter's left, a little in front, looking down a little; the box round
@@ -105,6 +106,7 @@ struct Preview::Impl
 	std::atomic<bool> demo_on{ false }, demo_side{ false };   // (a demonstration running; side: a throw's, from the side, both fighters framed)
 	double fwd[2] = { 0, 1 };   // (the camera keeps the fighter's forward as the round started)
 	bool fwd_known = false;
+	double still_at[3] = { 0, 0, 0 };   // (and the fighter's place as it started: looked at while no demonstration plays)
 	// (a demonstration's framing: the box round the fighters' models seen this run and in the runs before (the world's,
 	// lo and hi), the camera's point and distance eased toward the box's fit; snap: the first picture's taken at once)
 	struct Box { double lo[3] = { 1e30, 1e30, 1e30 }, hi[3] = { -1e30, -1e30, -1e30 }; bool any = false;
@@ -235,13 +237,19 @@ struct Preview::Impl
 		const double *at = sc.pl[a_pl], *other = sc.pl[b_pl];
 		double fx = other[0] - at[0], fz = other[2] - at[2];
 		const double apart = std::sqrt(fx * fx + fz * fz);
-		if (demo_on && fwd_known) fx = fwd[0], fz = fwd[1];   // (a demonstration's: the forward it began with, the two close or crossed)
+		// (the forward and the place looked at as the round started, kept: the models' middles sway with the stance's
+		// breathing, each picture's, and the camera went with them, the stage behind it moving to and fro (the owner); VF4's
+		// looks at the fighter's own place, which stands still. Taken again if the fighter's moved off it)
+		const double off = std::sqrt((at[0] - still_at[0]) * (at[0] - still_at[0]) + (at[2] - still_at[2]) * (at[2] - still_at[2]));
+		if (fwd_known && (demo_on || off < STILL_REACH * units)) fx = fwd[0], fz = fwd[1];   // (a demonstration's: the forward it began with, the two close or crossed)
 		else {
 			if (apart < 1e-3) return;
 			fx /= apart, fz /= apart;
 			fwd[0] = fx, fwd[1] = fz, fwd_known = true;
+			still_at[0] = at[0], still_at[1] = at[1], still_at[2] = at[2];
 		}
 		if (!units_known) { units = float(apart / 2); units_known = true; }   // (VF4's fighters start 2 apart)
+		if (!demo_on) at = still_at;
 		// The fighter's own frame, measured: forward toward the other (every fighter faces them at a round's start), and
 		// beside it their right as the picture shows it ((fz, -fx) in the stage's world; the other way if the game drew
 		// that world mirrored, its axes left-handed: free_cam_mirrored, never so on its eight stages). VF1's fighters
