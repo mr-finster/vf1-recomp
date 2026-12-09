@@ -314,13 +314,27 @@ private:
 				uint16_t m = *mask1++;
 				if (win) m = ~m;
 				int llx1 = llx >= 128 ? 128 : llx;
-				for (int x = cur_x; x < llx1; x++) {
-					if ((*srct == tpri || (fl & DRAW_OPAQUE)) && !(m & (0x8000 >> (x >> 3)))) {
-						*dst = m_pens[*src & 0x1fff];
-						if (crd) *crd = uint32_t(l) << 18 | uint32_t(src - pix[l].data());
+				if (crd)
+					for (int x = cur_x; x < llx1; x++) {
+						if ((*srct == tpri || (fl & DRAW_OPAQUE)) && !(m & (0x8000 >> (x >> 3)))) {
+							*dst = m_pens[*src & 0x1fff];
+							*crd = uint32_t(l) << 18 | uint32_t(src - pix[l].data());
+						}
+						src++; srct++; dst++; crd++;
 					}
-					src++; srct++; dst++;
-					if (crd) crd++;
+				else if (cur_x < llx1) {
+					// (no places noted, the common case: by index from the group's start, the 128 pixels' window
+					// mask read once (none masked, or all), a transparent pixel passed over at once)
+					const int n = llx1 - cur_x;
+					const uint32_t *pens = m_pens;
+					const bool opaque = fl & DRAW_OPAQUE;
+					if (m != 0xffff)
+						for (int k = 0; k < n; k++) {
+							if (!opaque && srct[k] != tpri) continue;
+							if (m && (m & (0x8000 >> ((cur_x + k) >> 3)))) continue;
+							dst[k] = pens[src[k] & 0x1fff];
+						}
+					src += n; srct += n; dst += n;
 				}
 				llx -= 128;
 				cur_x = 0;
