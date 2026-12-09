@@ -271,15 +271,27 @@ private:
 	{
 		uint8_t want = uint8_t(tpri | 0x10);
 		// c is in arcade pixels (0..495); the destination is offset by m_ox
-		const int x0 = std::max({c.min_x, 0, -m_ox}), x1 = std::min({c.max_x, 495, bm.width() - 1 - m_ox});
-		for (int y = std::max(c.min_y, 0); y <= std::min({c.max_y, 383, bm.height() - 1}); y++)
+		const int ox = m_ox, bw = bm.width();
+		const int x0 = std::max({c.min_x, 0, -ox}), x1 = std::min({c.max_x, 495, bw - 1 - ox});
+		// (each row's places held in locals: a pixel written through a uint32_t pointer could be any int's, so
+		// read through members they were all fetched again for every pixel)
+		const uint8_t *fm = flags[l].data();
+		const uint16_t *pm = pix[l].data();
+		const uint32_t *pens = m_pens;
+		uint32_t *coord = m_coord;
+		const bool opaque = fl & DRAW_OPAQUE;
+		for (int y = std::max(c.min_y, 0); y <= std::min({c.max_y, 383, bm.height() - 1}); y++) {
+			const size_t row = size_t((y + scrolly) & 511) * 512;
+			uint32_t *d = &bm.pix(y, ox);
+			uint32_t *cd = coord ? coord + size_t(y) * bw + ox : nullptr;
 			for (int x = x0; x <= x1; x++) {
-				size_t i = size_t((y + scrolly) & 511) * 512 + ((x + scrollx) & 511);
-				if (flags[l][i] == want || (fl & DRAW_OPAQUE)) {
-					bm.pix(y, x + m_ox) = m_pens[pix[l][i] & 0x1fff];
-					if (m_coord) m_coord[size_t(y) * bm.width() + x + m_ox] = uint32_t(l) << 18 | uint32_t(i);
+				const size_t i = row + ((x + scrollx) & 511);
+				if (opaque || fm[i] == want) {
+					d[x] = pens[pm[i] & 0x1fff];
+					if (cd) cd[x] = uint32_t(l) << 18 | uint32_t(i);
 				}
 			}
+		}
 	}
 
 	void draw_rect(int l, bitmap_rgb32 &dm, const uint16_t *mask, uint16_t tpri, int fl, int win,
