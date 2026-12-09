@@ -4034,13 +4034,16 @@ void model1::draw_tiles(bitmap_rgb32 &bitmap, const rectangle &cliprect, int lay
 			continue;
 		}
 		const int xa = rx0 ? rx0[y] : 0, xb = rx0 ? rx1[y] : tmp->width();
+		// (the row's start and the width in locals: a pixel written through a uint32_t pointer could be the
+		// bitmap's width, so through pix() it was fetched again for every one)
+		uint32_t *const row = &bitmap.pix(y * s);
+		const size_t bw = size_t(out_w);
 		for (int x = xa; x < xb; x++) {
-			uint32_t c = src[x];
+			const uint32_t c = src[x];
 			if (c == KEY) continue;
-			for (int dy = 0; dy < s; dy++) {
-				uint32_t *d = &bitmap.pix(y * s + dy, x * s);
+			uint32_t *d = row + size_t(x) * s;
+			for (int dy = 0; dy < s; dy++, d += bw)
 				for (int dx = 0; dx < s; dx++) d[dx] = c;
-			}
 		}
 		// Widescreen: a row this layer covers from edge to edge is a curtain (the black that hides
 		// a stage change): carry each end out across its side.
