@@ -5700,6 +5700,8 @@ int main(int argc, char **argv)
 					}
 					make_texture();
 					if (glass) { SDL_DestroyTexture(glass); glass = nullptr; }
+					// (Customize's preview: its texture made again and its last picture taken again, not left blank)
+					if (preview_tex) { SDL_DestroyTexture(preview_tex); preview_tex = nullptr; preview_seq = 0; }
 				}
 				upload();
 			}
