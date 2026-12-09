@@ -1626,6 +1626,10 @@ int main(int argc, char **argv)
 	// OpenGL ES there) shows the picture and the CPU draws the 3D, as before; said as it is, not "update the driver", the
 	// 3D renderer's row says so, and the first run's render scale is 1x (the CPU's 3D at 2x is 4 times the work). (VF3's)
 	bool no_gpu_here = false;
+	bool gpu_soft_here = false;   // (and why: its only GPU one drawn on the CPU, as SDL's gpu renderer found)
+	auto gpu_name_software = [](const char *dn) {   // (gpu3d_sdlgpu.cpp's m_software)
+		return strstr(dn, "llvmpipe") || strstr(dn, "lavapipe") || strstr(dn, "softpipe") || strstr(dn, "SwiftShader") || strstr(dn, "Software") || strstr(dn, "Basic Render");
+	};
 #if VF_GPU3D_SDL
 	// The 3D on the GPU wanted (Auto or GPU): SDL's "gpu" renderer (Direct3D 12 on Windows, Vulkan on
 	// Linux and the Deck), whose device the 3D's compute shares, drawing straight into the renderer's
@@ -1683,7 +1687,24 @@ int main(int argc, char **argv)
 			SDL_ResetHint(SDL_HINT_GPU_DRIVER);
 		}
 		if (!ren) ren = SDL_CreateRenderer(win, "gpu");
-		if (!ren) {
+		// (a GPU drawn on the CPU: Mesa's llvmpipe or lavapipe, SwiftShader (vf1-recomp#51). Auto put the 3D on the CPU
+		// there and still showed every picture through software Vulkan, slow, and said to install a driver: as with no
+		// Vulkan driver instead, SDL's usual renderer (OpenGL), the CPU's 3D, 1x, said so. Not with the 3D set to GPU)
+		if (ren && cfg.renderer3d != 1) {
+			SDL_GPUDevice *gd = SDL_GetGPURendererDevice(ren);
+			const std::string dn = gd ? SDL_GetStringProperty(SDL_GetGPUDeviceProperties(gd), SDL_PROP_GPU_DEVICE_NAME_STRING, "") : "";
+			if (gpu_name_software(dn.c_str())) {
+				fprintf(stderr, "SDL's gpu renderer: on %s, a GPU drawn on the CPU: SDL's usual renderer instead, the 3D on the CPU\n", dn.c_str());
+				SDL_DestroyRenderer(ren);
+				ren = nullptr;
+				ren_vk = false;
+				no_gpu_here = gpu_soft_here = true;
+#if !defined(_WIN32) && !defined(__APPLE__)
+				on_cpu_because(tr::CPU_WHY_NO_VULKAN, tr::CPU_TODO_CHOOSE_CPU);
+#endif
+			}
+		}
+		if (!ren && !gpu_soft_here) {
 			fprintf(stderr, "SDL's gpu renderer: %s (SDL's usual renderer instead)\n", SDL_GetError());
 			// (any SDL_GPU backend here at all? None: no Vulkan driver (Direct3D 12 and Metal aside), so nothing to update or retry)
 			no_gpu_here = !SDL_GPUSupportsShaderFormats(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL, nullptr);
@@ -1694,6 +1715,9 @@ int main(int argc, char **argv)
 		}
 	}
 #endif
+	if (!ren && gpu_soft_here)   // (OpenGL by name: SDL's own order has its Vulkan renderer next, on the same software Vulkan)
+		for (const char *r : { "opengl", "opengles2" })
+			if (!ren) ren = SDL_CreateRenderer(win, r);
 	if (!ren) ren = SDL_CreateRenderer(win, nullptr);
 	if (!ren) return fail(tr::FAIL_GRAPHICS);
 	// one picture per refresh of the screen (smooth motion fills them); Display > V-Sync Off: none waited for (SDL sets it
@@ -1871,7 +1895,9 @@ int main(int argc, char **argv)
 			fprintf(stderr, "the 3D on the CPU: the last start closed while starting the GPU's (%s; a new build tries it again)\n", marker.c_str());
 			g3_next_start = g3_crashed = true;   // (the menu's choice: from the next start, the marker gone)
 		}
-		if (cfg.renderer3d != 0 && !crashed) {
+		if (gpu_soft_here) {
+			fprintf(stderr, "the 3D on the CPU: the only GPU here is drawn on the CPU\n");
+		} else if (cfg.renderer3d != 0 && !crashed) {
 			const uint64_t t0 = SDL_GetTicksNS();
 			leave_marker(marker);
 			{
