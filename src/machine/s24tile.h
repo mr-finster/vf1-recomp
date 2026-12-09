@@ -233,6 +233,9 @@ private:
 	bool m_dirty = true;                        // everything to decode
 public:
 	bool all_to_decode() const { return m_dirty || pix[0].empty(); }
+	// each map's planes' changes, counted (a layer drawn from them is the same while these, the scroll
+	// registers, its line scroll, its window mask and the tile pens are)
+	uint64_t map_gen[4] = {};
 private:
 	std::vector<uint8_t> m_entry_dirty = std::vector<uint8_t>(0x4000), m_char_dirty = std::vector<uint8_t>(0x4000);
 	bool m_entries_dirty = false, m_chars_dirty = false;
@@ -241,6 +244,7 @@ private:
 	void decode_entry(int e)
 	{
 		const int l = e >> 12, ty = (e >> 6) & 63, tx = e & 63;
+		map_gen[l]++;
 		const uint16_t val = tile_ram[e];
 		const uint32_t code = val & tile_mask, color = (val >> 7) & 0xff;
 		const uint8_t cat = (val & 0x8000) ? 1 : 0;

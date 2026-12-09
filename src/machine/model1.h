@@ -981,7 +981,12 @@ private:
 	// each layer at arcade resolution, kept for the game frame it was drawn for: smooth motion draws
 	// several pictures a frame and the tiles only change with the frame. With each row's drawn span,
 	// so the scaling skips what's empty (the HUD and text layers are mostly empty).
-	struct layer_cache { uint64_t frame = ~0ull; int flags = -1, ext = -1; bitmap_rgb32 px; std::vector<int16_t> x0, x1; uint64_t gen = 0; };
+	struct layer_cache {
+		uint64_t frame = ~0ull; int flags = -1, ext = -1; bitmap_rgb32 px; std::vector<int16_t> x0, x1; uint64_t gen = 0;
+		// what it was drawn from: its maps' changes, the tile RAM it reads (line scroll, registers, window mask) and
+		// the tile pens; the same again, it's the same picture (not drawn again)
+		uint64_t maps[2] = { ~0ull, ~0ull }; std::vector<uint16_t> ram; std::vector<uint32_t> pens;
+	};
 	// the sky layer as last drawn (once a game frame, as the others; its panorama placing every time)
 	uint64_t m_l4_frame = ~0ull; int m_l4_ext = -1; bool m_l4_coords = false; uint64_t m_l4_gen = 0;
 	// The GPU's parts (model1_gpu.cpp)

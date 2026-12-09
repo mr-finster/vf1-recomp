@@ -3872,6 +3872,35 @@ model1::layer_cache &model1::cached_layer(int layer, int flags)
 	layer_cache &c = m_layer_cache[layer & 7];
 	const int tw = SCREEN_W + 2 * m_ext;
 	if (c.frame != m_frame || c.flags != flags || c.ext != m_ext || c.px.width() != tw) {
+		// (the same sources as it was drawn from, at the same size: it's the same, kept)
+		static const bool always = getenv("VF_LAYER_REDRAW") != nullptr, check = getenv("VF_CHECK_LAYER_CACHE") != nullptr;
+		const int map = (layer >> 1) & 3;
+		const uint64_t maps[2] = { m_tiles.map_gen[map], m_tiles.map_gen[map ^ 1] };
+		uint16_t ram[0x200 + 8 + 0x600];
+		const auto &tr = m_tiles.tile_ram;
+		std::copy_n(&tr[0x4000 + 0x200 * map], 0x200, ram);        // its line scroll
+		std::copy_n(&tr[0x5000], 8, ram + 0x200);                   // the scroll and mode registers
+		std::copy_n(&tr[layer & 4 ? 0x6800 : 0x6000], 0x600, ram + 0x208);   // its window mask
+		const bool same = c.flags == flags && c.ext == m_ext && c.px.width() == tw && c.maps[0] == maps[0] && c.maps[1] == maps[1] &&
+			c.ram.size() == std::size(ram) && std::equal(c.ram.begin(), c.ram.end(), ram) &&
+			c.pens.size() == 0x1000 && std::equal(c.pens.begin(), c.pens.end(), m_pens);
+		if (same && check) {   // TESTONLY (VF_CHECK_LAYER_CACHE=1: drawn anyway, against the kept one)
+			bitmap_rgb32 t;
+			t.allocate(tw, SCREEN_H);
+			t.fill(KEY);
+			if (!m_layers_together) m_tiles.m_ox = m_ext;
+			m_tiles.draw(t, t.cliprect(), layer, 0, flags);
+			if (!m_layers_together) m_tiles.m_ox = 0;
+			static std::atomic<uint64_t> kept{ 0 }, wrong{ 0 };
+			const bool bad = !std::equal(t.data(), t.data() + size_t(tw) * SCREEN_H, c.px.data());
+			if (bad) fprintf(stderr, "LAYER CACHE WRONG layer %d frame %llu\n", layer, (unsigned long long)m_frame);
+			wrong += bad;
+			if (++kept % 5000 == 0) fprintf(stderr, "layer cache: %llu kept, %llu wrong\n", (unsigned long long)kept.load(), (unsigned long long)wrong.load());
+		}
+		if (same && !always) { c.frame = m_frame; return c; }
+		c.maps[0] = maps[0]; c.maps[1] = maps[1];
+		c.ram.assign(std::begin(ram), std::end(ram));
+		c.pens.assign(m_pens, m_pens + 0x1000);
 		if (c.px.width() != tw) c.px.allocate(tw, SCREEN_H);
 		c.px.fill(KEY);
 		if (!m_layers_together) m_tiles.m_ox = m_ext;     // (else set for them all)
