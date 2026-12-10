@@ -2963,8 +2963,9 @@ int main(int argc, char **argv)
 	std::vector<uint32_t> preview_px;
 	float preview_zoom = 1, preview_mid = 0.5f, preview_side = 0, preview_down = 0, preview_shape = 0, preview_hw = 0, preview_hh = 0;
 	float preview_shown = 1, preview_middle = 0.5f;   // (Customize's: the part of the picture the box shows, the fighter's middle in it)
+	bool preview_offline = true;   // (the main loop's: no online session; its board never beside an online match's)
 	auto start_preview = [&] {
-		if (preview || getenv("VF_TEST_NO_PREVIEW")) return;   // (tests: the screen without its picture)
+		if (preview || !preview_offline || getenv("VF_TEST_NO_PREVIEW")) return;   // (tests: the screen without its picture)
 		preview = std::make_unique<customise_preview::Preview>();
 		preview->scale = getenv("VF_PREVIEW_SCALE") ? std::clamp(atoi(getenv("VF_PREVIEW_SCALE")), 1, 6) : 2;
 		int ww = 0, wh = 0;
@@ -5825,6 +5826,15 @@ int main(int argc, char **argv)
 			for (pad_state &s : pstate) s.menu_was = s.touch_was = s.sticks_was = true;
 		}
 		if (preview && SDL_GetTicks() - preview_drawn > 500) preview->hold(true);   // (Customize's screen not shown: its board stops)
+		// (the menu closed, play on: the preview's board let go, its memory back; the next menu boots it again, unseen)
+		preview_offline = online.phase() == Online::Phase::off;
+		if (preview && (!menu.is_open() || !preview_offline)) {   // (and online: let go too)
+			preview.reset();
+			if (preview_tex) SDL_DestroyTexture(preview_tex);
+			preview_tex = nullptr;
+			preview_seq = 0;
+			preview_px.clear();
+		}
 		// (the looks' machinery put on or taken off in a game: the restart once it's back at its title, the game over;
 		// not on an online match's board, nor while one's being made)
 		if (log_playing) {
