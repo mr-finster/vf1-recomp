@@ -2966,6 +2966,9 @@ int main(int argc, char **argv)
 		{
 			for (auto it = going.begin(); it != going.end();)
 				if (it->done->load()) { it->t.join(); it = going.erase(it); } else ++it;
+			// (no more than two still going: a menu opened and closed again and again, each a board of its own, at most
+			// two at once, the oldest waited for)
+			if (going.size() >= 2) { going.front().t.join(); going.erase(going.begin()); }
 			auto done = std::make_shared<std::atomic<bool>>(false);
 			going.push_back({ std::thread([q = std::move(p), done]() mutable { q.reset(); done->store(true); }), done });
 		}
@@ -2978,10 +2981,12 @@ int main(int argc, char **argv)
 	std::vector<uint32_t> preview_px;
 	float preview_zoom = 1, preview_mid = 0.5f, preview_side = 0, preview_down = 0, preview_shape = 0, preview_hw = 0, preview_hh = 0;
 	float preview_shown = 1, preview_middle = 0.5f;   // (Customize's: the part of the picture the box shows, the fighter's middle in it)
+	bool preview_told = false;   // (a new preview told where the fighter stands and its shape: each one made, not only the first)
 	bool preview_offline = true;   // (the main loop's: no online session; its board never beside an online match's)
 	auto start_preview = [&] {
 		if (preview || !preview_offline || getenv("VF_TEST_NO_PREVIEW")) return;   // (tests: the screen without its picture)
 		preview = std::make_unique<customise_preview::Preview>();
+		preview_told = false;
 		preview->scale = getenv("VF_PREVIEW_SCALE") ? std::clamp(atoi(getenv("VF_PREVIEW_SCALE")), 1, 6) : 2;
 		int ww = 0, wh = 0;
 		SDL_GetWindowSizeInPixels(win, &ww, &wh);
@@ -3160,10 +3165,11 @@ int main(int argc, char **argv)
 			const float x = std::clamp((fx - (whole.w - preview_w * c1) / 2) / (preview_w * c1) * 2 - 1, -0.9f, 0.9f);
 			const float y = std::clamp((fy - (whole.h - preview_h * c1) / 2) / (preview_h * c1) * 2 - 1, -0.9f, 0.9f);
 			const float hw = box.w / (preview_w * c1), hh = box.h / (preview_h * c1);   // (the box's half width and height, the same measure)
-			if (x != preview_side || y != preview_down || hw != preview_hw || hh != preview_hh) { preview_side = x, preview_down = y, preview_hw = hw, preview_hh = hh; preview->across(x, y, hw, hh); }
+			if (!preview_told || x != preview_side || y != preview_down || hw != preview_hw || hh != preview_hh) { preview_side = x, preview_down = y, preview_hw = hw, preview_hh = hh; preview->across(x, y, hw, hh); }
 			preview_shown = hh, preview_middle = (1 + y) / 2;   // (Customize's views: the box's share of the picture, the fighter's middle in it)
 			const float shape = std::clamp(whole.w / std::max(1.0f, whole.h), 4.0f / 3, 21.0f / 9);
-			if (std::fabs(shape - preview_shape) > 0.01f) { preview_shape = shape; preview->shape(shape); }
+			if (!preview_told || std::fabs(shape - preview_shape) > 0.01f) { preview_shape = shape; preview->shape(shape); }
+			preview_told = true;
 		}
 		if (st < 2) {   // (a change on its way: the last picture dimmed lightly, a spinner over it, so it never looks stuck)
 			SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
