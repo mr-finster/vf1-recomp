@@ -254,6 +254,7 @@ public:
 	// the interpreter's board and the native code's are the same, byte for byte, at every frame); one on the native
 	// code with no interpret can't take one
 	uint32_t snap_format() const override;
+	bool random_fighters() const { return board.m_random_fighter; }   // (Cheats' or a look's: no snapshot loads, load_snap)
 	void snap_extra(uint32_t frame, std::vector<uint8_t> &out) override;
 	// (a snapshot's state, any host's: refused unless the board would make it (model1::state_sane, the reader's checks:
 	// every memory its own size), its frame the snapshot's, and not a random fighters' match; refused, the board and

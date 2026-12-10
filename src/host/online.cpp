@@ -833,7 +833,9 @@ void Online::feed_begin()
 		s.meta.country[p] = player_country(p);
 	}
 	s.blob = vf1net::watch_start(adapter, session->blob(), session->opponent_extra());   // (VF1: the guest's fighter, from its hello, after the blob)
-	s.meta.snap = adapter.snap_format() != 0;   // (a watcher come late asks for its snapshot)
+	// (a watcher come late asks for its snapshot; but not of a match with random fighters, a look's among them: a
+	// watcher can't load that one's (Adapter::load_snap) and catches up from the match's start, as a v1.9.0 one too)
+	s.meta.snap = adapter.snap_format() != 0 && !adapter.looks_worn && !adapter.random_fighters();
 	adapter.sound_log = true;   // (the sound bytes of the frames before a snapshot go with it)
 	snapper.stop();
 	snap_logged = 0;
@@ -1312,7 +1314,7 @@ void Online::watch_poll()
 	}
 	switch (spec->state()) {
 	case Spectator::State::out_of_step:   // (once: from the match's start again, quietly; a second time, said)
-		if (spec->snapped_at()) snap_off = true;   // (from a snapshot: again from the match's start, without one)
+		snap_off = true;   // (again from the match's start, without a snapshot: one taken, or one it couldn't load)
 		if (watch_restarts++ == 0) { log_line("watching: " + spec->why + " From the start again"); stream_stop(); spec.reset(); watch_match = 0; return; }
 		watch_failed(tr::WATCH_OUT_OF_STEP); return;
 	case Spectator::State::failed: watch_failed(spec->why); return;
