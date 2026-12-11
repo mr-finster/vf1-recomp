@@ -3060,18 +3060,20 @@ int main(int argc, char **argv)
 		{   // (the picture drawn as the match is, Display's settings, at the size it's shown: the match's render scale is its
 			// pixels to the window's height; the picture covers the window and is enlarged nearer than PICTURE_AT, so its
 			// scale is the match's times that enlargement, as many of its pixels to one shown as the match has. At most twice
-			// the pixels the screen shows of it, and about 4.5 million drawn in all, antialiasing's included (the preview's
-			// board draws on the CPU, on a thread of its own, the whole picture though an enlarged one shows only part of it:
-			// 4x at 16:9, 57 pictures a second on a 2.1 GHz Xeon's core, 5x about 25; a close view at 1080p wants 5x for 2x)
+			// the pixels the screen shows of it, and about 8 million drawn in all (VF2's and VF3's), antialiasing's included
+			// (the preview's board draws on the CPU, on a thread of its own, the whole picture though an enlarged one shows
+			// only part of it: 4x at 16:9, 57 pictures a second on a 2.1 GHz Xeon's core, 5x about 25; a close view at 1080p
+			// wants 5x for 2x). Never fewer of its lines than the screen's own pixels, whatever the match's scale (VF3's): at
+			// the match's 2x a retina window's preview was enlarged, blurry (the owner)
 			static const int fixed = getenv("VF_PREVIEW_SCALE") ? std::clamp(atoi(getenv("VF_PREVIEW_SCALE")), 1, 8) : 0;   // (tests)
 			int ow = 0, oh = 0;
 			SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
 			const float pic_aspect = preview_w > 0 && preview_h > 0 ? float(preview_w) / float(preview_h) : 16.0f / 9;
 			const float rows = std::max(float(oh), float(ow) / pic_aspect);   // (the picture's height on the screen, enlarged or not)
 			const int S = std::max(1, cfg.scale);
-			const float wanted = float(S) * preview_zoom * rows / std::max(1.0f, float(oh));
+			const float wanted = std::max(float(S) * preview_zoom * rows / std::max(1.0f, float(oh)), rows * preview_zoom / model1::SCREEN_H);
 			const int most = std::max(S, int(std::ceil(2.0f * rows * preview_zoom / model1::SCREEN_H)));
-			const int budget = std::max(1, int(std::sqrt(4.5e6 / (double(model1::SCREEN_H) * model1::SCREEN_H * pic_aspect))));
+			const int budget = std::max(1, int(std::sqrt(8e6 / (double(model1::SCREEN_H) * model1::SCREEN_H * pic_aspect))));
 			const int s = fixed ? fixed : std::clamp(std::min({ int(std::ceil(wanted - 0.05f)), most, budget }), 1, 8);
 			const int aa = fixed ? 1 : std::max(1, std::min(cfg.aa, budget / s));
 			preview->quality(s, aa, cfg.aa == 0, cfg.smooth_bg, cfg.arcade_shadows);
