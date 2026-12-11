@@ -51,6 +51,8 @@ public:
 	// set_free_cam_crop). The camera, across() and a demonstration's framing are the whole picture's. A change: the
 	// next picture so. 1: the whole picture
 	void view(float zoom, float u, float v);
+	// Display > Smooth motion: the pictures between the game's 3D lists (30 a second) drawn too, as the match's
+	void smooth(bool on);
 	int drawn_scale() const;   // (the render scale the last picture was drawn at, its antialiasing's included)
 	// What a picture takes on this machine at drawn_scale(), in ms (the board's frame, its drawing, the picture taken;
 	// eased over the last few): 0 till a few are drawn so. Read drawn_scale() first, then this: the two then agree

@@ -256,6 +256,38 @@ int main(int argc, char **argv)
 		}
 		return 0;
 	}
+	// VF_SMOOTH_CHECK=fighter: its throws demonstrated at the clock's pace, Smooth motion on then off: the pictures a
+	// second that differ from the one before (on: each of the 57.5; off: the game's own 3D, half of them)
+	if (const char *sc = getenv("VF_SMOOTH_CHECK")) {
+		const int f = atoi(sc);
+		std::vector<uint32_t> px, last;
+		int w = 0, h = 0;
+		const uint64_t gen = pv.want(f, 0, looks::Look{});
+		if (!wait_for(gen, px, w, h)) { fprintf(stderr, "previewtest: fighter %d never showed\n", f); return 1; }
+		bool opp = false;
+		int prelude = 0;
+		const customise_demo::Steps st = customise_demo::row_demo(looks::R_THROWS, { 39 }, opp, prelude);
+		std::vector<customise_preview::Preview::Step> ps;
+		for (const auto &x : st) ps.push_back({ x.in, x.frames });
+		pv.demo(ps, opp, prelude, nullptr);
+		for (int on = 1; on >= 0; on--) {
+			pv.smooth(on);
+			std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+			uint64_t seq = 0;
+			int given = 0, moved = 0;
+			const auto from = std::chrono::steady_clock::now();
+			while (std::chrono::steady_clock::now() - from < std::chrono::seconds(6)) {
+				if (pv.picture(px, w, h, seq)) {
+					given++;
+					if (px != last) moved++;
+					last = px;
+				}
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
+			printf("Smooth motion %s: %.1f pictures a second, %.1f of them another than the one before\n", on ? "on" : "off", given / 6.0, moved / 6.0);
+		}
+		return 0;
+	}
 	struct Ask { int fighter, costume; looks::Look look; std::string name; };
 	std::vector<Ask> asks;
 	if (codes.empty()) {

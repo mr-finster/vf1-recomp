@@ -3107,6 +3107,7 @@ int main(int argc, char **argv)
 				s = std::min(s, smooth_most);
 			}
 			preview->quality(s, aa, cfg.aa == 0, cfg.smooth_bg, cfg.arcade_shadows);
+			preview->smooth(cfg.smooth);
 		}
 		if (static const bool rec_on = getenv("VF_RECORD") != nullptr; rec_on) {   // (a recording: the preview in step with its pictures; a change's
 			// wait a short one, as a quick machine's, then the picture once it's there)
