@@ -12,6 +12,7 @@ be=M(V,inv.reshape(-1,3))
 X0,X1,Y0,Y1,H=29.5,150.5,30.0,150.0,120.0; PT=2.0; UT=2.0        # base plate / upright thickness
 keep=m3.Manifold.cube([X1-X0+2,Y1-Y0+2,PT]).translate([X0-1,Y0-1,-0.001])+m3.Manifold.cube([UT+1,Y1-Y0+2,H+2]).translate([X1-UT,Y0-1,-1])
 be=be^keep                                   # wedge gone: plate + upright only
+be=be+m3.Manifold.cube([1.0+0.01,Y1-Y0,H]).translate([X1-0.01,Y0,0])   # upright 2 -> 3 mm, thickened towards the elephant so the trunk sinks 2 mm in
 elV,elT=load(S+'el/3D/Objects/object_1.model')
 SC=float(os.environ.get('SC',1.25)); EMBED=1.0
 el=M(elV,elT).scale([SC]*3); b=el.bounding_box()
