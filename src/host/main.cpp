@@ -4551,8 +4551,12 @@ int main(int argc, char **argv)
 			if (!g_pc_mode && since % 80 < 4) press(0, IN0_COIN1);
 			else press(0, IN0_START1);
 		}
-		if (prac.phase == practice_state::SELECT && cfg.practice_stage && (scene == 7 || scene == 8))   // (the stage asked for, as the fight's loaded)
+		// (and the stage loaded (501161) set to it too, as the game steps: an Akira mirror's step goes past Pai's, from 3 to
+		// 5, Wolf's (the game's own way, every other pair to 4), so Pai's stage asked for was Wolf's)
+		if (prac.phase == practice_state::SELECT && cfg.practice_stage && (scene == 7 || scene == 8)) {   // (the stage asked for, as the fight's loaded)
 			wr[vf1net::NEXT_STAGE] = uint8_t((practice::STAGE_OF[cfg.practice_stage - 1] + 7) & 7);   // (the game steps it on: the one before)
+			wr[0x1161] = uint8_t(practice::STAGE_OF[cfg.practice_stage - 1]);
+		}
 		if (prac.phase == practice_state::SELECT && scene == 7 && nv.size() > 0x7600) {   // (player 2 in, steered to the dummy's fighter)
 			if (!(nv[0x7503] & 0x08)) {
 				if (!prac.picked && since % 40 < 4) { if (!g_pc_mode && since % 80 < 4) press(0, IN0_COIN2); else press(0, IN0_START2); }
