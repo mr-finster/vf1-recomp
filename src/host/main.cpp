@@ -3122,7 +3122,11 @@ int main(int argc, char **argv)
 			for (int i = 0; i < 200 && cu.status() == 2 && preview->latest_seq() == preview_seq; i++) SDL_Delay(1);   // (this tick's picture)
 		}
 		int w = 0, h = 0;
-		if (preview->picture(preview_px, w, h, preview_seq, &preview_pic_zoom)) {
+		// (or the last one again, its texture gone with the renderer's device: each picture is given once, and the
+		// spinner stood till the next, a look's whole load)
+		const bool pic_new = preview->picture(preview_px, w, h, preview_seq, &preview_pic_zoom);
+		if (!pic_new && !preview_tex && preview_w > 0 && preview_px.size() == size_t(preview_w) * size_t(preview_h)) w = preview_w, h = preview_h;
+		if (pic_new || w) {
 			if (!preview_tex || w != preview_w || h != preview_h) {
 				if (preview_tex) SDL_DestroyTexture(preview_tex);
 				preview_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
@@ -3168,9 +3172,18 @@ int main(int argc, char **argv)
 		}
 		dx = std::clamp(dx, whole.w - dw, 0.0f);
 		dy = std::clamp(dy, whole.h - dh, 0.0f);
-		preview->view(preview_zoom, (whole.w / 2 - dx) / dw, (whole.h / 2 - dy) / dh);
+		const float pu = dw > 0 ? (whole.w / 2 - dx) / dw : 0.5f, pv = dh > 0 ? (whole.h / 2 - dy) / dh : 0.5f;
+		preview->view(preview_zoom, pu, pv);
 		const float dw1 = preview_w * cover1, dh1 = preview_h * cover1;
 		SDL_FRect dst{ (whole.w - dw1) / 2, (whole.h - dh1) / 2, dw1, dh1 };   // (a part: its middle the window's)
+		// (unless the board kept the part inside the picture, model1's clamp: a window narrower than 4:3, the picture
+		// wider than it, and the part's middle isn't the window's: put where that part of the picture is, as the whole
+		// picture enlarged would be; drawn at the window's middle the fighter jumped sideways as the view came nearer)
+		if (preview_pic_zoom > 1.0f) {
+			const float z = preview_pic_zoom, half = 0.5f / z;
+			dst.x += (std::clamp(pu, half, 1 - half) - pu) * dw;
+			dst.y += (std::clamp(pv, half, 1 - half) - pv) * dh;
+		}
 		if (preview_pic_zoom <= 1.0f)   // (a whole picture: the fighter where the box wants them, as ever)
 			dst.x = std::clamp(fx - px * cover1, whole.w - dw1, 0.0f), dst.y = std::clamp(fy - preview_mid * dh1, whole.h - dh1, 0.0f);
 		SDL_RenderTexture(r, preview_tex, nullptr, &dst);

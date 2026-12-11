@@ -58,6 +58,7 @@ struct Preview::Impl
 	int change_frames = 0;
 	std::atomic<float> yaw{ 135 }, dist{ 2.8f }, side{ 0 }, down{ 0 }, want_aspect{ 0 };
 	std::atomic<bool> hide_all{ false };
+	uint64_t smooth_next = 0;   // (the board's thread: the frame number the next picture's frame starts at, no state loaded between)
 	std::atomic<bool> smooth_on{ true };   // (Display > Smooth motion: a picture between the game's 30 lists a second)
 	// (the picture's drawing, quality(): asked for under m, put on the board between its frames)
 	struct Quality { int scale = 2, aa = 1; bool edge_aa = false, sky_filter = false, shadows = false;
@@ -443,6 +444,7 @@ void Preview::quality(int scale, int aa, bool edge_aa, bool sky_filter, bool arc
 }
 void Preview::view(float zoom, float u, float v)
 {
+	if (!std::isfinite(zoom) || !std::isfinite(u) || !std::isfinite(v)) return;   // (a window of no size, minimised: 0 / 0)
 	std::lock_guard<std::mutex> g(d->m);
 	d->v_want[0] = std::max(1.0f, zoom), d->v_want[1] = u, d->v_want[2] = v;
 }
@@ -841,7 +843,13 @@ void Preview::Impl::loop()
 			// pictures; the picture between two lists drawn too, so a move, a throw above all, goes 57.5 a second. The
 			// newest frame's moment: a list straight after a state's load is behind the one kept, and shown as it is)
 			if (const bool sm = smooth_on.load(); sm != b.smooth()) b.set_smooth(sm);
+			// (a state loaded since the last picture, the demonstration's start again or another look: the lists kept are
+			// the run before's, the board's frame number back before theirs; a first frame with no new list then drew the
+			// older of them, the end of the last run, and the camera's aim and the demonstration's box were taken from
+			// it. Forgotten: the picture is the state's own till two lists of this run are in)
+			if (b.smooth() && b.frame_number() != smooth_next) { b.set_smooth(false); b.set_smooth(true); }
 			frames(1, 0xff, shown == 0 ? uint8_t(~in) : uint8_t(~held_other), shown == 1 ? uint8_t(~in) : uint8_t(~held_other));
+			smooth_next = b.frame_number();
 			if (b.smooth()) b.render_smooth(double(b.frame_number()));
 			// (the first two: the free camera's anchor found, its pose then the preview's)
 			if (++shown_frames < 3 || !b.free_cam_shown()) { next = clk::now(); continue; }

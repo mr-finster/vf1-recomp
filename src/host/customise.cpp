@@ -586,6 +586,12 @@ menu_page page(Host &h)
 	};
 	auto step_fighter = [&h, show](int d) {
 		at = wrap(at + d, looks::FIGHTERS);
+		// (a slot's picker open: the new fighter's list, their own moves first, from its top; none for it: the slots)
+		if (picking >= 0) {
+			pick_list(picking, fighter());
+			pk_line = pk_top = 0;
+			if (pk_fit.empty()) picking = -1;
+		}
 		show();
 		h.menu.refresh();
 	};
