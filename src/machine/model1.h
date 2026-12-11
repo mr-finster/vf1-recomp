@@ -610,6 +610,17 @@ public:
 	// the free camera has it, lit from the game's camera: Customize's preview from the front showed a white face grey,
 	// lit from the side as the round's start camera sees it, where the match's camera lights it white)
 	void set_free_cam_relight(bool on) { m_fc_relight = on; }
+	// (and its picture enlarged `zoom` times (1 or more), the point of it (u across, v down: 0 the frame's
+	// left and top, 1 its right and foot) put at the frame's middle: only the part of the view the frame then
+	// shows is drawn, at the frame's own pixels, so a close view is as sharp as a whole one. The free camera's own 3D
+	// through a view cropped so (view_t::set_crop), what's drawn under it (the sky) enlarged the same (crop_backdrop);
+	// the camera, its zoom and axis as told are the whole picture's. A picture drawn whole on the CPU only. 1: whole)
+	void set_free_cam_crop(float zoom, float u, float v) { m_fc_crop[0] = std::max(1.0f, zoom); m_fc_crop[1] = u; m_fc_crop[2] = v; }
+	float m_fc_crop[3] = { 1, 0.5f, 0.5f };
+	bool m_fc_crop_now = false;            // (this picture's drawn so: its enlargement and where the frame's corner falls)
+	float m_fc_crop_z = 1, m_fc_crop_o[2] = { 0, 0 };
+	std::vector<uint32_t> m_fc_crop_tmp;
+	void crop_backdrop(bitmap_rgb32 &bitmap);
 	bool m_fc_relight = false;
 	float free_cam_game_zoom(int i) const { return m_fc_game_zoom[i & 1]; }
 	float free_cam_zoom(int i) const { return m_fc_zoom[i & 1]; }   // (arcade pixels per unit at 1 away: across, up)
@@ -1418,6 +1429,9 @@ private:
 		static glm::vec3 light_vector(float x, float y, float z);
 		void set_translation_matrix(float* mat);
 		void set_view_translation(float x, float y);
+		// (the free camera's picture enlarged z times and moved (ox, oy: arcade pixels, the frame's): a point of the
+		// frame p drawn at p * z + o. 1, 0, 0: as it is, to the bit)
+		void set_crop(float z, float ox, float oy) { cz = z; cox = ox; coy = oy; recompute_frustum(); }
 
 		void project_point(point_t *p) const;
 		void project_point_direct(point_t *p) const;
@@ -1432,6 +1446,7 @@ private:
 		float scale = 1;                                      // render pixels per arcade pixel
 		float ext = 0;                                        // widescreen: extra arcade pixels each side
 		float zoomx = 0, zoomy = 0, viewx = 0, viewy = 0;
+		float cz = 1, cox = 0, coy = 0;                       // set_crop
 		float a_bottom = 0, a_top = 0, a_left = 0, a_right = 0;
 		float vxx = 0, vyy = 0, vzz = 0, ayy = 0, ayyc = 0, ayys = 0;
 		float translation[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };

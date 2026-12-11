@@ -181,8 +181,8 @@ void model1::view_t::project_point(point_t *p) const
 {
 	p->xx = p->x / p->z;
 	p->yy = p->y / p->z;
-	p->fx = (xc + (p->xx * zoomx + viewx) + ext) * scale;
-	p->fy = (yc - (p->yy * zoomy + viewy)) * scale;
+	p->fx = ((xc + (p->xx * zoomx + viewx) + ext) * cz + cox) * scale;
+	p->fy = ((yc - (p->yy * zoomy + viewy)) * cz + coy) * scale;
 	p->s.x = int32_t(p->fx);
 	p->s.y = int32_t(p->fy);
 }
@@ -937,6 +937,15 @@ void model1::view_t::recompute_frustum()
 	// MAME's frustum runs through the last pixel's corner; the crack-free filler samples pixel
 	// centres, so above 1x it reaches the far edge of the last row and column
 	const float edge = s_hd_raster ? 1.0f : 0.0f;
+	if (cz != 1 || cox != 0 || coy != 0) {   // (set_crop: the part of the view the clip then shows)
+		const float l = (lx1 + ext - cox) / cz - ext, r = (lx2 + edge + ext - cox) / cz - ext;
+		const float b = (ly1 - coy) / cz, t = (ly2 + edge - coy) / cz;
+		a_left   = ( l - xc - viewx) / zoomx;
+		a_right  = ( r - xc - viewx) / zoomx;
+		a_bottom = (-b + yc - viewy) / zoomy;
+		a_top    = (-t + yc - viewy) / zoomy;
+		return;
+	}
 	a_left   = ( lx1 - xc - viewx) / zoomx;
 	a_right  = ( lx2 + edge - xc - viewx) / zoomx;
 	a_bottom = (-ly1 + yc - viewy) / zoomy;
@@ -2901,6 +2910,7 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 
 		m_view->init_translation_matrix();
 		m_fc_vp_full = false;
+		m_view->set_crop(1, 0, 0);
 		m_hit_cam_taken = false;
 		float old_z = 0;
 		m_head_seen.clear();
@@ -2994,6 +3004,9 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 
 				m_view->set_viewport(xc, yc, x1, x2, y1, y2);
 				m_fc_vp_full = fc_full_view(x1, x2, y1, y2);
+				// (the free camera's picture enlarged, Customize's preview's: the fight's full-screen view, as m_fc_obj)
+				if (m_fc_crop_now && m_fc_live && m_fc_vp_full && pass == RENDER_BELOW_HUD) m_view->set_crop(m_fc_crop_z, m_fc_crop_o[0], m_fc_crop_o[1]);
+				else m_view->set_crop(1, 0, 0);
 
 				list_offset += 16;
 				break;

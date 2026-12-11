@@ -4066,6 +4066,67 @@ void model1::draw_tiles(bitmap_rgb32 &bitmap, const rectangle &cliprect, int lay
 	});
 }
 
+// The free camera's picture enlarged (set_free_cam_crop): what's drawn under its 3D, the sky, enlarged the same, in
+// place: the part of it the frame shows (kept aside first) drawn over the whole frame. A sky of the arcade's own pixels
+// keeps them, each a block (the nearest); a filtered one (Display > Smooth backgrounds) is blended between them.
+void model1::crop_backdrop(bitmap_rgb32 &bitmap)
+{
+	const int W = bitmap.width(), H = bitmap.height(), s = m_scale;
+	const double z = m_fc_crop_z, ox = double(m_fc_crop_o[0]) * s, oy = double(m_fc_crop_o[1]) * s;
+	const bool smooth = m_sky_smooth;
+	// (the frame's pixel X shows the picture's (X + 0.5 - ox) / z - 0.5, its centres)
+	auto src_x = [&](int X) { return (X + 0.5 - ox) / z - 0.5; };
+	auto src_y = [&](int Y) { return (Y + 0.5 - oy) / z - 0.5; };
+	const int sx0 = std::clamp(int(std::floor(src_x(0))), 0, W - 1), sx1 = std::clamp(int(std::floor(src_x(W - 1))) + 1, 0, W - 1);
+	const int sy0 = std::clamp(int(std::floor(src_y(0))), 0, H - 1), sy1 = std::clamp(int(std::floor(src_y(H - 1))) + 1, 0, H - 1);
+	const int sw = sx1 - sx0 + 1, sh = sy1 - sy0 + 1;
+	m_fc_crop_tmp.resize(size_t(sw) * sh);
+	parallel_rows(sh, [&](int a, int b) {
+		for (int y = a; y < b; y++) memcpy(&m_fc_crop_tmp[size_t(y) * sw], &bitmap.pix(sy0 + y, sx0), size_t(sw) * 4);
+	});
+	const uint32_t *const src = m_fc_crop_tmp.data();
+	// each column's place in the part kept: the pixel, and (blended) the next's share of 256
+	std::vector<int> col(W), wx(W);
+	for (int X = 0; X < W; X++) {
+		const double x = src_x(X) - sx0;
+		if (smooth) {
+			const double f = std::floor(x);
+			col[X] = std::clamp(int(f), 0, sw - 1);
+			wx[X] = col[X] + 1 < sw && f >= 0 ? int((x - f) * 256) : 0;
+		} else col[X] = std::clamp(int(std::floor(x + 0.5)), 0, sw - 1);
+	}
+	auto mix = [](uint32_t a, uint32_t b, uint32_t w) {   // (b's share w of 256)
+		const uint32_t rb = (((a & 0xff00ff) * (256 - w) + (b & 0xff00ff) * w) >> 8) & 0xff00ff;
+		const uint32_t g = (((a & 0x00ff00) * (256 - w) + (b & 0x00ff00) * w) >> 8) & 0x00ff00;
+		return rb | g;
+	};
+	parallel_rows(H, [&](int Y0, int Y1) {
+		std::vector<uint32_t> line(smooth ? sw : 0);
+		int last = -1;
+		for (int Y = Y0; Y < Y1; Y++) {
+			uint32_t *d = &bitmap.pix(Y);
+			const double y = src_y(Y) - sy0;
+			if (!smooth) {
+				const int r = std::clamp(int(std::floor(y + 0.5)), 0, sh - 1);
+				if (r == last) { memcpy(d, &bitmap.pix(Y - 1), size_t(W) * 4); continue; }   // (the same row again)
+				last = r;
+				const uint32_t *p = src + size_t(r) * sw;
+				for (int X = 0; X < W; X++) d[X] = p[col[X]];
+				continue;
+			}
+			const double f = std::floor(y);
+			const int r = std::clamp(int(f), 0, sh - 1);
+			const uint32_t wy = r + 1 < sh && f >= 0 ? uint32_t((y - f) * 256) : 0;
+			const uint32_t *p = src + size_t(r) * sw, *q = wy ? p + sw : p;
+			if (wy) { for (int x = 0; x < sw; x++) line[x] = mix(p[x], q[x], wy); p = line.data(); }
+			for (int X = 0; X < W; X++) {
+				const int c = col[X];
+				d[X] = wx[X] ? mix(p[c], p[c + 1], uint32_t(wx[X])) : p[c];
+			}
+		}
+	});
+}
+
 // ---- screen: MAME's screen_update_model1 ----
 
 void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
@@ -4156,6 +4217,16 @@ void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 	}
 	m_screen_now = m_wide_frame ? nullptr : known;
 	free_cam_frame();   // (the free camera's view for this picture, before the sky it turns)
+	// (the free camera's picture enlarged, set_free_cam_crop: a picture drawn whole on the CPU; the point asked for kept
+	// where the frame stays inside the picture)
+	m_fc_crop_now = m_fc_live && m_fc_on && !m_parts && !gpu3d_on() && m_fc_crop[0] > 1.0f;
+	if (m_fc_crop_now) {
+		const float z = m_fc_crop_z = m_fc_crop[0], aw = float(SCREEN_W + 2 * m_ext), ah = float(SCREEN_H);
+		const float cx = std::clamp(m_fc_crop[1] * aw, aw / (2 * z), aw - aw / (2 * z)), cy = std::clamp(m_fc_crop[2] * ah, ah / (2 * z), ah - ah / (2 * z));
+		m_fc_crop_o[0] = aw / 2 - z * cx;
+		m_fc_crop_o[1] = ah / 2 - z * cy;
+		if (m_arcade_shadows) s_checker = std::max(1, int(std::lround(m_scale * z)));   // (the mesh's squares: an arcade pixel, enlarged)
+	}
 	chamber_frame();    // (Practice's Unlimited ring: the ground's horizon, before the floor's drawn under it)
 	draw_tiles(bitmap, cliprect, 6, segas24_tile::DRAW_OPAQUE);
 	draw_tiles(bitmap, cliprect, 4, segas24_tile::DRAW_OPAQUE);
@@ -4186,6 +4257,7 @@ void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 	} else {
 		draw_tiles(bitmap, cliprect, 2, 0);
 		draw_tiles(bitmap, cliprect, 0, 0);
+		if (m_fc_crop_now) crop_backdrop(bitmap);
 	}
 
 	static const bool no_polys = getenv("VF_NO_POLYS") != nullptr;   // debug: the 2D layers alone

@@ -50,6 +50,7 @@ struct Preview::Impl
 	// shown
 	std::vector<uint32_t> pic, first, taken;
 	int pw = 0, ph = 0, fw = 0, fh = 0;
+	float pic_zoom = 1;   // (the newest picture's enlargement: view()'s, as it was drawn)
 	uint64_t pic_seq = 0, first_gen = 0;
 	double change_ms = 0;
 	int change_frames = 0;
@@ -61,6 +62,19 @@ struct Preview::Impl
 	Quality q_want, q_on;
 	bool q_asked = false;
 	std::atomic<int> q_drawn{ 0 };
+	// (the part of the picture drawn, view(): asked for under m, put on the board between its frames)
+	float v_want[3] = { 1, 0.5f, 0.5f }, v_on[3] = { 1, 0.5f, 0.5f };
+	void view_now()
+	{
+		float v[3];
+		{
+			std::lock_guard<std::mutex> g(m);
+			if (!memcmp(v_want, v_on, sizeof v_on)) return;
+			memcpy(v, v_want, sizeof v);
+		}
+		memcpy(v_on, v, sizeof v);
+		board->set_free_cam_crop(v[0], v[1], v[2]);
+	}
 	void quality_now()   // (the board's thread: the asked-for drawing put on, if it's another)
 	{
 		Quality q;
@@ -409,6 +423,11 @@ void Preview::quality(int scale, int aa, bool edge_aa, bool sky_filter, bool arc
 	d->q_want = { std::clamp(scale, 1, 8), std::clamp(aa, 1, 8), edge_aa, sky_filter, arcade_shadows };
 	d->q_asked = true;
 }
+void Preview::view(float zoom, float u, float v)
+{
+	std::lock_guard<std::mutex> g(d->m);
+	d->v_want[0] = std::max(1.0f, zoom), d->v_want[1] = u, d->v_want[2] = v;
+}
 int Preview::drawn_scale() const { return d->q_drawn.load(); }
 void Preview::hide_both(bool on) { d->hide_all = on; }
 void Preview::unpaced(bool on) { d->fast = on; }
@@ -462,10 +481,11 @@ void Preview::hold(bool on)
 	d->cv.notify_all();
 }
 
-bool Preview::picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq)
+bool Preview::picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq, float *zoom)
 {
 	std::lock_guard<std::mutex> g(d->m);
 	if (d->pic_seq == seq || d->pic.empty()) return false;
+	if (zoom) *zoom = d->pic_zoom;
 	px = d->pic;
 	w = d->pw;
 	h = d->ph;
@@ -774,6 +794,7 @@ void Preview::Impl::loop()
 			if (scene() != FIGHT) b.load_state(s_ready.data(), s_ready.size());   // (should the round go on after all)
 			if (const float wa = want_aspect.load(); wa > 0 && std::fabs(wa - b.aspect()) > 0.001f) b.set_aspect(wa);   // (the window's shape changed)
 			quality_now();   // (the match's drawing, the size it's shown at: changed)
+			view_now();      // (the part of the picture drawn: changed)
 			b.m_hide_pl = steps.empty() || !opponent || hide_all ? other | (hide_all ? 2 : 0) : -1;   // (a throw's: both drawn)
 			work()[CLOCK] = uint8_t(ROUND_START & 0xff);
 			work()[CLOCK + 1] = uint8_t(ROUND_START >> 8);
@@ -809,6 +830,7 @@ void Preview::Impl::loop()
 				std::lock_guard<std::mutex> g(m);
 				pic.swap(taken);
 				pw = tw, ph = th;
+				pic_zoom = board->m_fc_crop_now ? board->m_fc_crop_z : 1;
 				pic_seq++;
 				if (first_gen != gen) {
 					first = pic, fw = pw, fh = ph, first_gen = gen;

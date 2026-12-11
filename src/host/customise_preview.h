@@ -45,6 +45,12 @@ public:
 	// screen: as many of its pixels to a pixel shown as the match's), antialiasing (aa > 1: drawn aa times larger and
 	// averaged down; Low: the edges smoothed), the background's filter and the shadows. A change: the next picture so
 	void quality(int scale, int aa, bool edge_aa, bool sky_filter, bool arcade_shadows);
+	// The part of the picture drawn: the picture enlarged `zoom` times (1 or more), the point of it (u across, v down:
+	// 0 its left and top, 1 its right and foot) put at its middle. Only that part is drawn, at the picture's own size:
+	// a close view as sharp as a whole one, whatever the enlargement (VF3's preview's view; model1's
+	// set_free_cam_crop). The camera, across() and a demonstration's framing are the whole picture's. A change: the
+	// next picture so. 1: the whole picture
+	void view(float zoom, float u, float v);
 	int drawn_scale() const;   // (tests: the render scale the last picture was drawn at, its antialiasing's included)
 	// (tests: the fighter shown not drawn, their shadow still, to find where they were, comparing two pictures)
 	void hide_both(bool on);
@@ -70,8 +76,9 @@ public:
 	void lockstep(bool on);
 	void tick();
 	uint64_t latest_seq() const;   // (the newest picture's number, picture()'s seq)
-	// The newest picture, if newer than `seq` (which it updates): 0x00RRGGBB
-	bool picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq);
+	// The newest picture, if newer than `seq` (which it updates): 0x00RRGGBB; `zoom`: the enlargement it was drawn at
+	// (view()'s: 1 the whole picture)
+	bool picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq, float *zoom = nullptr);
 	// Held, it stops between pictures (the screen closed)
 	void hold(bool on);
 	// The first picture of request `gen` (the same moment of the loop for every change), for comparing two looks and

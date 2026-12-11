@@ -2980,6 +2980,7 @@ int main(int argc, char **argv)
 	uint64_t preview_seq = 0, preview_drawn = 0;
 	std::vector<uint32_t> preview_px;
 	float preview_zoom = 1, preview_mid = 0.5f, preview_side = 0, preview_down = 0, preview_shape = 0, preview_hw = 0, preview_hh = 0;
+	float preview_pic_zoom = 1;   // (the picture shown: the enlargement it was drawn at, Preview::view's)
 	float preview_shown = 1, preview_middle = 0.5f;   // (Customize's: the part of the picture the box shows, the fighter's middle in it)
 	bool preview_told = false;   // (a new preview told where the fighter stands and its shape: each one made, not only the first)
 	bool preview_offline = true;   // (the main loop's: no online session; its board never beside an online match's)
@@ -3058,21 +3059,22 @@ int main(int argc, char **argv)
 		if (!preview) return;
 		preview->hold(false);
 		{   // (the picture drawn as the match is, Display's settings, at the size it's shown: the match's render scale is its
-			// pixels to the window's height; the picture covers the window and is enlarged nearer than PICTURE_AT, so its
-			// scale is the match's times that enlargement, as many of its pixels to one shown as the match has. At most twice
-			// the pixels the screen shows of it, and about 8 million drawn in all (VF2's and VF3's), antialiasing's included
-			// (the preview's board draws on the CPU, on a thread of its own, the whole picture though an enlarged one shows
-			// only part of it: 4x at 16:9, 57 pictures a second on a 2.1 GHz Xeon's core, 5x about 25; a close view at 1080p
-			// wants 5x for 2x). Never fewer of its lines than the screen's own pixels, whatever the match's scale (VF3's): at
-			// the match's 2x a retina window's preview was enlarged, blurry (the owner)
+			// pixels to the window's height, and the picture covers the window, as many of its pixels to one shown as the
+			// match has. Nearer than PICTURE_AT only the part of it the window shows is drawn (below: Preview::view), so
+			// an enlarged view costs what a whole one does and is as sharp: its scale has nothing to do with the
+			// enlargement. At most twice the pixels the screen shows of it, and about 8 million drawn in all (VF2's and
+			// VF3's), antialiasing's included (the preview's board draws on the CPU, on a thread of its own: 4x at 16:9,
+			// 57 pictures a second on a 2.1 GHz Xeon's core, 5x about 25). Never fewer of its lines than the screen's own
+			// pixels, whatever the match's scale (VF3's): at the match's 2x a retina window's preview was enlarged,
+			// blurry (the owner)
 			static const int fixed = getenv("VF_PREVIEW_SCALE") ? std::clamp(atoi(getenv("VF_PREVIEW_SCALE")), 1, 8) : 0;   // (tests)
 			int ow = 0, oh = 0;
 			SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
 			const float pic_aspect = preview_w > 0 && preview_h > 0 ? float(preview_w) / float(preview_h) : 16.0f / 9;
 			const float rows = std::max(float(oh), float(ow) / pic_aspect);   // (the picture's height on the screen, enlarged or not)
 			const int S = std::max(1, cfg.scale);
-			const float wanted = std::max(float(S) * preview_zoom * rows / std::max(1.0f, float(oh)), rows * preview_zoom / model1::SCREEN_H);
-			const int most = std::max(S, int(std::ceil(2.0f * rows * preview_zoom / model1::SCREEN_H)));
+			const float wanted = std::max(float(S) * rows / std::max(1.0f, float(oh)), rows / model1::SCREEN_H);
+			const int most = std::max(S, int(std::ceil(2.0f * rows / model1::SCREEN_H)));
 			const int budget = std::max(1, int(std::sqrt(8e6 / (double(model1::SCREEN_H) * model1::SCREEN_H * pic_aspect))));
 			const int s = fixed ? fixed : std::clamp(std::min({ int(std::ceil(wanted - 0.05f)), most, budget }), 1, 8);
 			const int aa = fixed ? 1 : std::max(1, std::min(cfg.aa, budget / s));
@@ -3091,7 +3093,7 @@ int main(int argc, char **argv)
 			for (int i = 0; i < 200 && cu.status() == 2 && preview->latest_seq() == preview_seq; i++) SDL_Delay(1);   // (this tick's picture)
 		}
 		int w = 0, h = 0;
-		if (preview->picture(preview_px, w, h, preview_seq)) {
+		if (preview->picture(preview_px, w, h, preview_seq, &preview_pic_zoom)) {
 			if (!preview_tex || w != preview_w || h != preview_h) {
 				if (preview_tex) SDL_DestroyTexture(preview_tex);
 				preview_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
@@ -3118,8 +3120,12 @@ int main(int argc, char **argv)
 			return;
 		}
 		// the picture as large as covers the window, then nearer than PICTURE_AT enlarged round the fighter, the point of it
-		// the height names at the box's middle
-		const float cover = std::max(whole.w / preview_w, whole.h / preview_h) * preview_zoom;
+		// the height names at the box's middle. Enlarged, the preview draws only the part the window shows, at the
+		// picture's own size (VF3's: the enlargement and the window's middle in the picture told, Preview::view), and
+		// that's put over the window as a whole picture is: sharp at every enlargement, where the whole picture drawn
+		// and enlarged here was soft (the owner). Each picture's shown as it was drawn (a change of view a picture or two
+		// late, as a turn's: never a part drawn for one view stretched to another's)
+		const float cover1 = std::max(whole.w / preview_w, whole.h / preview_h), cover = cover1 * preview_zoom;
 		const float dw = preview_w * cover, dh = preview_h * cover;
 		const float px = preview_w / 2.0f * (1 + preview_side);
 		float dx = fx - px * cover, dy = fy - preview_mid * dh;
@@ -3133,7 +3139,11 @@ int main(int argc, char **argv)
 		}
 		dx = std::clamp(dx, whole.w - dw, 0.0f);
 		dy = std::clamp(dy, whole.h - dh, 0.0f);
-		const SDL_FRect dst{ dx, dy, dw, dh };
+		preview->view(preview_zoom, (whole.w / 2 - dx) / dw, (whole.h / 2 - dy) / dh);
+		const float dw1 = preview_w * cover1, dh1 = preview_h * cover1;
+		SDL_FRect dst{ (whole.w - dw1) / 2, (whole.h - dh1) / 2, dw1, dh1 };   // (a part: its middle the window's)
+		if (preview_pic_zoom <= 1.0f)   // (a whole picture: the fighter where the box wants them, as ever)
+			dst.x = std::clamp(fx - px * cover1, whole.w - dw1, 0.0f), dst.y = std::clamp(fy - preview_mid * dh1, whole.h - dh1, 0.0f);
 		SDL_RenderTexture(r, preview_tex, nullptr, &dst);
 		// the panel's dark over the picture's left (VF4's .cu-fade: #070b1c at 0.8 to 400dp, then out over 700dp on a
 		// smoothstep, no line where it starts or stops), drawn here as vertex colours, VF2 Recomp's way: every renderer
