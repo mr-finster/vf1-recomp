@@ -394,6 +394,10 @@ public:
 	neck_fit m_neck[2];
 	mutable int m_owner_last = -1;   // (the player whose model was drawn last, not a shared one: model_owner)
 	uint32_t m_torso_poly[2] = { 0, 0 };
+	uint32_t m_arm_poly[2][2] = {};   // (each player's upper arms' models: the torso's fit to its shoulders)
+	// (a torso made for another skeleton, fitted to this one's shoulders: how much taller and wider at them, and its own
+	// shoulders' height; 1, 1: as it is. Drawn only: model1_video.cpp's push_object)
+	float m_torso_fit[2][3] = { { 1, 1, 0 }, { 1, 1, 0 } };
 	int m_torso_seen = 0;
 	std::unordered_map<uint32_t, std::vector<std::array<float, 3>>> m_model_points;   // (a model's own points, by its poly address)
 	const std::vector<std::array<float, 3>> &model_points(const float *poly_data, uint32_t poly_adr);

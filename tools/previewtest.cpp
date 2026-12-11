@@ -290,7 +290,7 @@ int main(int argc, char **argv)
 	}
 	struct Ask { int fighter, costume; looks::Look look; std::string name; };
 	std::vector<Ask> asks;
-	if (codes.empty()) {
+	if (codes.empty() && !getenv("VF_PARTSWEEP")) {
 		looks::Look mix;   // (Lau: Pai's head, Wolf's arms, Jeffry's hips, Jacky's legs, Akira's feet, Pai's moves, colours)
 		mix.head = 3; mix.part[looks::P_UPPER_ARMS] = mix.part[looks::P_FOREARMS] = 7; mix.part[looks::P_HANDS] = 11;
 		mix.part[looks::P_HIPS] = 9; mix.part[looks::P_THIGHS] = mix.part[looks::P_SHINS] = 15; mix.part[looks::P_FEET] = 1;
@@ -322,6 +322,19 @@ int main(int argc, char **argv)
 		asks.push_back({ 1, 1, pb, "pai_b_body" });
 		looks::Look dural; dural.head = 23; dural.part[looks::P_TORSO] = 5;
 		asks.push_back({ 6, 0, dural, "sarah_dural_head" });
+	} else if (getenv("VF_PARTSWEEP")) {
+		// VF_PARTSWEEP=1: each of the eight with every cast member's torso (their own arms), then every cast member's arms
+		// (their own torso): a picture each, tNN and aNN, for the shoulders' joins (the owner: "arms floating off torsos")
+		const int only = atoi(getenv("VF_PARTSWEEP")) - 1;   // (VF_PARTSWEEP=n: that cast member's parts alone; 1: every one's)
+		for (int f = 0; f < looks::FIGHTERS; f++)
+			for (int c = 1; c <= looks::CAST; c++) {
+				if (only > 0 && c != only) continue;
+				char nm[32];
+				looks::Look t; t.part[looks::P_TORSO] = uint8_t(c);
+				snprintf(nm, sizeof nm, "f%d_t%02d", f, c); asks.push_back({ f, 0, t, nm });
+				looks::Look a; a.part[looks::P_UPPER_ARMS] = a.part[looks::P_FOREARMS] = a.part[looks::P_HANDS] = uint8_t(c);
+				snprintf(nm, sizeof nm, "f%d_a%02d", f, c); asks.push_back({ f, 0, a, nm });
+			}
 	} else
 		for (const std::string &c : codes) {
 			int f = 0; looks::Look l;

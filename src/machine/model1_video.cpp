@@ -1322,6 +1322,7 @@ void model1::neck_settle()
 			const float tuck = 0.05f * (n.hi[k] - n.lo[k]);
 			// (a neck's gap is a few hundredths of the torso: more, and that head isn't on this torso,
 			// another picture's or the select's: left alone)
+			if (top > -1e29f && k == 0 && n.sign > 0) top *= m_torso_fit[pl][0];   // (a torso drawn taller or shorter: its top there)
 			if (top > -1e29f) gap = std::max(0.0f, n.head_low - (top - tuck));
 			if (gap > 0.25f * (n.hi[k] - n.lo[k])) gap = 0;
 			if (log && gap > 0) fprintf(stderr, "NECK pl%d gap %.3f (head %.3f top %.3f axis %d%c, torso height %.3f)\n", pl, gap, n.head_low, top, k, n.sign > 0 ? '+' : '-', n.hi[k] - n.lo[k]);
@@ -1565,16 +1566,40 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 	// a random fighter's torso noted, its head brought down onto it (neck_torso, neck_head)
 	float neck_off[3] = { 0, 0, 0 };
 	bool neck_move = false;
+	const float *tfit = nullptr;   // (this model a torso fitted to its skeleton's shoulders: m_torso_fit)
 	if (m_torso_poly[0] || m_torso_poly[1]) {
 		int tp = -1;
 		if (poly_adr == m_torso_poly[0] && poly_adr == m_torso_poly[1]) tp = m_torso_seen++ == 0 ? 0 : 1;   // (the same torso on both: player 1's drawn first)
 		else if (poly_adr == m_torso_poly[0]) tp = 0;
 		else if (poly_adr == m_torso_poly[1]) tp = 1;
 		if (tp >= 0) neck_torso(tp, poly_data, poly_adr);
+		if (tp >= 0 && (m_torso_fit[tp][0] != 1 || m_torso_fit[tp][1] != 1)) tfit = m_torso_fit[tp];
 	}
+	if (static const bool shl = getenv("VF_SHOULDERLOG") != nullptr; shl)   // TESTONLY: each upper arm's place in its torso's own frame
+		for (int pl = 0; pl < 2; pl++)
+			for (int k = 0; k < 2; k++)
+				if (poly_adr == m_arm_poly[pl][k] && m_neck[pl].torso) {
+					const neck_fit &n = m_neck[pl];
+					const float *T = m_view->translation;
+					const float d[3] = { T[9] - n.t[0], T[10] - n.t[1], T[11] - n.t[2] };
+					float l[3];
+					for (int j = 0; j < 3; j++) l[j] = n.inv[j] * d[0] + n.inv[3 + j] * d[1] + n.inv[6 + j] * d[2];
+					fprintf(stderr, "SHOULDER f%llu pl%d arm%d %.4f %.4f %.4f\n", (unsigned long long)m_frame, pl, k, l[0], l[1], l[2]);
+				}
 	if (st && st->pl >= 0) neck_move = neck_head(st->pl, st->strand, poly_data, poly_adr, turn_c, turn_s, neck_off);
 	if (built && bat.e < bat.appear) return;   // (none on yet: after its torso's place and its neck's fit are noted (the shared models' judge; the head lands where it sits))
-	auto lower = [&](point_t *q) { if (neck_move) { q->x += neck_off[0]; q->y += neck_off[1]; q->z += neck_off[2]; } };
+	// (the fit: nothing at the waist (x 0, where the hips meet it), all of it from the shoulders' height up; the depth
+	// half as much as the width)
+	auto lower = [&](point_t *q) {
+		if (tfit && q->x > 0) {
+			float w = std::min(q->x / tfit[2], 1.0f);
+			w = w * w * (3 - 2 * w);
+			q->z *= 1 + (tfit[1] - 1) * w;
+			q->y *= 1 + 0.5f * (tfit[1] - 1) * w;
+			q->x *= tfit[0];
+		}
+		if (neck_move) { q->x += neck_off[0]; q->y += neck_off[1]; q->z += neck_off[2]; }
+	};
 #if 0
 	dump = poly_adr == 0x944ea;
 	dump = 0;

@@ -3160,6 +3160,29 @@ void model1::random_fighter_heads()
 		// (its torso: the neck's fit, model1_video.cpp; anyone else's too, the torsos told apart as drawn
 		// when both wear the same one: else the other's, drawn second, was the random one's fit)
 		m_torso_poly[pl] = rec < rom.size() && rom.size() - rec >= 0x16 ? poly_of(rd(&rom[rec + 0x12])) : 0;
+		for (int k = 0; k < 2; k++) m_arm_poly[pl][k] = rec < rom.size() && rom.size() - rec >= 0x2a ? poly_of(rd(&rom[rec + (k ? 0x26 : 0x1a)])) : 0;
+		// A torso from another's record on this skeleton: a record's skeleton (+00) has its shoulders at its 6th joint (+3c:
+		// up from the waist, forward, out to the side). Pai's and Sarah's sit 0.172 out, Dural's 0.15, the others' 0.24 to
+		// 0.28: Pai's torso on Akira's skeleton left his arms in the air a third of a chest away, his on hers had them
+		// inside it. The torso is drawn taller and wider to this skeleton's shoulders (push_object), its waist as it was
+		m_torso_fit[pl][0] = m_torso_fit[pl][1] = 1, m_torso_fit[pl][2] = 0;
+		if (static const bool off = getenv("VF_NO_TORSO_FIT") != nullptr; !off && m_torso_poly[pl] && c.orig.count(rec)) {   // TESTONLY (the env)
+			auto shoulder = [&](uint32_t sk, float *o) {
+				if ((sk >> 16) != 0xfd || sk + 0x48 > rom.size()) return false;
+				for (int k = 0; k < 3; k++) memcpy(&o[k], &rom[sk + 0x3c + 4 * k], 4);
+				return o[0] > 0.05f && o[0] < 1 && o[2] > 0.05f && o[2] < 1;
+			};
+			const uint32_t torso = rd(&rom[rec + 0x12]);
+			uint32_t from = 0;
+			for (uint32_t r : c.recs) if (rd(&c.orig.at(r)[0x12]) == torso) { from = r; break; }
+			float here[3], home[3];
+			if (from && shoulder(rd(&rom[rec]), here) && shoulder(rd(&c.orig.at(from)[0]), home)) {
+				m_torso_fit[pl][0] = std::clamp(here[0] / home[0], 0.6f, 1.7f);
+				m_torso_fit[pl][1] = std::clamp(here[2] / home[2], 0.6f, 1.7f);
+				m_torso_fit[pl][2] = home[0];
+				if (std::fabs(m_torso_fit[pl][0] - 1) < 0.01f && std::fabs(m_torso_fit[pl][1] - 1) < 0.01f) m_torso_fit[pl][0] = m_torso_fit[pl][1] = 1;
+			}
+		}
 		if (it != c.orig.end() && (head >> 16) == 0xfd && head + 0x224 <= rom.size()) {
 			// (the head's lean less the lean of the character whose move is playing: the moves come
 			// from three characters; a move several of different leans share, as the head's own)
