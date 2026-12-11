@@ -18,15 +18,31 @@ elV,elT=load(S+'el/3D/Objects/object_1.model')
 SC=float(os.environ.get('SC',1.25)); EMBED=1.0
 el=M(elV,elT).scale([SC]*3); b=el.bounding_box()
 el=el.translate([X1-EMBED-b[0], (Y0+Y1)/2-(b[1]+b[4])/2, -b[2]])   # trunk end faces -x, into the upright; feet on the bed
-part=be+el
-pb=part.bounding_box()
-print('SC',SC,'pieces',len(part.decompose()),'size',[round(pb[i+3]-pb[i],1) for i in range(3)],'vol cm3',round(part.volume()/1000,1))
-mm=part.translate([-pb[0],-pb[1],0]).to_mesh(); F=mm.tri_verts
-a=np.zeros(len(F),np.dtype([('n','<3f4'),('v','<9f4'),('a','<u2')])); a['v']=mm.vert_properties[:,:3][F].reshape(-1,9)
-open(O+'elephant_bookend.stl','wb').write(b'\0'*80+struct.pack('<I',len(F))+a.tobytes())
+# "Brenda" raised 0.6 mm on the base plate (Kaushan Script, OFL). Two variants so the name reads from the
+# front of the shelf on both ends: B is the same piece with the text turned 180 degrees.
+import cv2
+from PIL import Image,ImageDraw,ImageFont
+def name_solid(turn,txt='Brenda',width=96.0,relief=0.6):
+    PXMM=20; F=ImageFont.truetype(os.path.join(os.path.dirname(__file__),'../doormat/KaushanScript-Regular.ttf'),600)
+    bb=F.getbbox(txt); im=Image.new('L',(bb[2]-bb[0]+40,bb[3]-bb[1]+40),0); ImageDraw.Draw(im).text((20-bb[0],20-bb[1]),txt,fill=255,font=F)
+    a=np.array(im)>127; s=width/a.shape[1]
+    cs,h=cv2.findContours(a.astype(np.uint8),cv2.RETR_CCOMP,cv2.CHAIN_APPROX_NONE)
+    polys=[[(p[0][0]*s,-p[0][1]*s) for p in cv2.approxPolyDP(c,1.5,True)] for c in cs if len(c)>8]
+    polys=[p for p in polys if len(p)>=3]
+    c=m3.CrossSection(polys,m3.FillRule.EvenOdd); cb=c.bounds()
+    c=c.translate([-(cb[0]+cb[2])/2,-(cb[1]+cb[3])/2])
+    if turn: c=c.rotate(180)
+    return m3.Manifold.extrude(c,relief+0.2).translate([(X0+X1-3)/2,(Y0+Y1)/2,PT-0.2])
 src=open(os.path.join(os.path.dirname(__file__),'../chess/make3mf160.py')).read().split("fine=dict")[0]
 g={}; exec(src,g); g['C']=O
-g['build']('elephant_bookend.3mf',[('elephant_bookend',O+'elephant_bookend.stl',128,128)],
-  dict(g['BEST'],layer_height='0.16',wall_loops='4',sparse_infill_density='15%',sparse_infill_pattern='gyroid',
-       enable_support='1',support_type='tree(auto)',support_on_build_plate_only='0',support_threshold_angle='35',
-       support_top_z_distance='0.2',brim_type='auto_brim',raft_layers='0',ironing_type='no ironing',timelapse_type='0'))
+for tag,turn in (('A',False),('B',True)):
+    part=be+el+name_solid(turn)
+    pb=part.bounding_box()
+    print(tag,'SC',SC,'pieces',len(part.decompose()),'size',[round(pb[i+3]-pb[i],1) for i in range(3)],'vol cm3',round(part.volume()/1000,1))
+    mm=part.translate([-pb[0],-pb[1],0]).to_mesh(); F=mm.tri_verts
+    a=np.zeros(len(F),np.dtype([('n','<3f4'),('v','<9f4'),('a','<u2')])); a['v']=mm.vert_properties[:,:3][F].reshape(-1,9)
+    open(O+f'elephant_bookend_{tag}.stl','wb').write(b'\0'*80+struct.pack('<I',len(F))+a.tobytes())
+    g['build'](f'elephant_bookend_{tag}.3mf',[('elephant_bookend_'+tag,O+f'elephant_bookend_{tag}.stl',128,128)],
+      dict(g['BEST'],layer_height='0.16',wall_loops='4',sparse_infill_density='15%',sparse_infill_pattern='gyroid',
+           enable_support='1',support_type='tree(auto)',support_on_build_plate_only='0',support_threshold_angle='35',
+           support_top_z_distance='0.2',brim_type='auto_brim',raft_layers='0',ironing_type='no ironing',timelapse_type='0'))
