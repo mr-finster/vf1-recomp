@@ -1,12 +1,19 @@
 // Game > Customize's Moves as slots (docs/MOVES-UI-PROPOSAL.md in the private repo; VF2 Recomp's, the same screen): your
 // moveset an input a slot, every one the eight have (customise_slots.inc: each slot the game's commands one input
-// reaches: VF1's command reader is the game's own for everyone, so a command is an input); A on a slot: a fighter's
-// whole move list beside the slots, the moves of that input lit (the rest dimmed: a move stays on its own input);
+// reaches: VF1's command reader is the game's own for everyone, so a command is an input); A on a slot: one list beside
+// the slots of every move that goes in it, fighter by fighter (a move stays on its own input, so only those: a
+// fighter's whole list, the rest dimmed and the fighters turned through to find one with a move for it, was fiddly);
 // "Fill from < X >": X's whole moveset (every row X's), the look never touched. A look's slots: looks::Look::slot, by
 // command (0 its row's, 1-8 a fighter's), made by model1's rows build
 #include "customise_slots.inc"
 
-int sl_line = 0, sl_top = 0, picking = -1, pk_who = 0, pk_line = 0, pk_top = 0;
+int sl_line = 0, sl_top = 0, picking = -1, pk_line = 0, pk_top = 0;
+// the picker's lines: each fighter's moves for the slot (the fighter, the move's index in customise_moves::MOVES), the
+// look's own fighter first, then the cast's order
+std::vector<std::pair<int, int>> pk_fit;
+int pk_who_at(int i) { return i >= 0 && i < int(pk_fit.size()) ? pk_fit[size_t(i)].first : -1; }
+int pk_who() { return pk_who_at(pk_line); }
+int pk_idx() { return pk_line >= 0 && pk_line < int(pk_fit.size()) ? pk_fit[size_t(pk_line)].second : -1; }
 constexpr int SLOT_LINES = 11, PICK_LINES = 9;
 looks::Book *slots_book = nullptr;
 looks::Look &cur_look() { return slots_book->profiles[size_t(prof)].worn(fighter()); }
@@ -19,6 +26,20 @@ std::vector<int> unit_of(int who, int s)
 	if (who < 0 || who >= looks::FIGHTERS) return v;
 	for (size_t i = 0; i < ENTRY_SLOT[who].size(); i++) if (ENTRY_SLOT[who][i] == s) v.push_back(int(i));
 	return v;
+}
+void pick_list(int s, int f)
+{
+	pk_fit.clear();
+	for (int k = 0; k < looks::FIGHTERS; k++) {
+		const int who = (f + k) % looks::FIGHTERS;
+		for (int i : unit_of(who, s)) pk_fit.push_back({ who, i });
+	}
+}
+// (a fighter's first line in the picker, -1 none)
+int pick_first(int who)
+{
+	for (size_t i = 0; i < pk_fit.size(); i++) if (pk_fit[i].first == who) return int(i);
+	return -1;
 }
 // a slot's fighter: its commands' given fighter (all one), else its row's
 int slot_owner(const looks::Look &l, int f, int s)

@@ -2388,17 +2388,13 @@ int main(int argc, char **argv)
 					want = customise::test_slot_line();
 				}
 				check(want >= 0 && customise::test_picking() == want, ("a click on a slot: its picker (" + std::to_string(customise::test_picking()) + ")").c_str());
-				const std::string who = gm.class_text("cu-mlchip");
-				const std::vector<game_menu::box> big = gm.boxes("bigtri");
-				if (big.size() == 2) click(big[1]);
-				check(gm.class_text("cu-mlchip") != who && customise::test_picking() == want, ("a click on the picker's right arrow: the next fighter's moves (" + who + " to " + gm.class_text("cu-mlchip") + ")").c_str());
-				// (to a fighter with a move for this slot, then the move clicked)
-				for (int k = 0; k < 8 && gm.boxes("fits").empty(); k++) if (big.size() == 2) click(gm.boxes("bigtri")[1]);
+				// (the picker: only the moves that go in the slot, every fighter's; the last, another fighter's, clicked)
 				const std::vector<game_menu::box> fits = gm.boxes("fits");
+				check(!fits.empty() && gm.boxes("nofit").empty() && gm.boxes("cu-pwho").size() == fits.size(), ("the picker: the moves that go in the slot and no others (" + std::to_string(fits.size()) + ")").c_str());
 				if (!fits.empty()) {
-					click(fits[0]);
-					check(customise::test_picking() < 0 && looks::slots_set(wolf.slot), "a click on a move that fits: put in the slot, the slots again");
-				} else check(false, "a fighter with a move for the slot clicked");
+					click(fits.back());
+					check(customise::test_picking() < 0 && looks::slots_set(wolf.slot), "a click on another fighter's move: put in the slot, the slots again");
+				} else check(false, "a move for the slot clicked");
 				// (a right click in a picker: the slots again, still in Customize)
 				const std::vector<game_menu::box> l2 = gm.boxes("cu-sline");
 				if (l2.size() > 1) click(l2[1]);
