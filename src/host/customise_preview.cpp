@@ -2,6 +2,7 @@
 #include "customise_preview.h"
 #include "looks_model.h"
 #include "customise_demo.h"
+#include "../machine/parallel.h"
 
 #include <chrono>
 #include <cmath>
@@ -95,19 +96,28 @@ struct Preview::Impl
 	{
 		const int k = std::max(1, q_on.aa), sw = board->frame_w(), sh = board->frame_h();
 		const uint32_t *src = board->frame().data();
-		if (k == 1) { out.assign(src, src + size_t(sw) * size_t(sh)); w = sw, h = sh; return; }
 		w = sw / k, h = sh / k;
 		out.resize(size_t(w) * size_t(h));
+		uint32_t *dst = out.data();
+		const int ow = w;
+		// (on every core, the board's own pool: one thread's copy was a fifth of a 4x picture's time, its averaging half
+		// of a 2x picture's with 2x antialiasing)
+		if (k == 1) {
+			parallel_rows(h, [&](int a, int b) { memcpy(dst + size_t(a) * size_t(ow), src + size_t(a) * size_t(sw), size_t(b - a) * size_t(ow) * 4); });
+			return;
+		}
 		const uint32_t n = uint32_t(k * k);
-		for (int y = 0; y < h; y++)
-			for (int x = 0; x < w; x++) {
-				uint32_t r = 0, g = 0, b = 0;
-				for (int j = 0; j < k; j++) {
-					const uint32_t *row = src + size_t(y * k + j) * size_t(sw) + size_t(x * k);
-					for (int i = 0; i < k; i++) r += row[i] >> 16 & 0xff, g += row[i] >> 8 & 0xff, b += row[i] & 0xff;
+		parallel_rows(h, [&](int ya, int yb) {
+			for (int y = ya; y < yb; y++)
+				for (int x = 0; x < ow; x++) {
+					uint32_t r = 0, g = 0, b = 0;
+					for (int j = 0; j < k; j++) {
+						const uint32_t *row = src + size_t(y * k + j) * size_t(sw) + size_t(x * k);
+						for (int i = 0; i < k; i++) r += row[i] >> 16 & 0xff, g += row[i] >> 8 & 0xff, b += row[i] & 0xff;
+					}
+					dst[size_t(y) * size_t(ow) + size_t(x)] = (r / n) << 16 | (g / n) << 8 | b / n;
 				}
-				out[size_t(y) * size_t(w) + size_t(x)] = (r / n) << 16 | (g / n) << 8 | b / n;
-			}
+		});
 	}
 	std::vector<Preview::Step> demo_steps;   // (asked for: under m)
 	bool demo_opponent = false;

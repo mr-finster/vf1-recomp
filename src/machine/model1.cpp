@@ -4178,7 +4178,13 @@ void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 		m_work.layers_ns += trace_ns() - t0;
 	}
 	if (m_parts) parts_begin(bitmap);                // the GPU fills it, and the 3D goes over nothing
-	else { bitmap.fill(m_pens[0], cliprect); m_bitmap_whole = true; }
+	else {   // (on every core: a large picture's, one thread's, was a fifth of Customize's preview's time at 4x)
+		const uint32_t c0 = m_pens[0];
+		parallel_rows(cliprect.max_y - cliprect.min_y + 1, [&](int a, int b) {
+			for (int y = cliprect.min_y + a; y < cliprect.min_y + b; y++) std::fill_n(&bitmap.pix(y, cliprect.min_x), cliprect.max_x - cliprect.min_x + 1, c0);
+		});
+		m_bitmap_whole = true;
+	}
 	static const bool log_scroll = getenv("VF_LOG_SCROLL") != nullptr;
 	if (log_scroll)
 		fprintf(stderr, "frame %llu tm2 h %04x v %04x tm3 h %04x v %04x ctrl %04x %04x\n", (unsigned long long)m_frame,
