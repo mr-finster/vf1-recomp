@@ -64,6 +64,11 @@ struct Preview::Impl
 	Quality q_want, q_on;
 	bool q_asked = false;
 	std::atomic<int> q_drawn{ 0 };
+	// (what a picture takes, picture_ms(): its frame, drawing and taking, eased over the pictures drawn as q_drawn says;
+	// 0 till a few are)
+	std::atomic<float> pic_ms{ 0 };
+	double ms_eased = 0;
+	int ms_n = 0;
 	// (the part of the picture drawn, view(): asked for under m, put on the board between its frames)
 	float v_want[3] = { 1, 0.5f, 0.5f }, v_on[3] = { 1, 0.5f, 0.5f };
 	void view_now()
@@ -90,6 +95,7 @@ struct Preview::Impl
 		board->set_sky_filter(q.sky_filter);
 		board->set_arcade_shadows(q.shadows);
 		q_on = q;
+		pic_ms = 0, ms_n = 0;   // (the time's another drawing's: before q_drawn says so)
 		q_drawn = q.scale * q.aa;
 	}
 	// (the board's picture, averaged down by its antialiasing: aa x aa of its pixels to one)
@@ -440,6 +446,7 @@ void Preview::view(float zoom, float u, float v)
 	d->v_want[0] = std::max(1.0f, zoom), d->v_want[1] = u, d->v_want[2] = v;
 }
 int Preview::drawn_scale() const { return d->q_drawn.load(); }
+double Preview::picture_ms() const { return d->pic_ms.load(); }
 void Preview::hide_both(bool on) { d->hide_all = on; }
 void Preview::unpaced(bool on) { d->fast = on; }
 void Preview::lockstep(bool on) { d->lock_on = on; d->cv.notify_all(); }
@@ -827,12 +834,19 @@ void Preview::Impl::loop()
 			}
 			if (!steps.empty()) demo_t++;
 			const uint8_t held_other = steps.empty() ? 0 : other_in;
+			const auto t_pic = clk::now();
 			frames(1, 0xff, shown == 0 ? uint8_t(~in) : uint8_t(~held_other), shown == 1 ? uint8_t(~in) : uint8_t(~held_other));
 			// (the first two: the free camera's anchor found, its pose then the preview's)
 			if (++shown_frames < 3 || !b.free_cam_shown()) { next = clk::now(); continue; }
 			{
 				int tw = 0, th = 0;
 				take_picture(taken, tw, th);   // (outside the lock: the screen's picture() never waits on it)
+				{
+					const double took = std::chrono::duration<double, std::milli>(clk::now() - t_pic).count();
+					// (a new size's first few left out: their buffers made, slower than the rest)
+					if (++ms_n > 4) ms_eased = ms_n > 5 ? ms_eased + (took - ms_eased) * 0.08 : took;
+					if (ms_n >= 16) pic_ms = float(ms_eased);
+				}
 				if (static const bool tl = getenv("VF_TEST_LOG") != nullptr; tl) {   // (tests: pictures a second, at what size)
 					static clk::time_point since = clk::now();
 					static int n = 0;

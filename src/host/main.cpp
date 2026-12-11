@@ -3076,8 +3076,36 @@ int main(int argc, char **argv)
 			const float wanted = std::max(float(S) * rows / std::max(1.0f, float(oh)), rows / model1::SCREEN_H);
 			const int most = std::max(S, int(std::ceil(2.0f * rows / model1::SCREEN_H)));
 			const int budget = std::max(1, int(std::sqrt(8e6 / (double(model1::SCREEN_H) * model1::SCREEN_H * pic_aspect))));
-			const int s = fixed ? fixed : std::clamp(std::min({ int(std::ceil(wanted - 0.05f)), most, budget }), 1, 8);
-			const int aa = fixed ? 1 : std::max(1, std::min(cfg.aa, budget / s));
+			int s = fixed ? fixed : std::clamp(std::min({ int(std::ceil(wanted - 0.05f)), most, budget }), 1, 8);
+			int aa = fixed ? 1 : std::max(1, std::min(cfg.aa, budget / s));
+			// And no more than this machine draws smoothly (VF3's: its preview drew its 8 million whatever they took, 5
+			// pictures a second on a slow machine): a 3456 x 2234 window's 6x took 32 ms a picture on four 2.1 GHz cores,
+			// 30 pictures a second for the board's 57.5. When a picture has taken over 26 ms (under 38 a second) for
+			// 0.7 s the scale, antialiasing's included, comes down to the largest that would take 20 (its time goes with
+			// its pixels), a step each 0.7 s at most; up again a step when the next one up would take under 17, a
+			// frame's time, and no sooner than 3 s after the last change, so it settles. Never under 1x, the arcade's
+			// own 384 lines
+			static int smooth_most = 8;
+			static uint64_t smooth_at = 0, slow_since = 0;
+			if (static const bool rec = getenv("VF_RECORD") != nullptr; !fixed && !rec) {   // (a recording: its pictures as asked, whatever they take)
+				const int drawn = preview->drawn_scale();
+				const double ms = preview->picture_ms();
+				if (const uint64_t now = SDL_GetTicksNS(); ms > 0 && drawn > 0 && now - smooth_at > 700000000ull) {
+					const int was = smooth_most;
+					if (!(ms > 26 && drawn > 1)) slow_since = 0;
+					else if (!slow_since) slow_since = now;
+					if (slow_since && now - slow_since > 700000000ull) smooth_most = std::clamp(int(drawn * std::sqrt(20 / ms)), 1, drawn - 1), slow_since = 0;
+					else if (smooth_most < 8 && drawn <= smooth_most && now - smooth_at > 3000000000ull &&
+					         ms * (smooth_most + 1) * (smooth_most + 1) / (drawn * drawn) < 17) smooth_most++;
+					if (smooth_most != was) {
+						smooth_at = now;
+						if (static const bool tl = getenv("VF_TEST_LOG") != nullptr; tl)
+							fprintf(stderr, "(test) preview: %.1f ms a picture at %dx: %dx at most now\n", ms, drawn, smooth_most);
+					}
+				}
+				while (aa > 1 && s * aa > smooth_most) aa--;
+				s = std::min(s, smooth_most);
+			}
 			preview->quality(s, aa, cfg.aa == 0, cfg.smooth_bg, cfg.arcade_shadows);
 		}
 		if (static const bool rec_on = getenv("VF_RECORD") != nullptr; rec_on) {   // (a recording: the preview in step with its pictures; a change's

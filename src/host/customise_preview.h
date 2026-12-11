@@ -51,7 +51,10 @@ public:
 	// set_free_cam_crop). The camera, across() and a demonstration's framing are the whole picture's. A change: the
 	// next picture so. 1: the whole picture
 	void view(float zoom, float u, float v);
-	int drawn_scale() const;   // (tests: the render scale the last picture was drawn at, its antialiasing's included)
+	int drawn_scale() const;   // (the render scale the last picture was drawn at, its antialiasing's included)
+	// What a picture takes on this machine at drawn_scale(), in ms (the board's frame, its drawing, the picture taken;
+	// eased over the last few): 0 till a few are drawn so. Read drawn_scale() first, then this: the two then agree
+	double picture_ms() const;
 	// (tests: the fighter shown not drawn, their shadow still, to find where they were, comparing two pictures)
 	void hide_both(bool on);
 	// A demonstration, over and over: the fighter shown let go from the round's start and given these inputs (each held
