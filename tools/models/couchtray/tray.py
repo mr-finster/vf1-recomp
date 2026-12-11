@@ -2,7 +2,7 @@
 # Shallow tray: floor rests on the recess floor, walls fill the recess (can't slide), lip rises
 # 8 mm above the tray floor (~2.4 mm above the border). Lifts straight out for cleaning.
 import numpy as np, manifold3d as m3, struct, os
-RW,RD,RH=239.9,101.1,8.0    # recess FLOOR, from fit tests v1+v2 (v2 still had ~2 mm width, ~3 mm length play)
+RW,RD,RH=239.4,100.6,8.0    # recess FLOOR, from fit tests v1+v2 (v2 still had ~2 mm width, ~3 mm length play)
 CLR=0.3                    # per side
 R=10.0                     # outer corner radius (bigger than the recess corner so it can't bind)
 FLOOR=1.6; LIP=8.4; WALL=1.6; CH=0.6
