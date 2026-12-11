@@ -77,7 +77,8 @@ public:
 	void tick();
 	uint64_t latest_seq() const;   // (the newest picture's number, picture()'s seq)
 	// The newest picture, if newer than `seq` (which it updates): 0x00RRGGBB; `zoom`: the enlargement it was drawn at
-	// (view()'s: 1 the whole picture)
+	// (view()'s: 1 the whole picture). Handed over, not copied: `px` takes the picture's buffer and its own goes back
+	// to the preview for a picture to come, so each picture's given once (false till the next, whatever `seq`)
 	bool picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq, float *zoom = nullptr);
 	// Held, it stops between pictures (the screen closed)
 	void hold(bool on);

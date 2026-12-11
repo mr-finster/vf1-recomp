@@ -52,6 +52,7 @@ struct Preview::Impl
 	std::vector<uint32_t> pic, first, taken;
 	int pw = 0, ph = 0, fw = 0, fh = 0;
 	float pic_zoom = 1;   // (the newest picture's enlargement: view()'s, as it was drawn)
+	bool pic_given = false;   // (the newest picture's buffer handed to the screen, picture(): given once)
 	uint64_t pic_seq = 0, first_gen = 0;
 	double change_ms = 0;
 	int change_frames = 0;
@@ -494,9 +495,12 @@ void Preview::hold(bool on)
 bool Preview::picture(std::vector<uint32_t> &px, int &w, int &h, uint64_t &seq, float *zoom)
 {
 	std::lock_guard<std::mutex> g(d->m);
-	if (d->pic_seq == seq || d->pic.empty()) return false;
+	if (d->pic_seq == seq || d->pic.empty() || d->pic_given) return false;
 	if (zoom) *zoom = d->pic_zoom;
-	px = d->pic;
+	// (the buffers changed over, none copied: the caller's last one goes round to the board's thread for its next
+	// picture. A copy here was 32 MB a picture at the largest size, on the screen's thread, the board's waiting on it)
+	px.swap(d->pic);
+	d->pic_given = true;
 	w = d->pw;
 	h = d->ph;
 	seq = d->pic_seq;
@@ -839,6 +843,7 @@ void Preview::Impl::loop()
 				}
 				std::lock_guard<std::mutex> g(m);
 				pic.swap(taken);
+				pic_given = false;
 				pw = tw, ph = th;
 				pic_zoom = board->m_fc_crop_now ? board->m_fc_crop_z : 1;
 				pic_seq++;
