@@ -1757,6 +1757,11 @@ int main(int argc, char **argv)
 	// one picture per refresh of the screen (smooth motion fills them); Display > V-Sync Off: none waited for (SDL sets it
 	// for whichever renderer this is; one without it says so)
 	if (!SDL_SetRenderVSync(ren, cfg.vsync ? 1 : 0)) fprintf(stderr, "vsync %s: not taken (%s)\n", cfg.vsync ? "on" : "off", SDL_GetError());
+	// (an online match, played or watched (VF4's, 10 Dec): the presents never wait for the screen, V-Sync off for the
+	// renderer till it ends. The match's steps run on this thread between presents, so with V-Sync a step a little late
+	// cost a whole refresh (testers' 30-40 a second on a slower PC). Online each frame's picture comes as it's run: the
+	// game's own clock paces them, at most its pictures a second)
+	bool net_pace = false;
 	// (SDL's OpenGL renderers: which OpenGL, and whose: a board's driver, or Mesa's llvmpipe drawing it on the CPU)
 	if (const char *rn = SDL_GetRendererName(ren); rn && (!strcmp(rn, "opengl") || !strcmp(rn, "opengles2")))
 		if (auto get = reinterpret_cast<const unsigned char *(*)(unsigned)>(SDL_GL_GetProcAddress("glGetString")))
@@ -2809,7 +2814,7 @@ int main(int argc, char **argv)
 			[&] { return on_off(cfg.vsync); },
 			[&](int) {
 				cfg.vsync = !cfg.vsync; cfg_dirty = true;
-				const bool ok = SDL_SetRenderVSync(ren, cfg.vsync ? 1 : 0);
+				const bool ok = SDL_SetRenderVSync(ren, cfg.vsync && !net_pace ? 1 : 0);   // (online: off till the match ends)
 				fprintf(stderr, "Display > V-Sync: %s%s%s\n", cfg.vsync ? "on" : "off", ok ? "" : " (not taken: ", ok ? "" : (std::string(SDL_GetError()) + ")").c_str());
 			} });
 		p.items.push_back({ tr::D_FRAME_LIMIT, tr::D_FRAME_LIMIT_HELP,
@@ -6142,6 +6147,14 @@ int main(int argc, char **argv)
 			// refresh's stutter. VF3's d2265b3)
 			double &screen_hz = screen_hz_now;
 			bool &vsync_on = vsync_now;
+			if (const bool net = online.playing(); net != net_pace) {   // (an online match: the presents never wait for the screen)
+				net_pace = net;
+				const bool ok = SDL_SetRenderVSync(ren, cfg.vsync && !net ? 1 : 0);
+				int v = 0;
+				vsync_on = present_rate.faked() || (SDL_GetRenderVSync(ren, &v) && v != 0);
+				if (net) fprintf(stderr, "an online match: presented without waiting for the screen, a picture each frame%s\n", ok ? "" : " (V-Sync off not taken)");
+				else fprintf(stderr, "the online match over: V-Sync %s again\n", cfg.vsync ? "on" : "off");
+			}
 			{ static uint64_t hz_t = 0;
 			  if (SDL_GetTicksNS() - hz_t > 1000000000ull) {
 				  hz_t = SDL_GetTicksNS();
