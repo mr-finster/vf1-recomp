@@ -399,8 +399,19 @@ dialog .x:hover{background:rgba(255,255,255,.2)}
       </div></span>
     <span class="info"><button class="lnk" aria-expanded="false">Changelog</button>
       <div class="pop" role="dialog" aria-label="Changelog">
-        <p><b>v1.9.0</b> &middot; %DATE%</p>
+        <p><b>v1.10.0</b> &middot; %DATE%</p>
         <ul>
+          <li><b>Practice mode</b>. A dummy that stands, guards, counters or plays back what you record (up to 3 recordings, one at random if you like), a position reset on Start, with input display, hit damage, counter hit, hitboxes and a ring up to Unlimited.</li>
+          <li><b>Smooth camera</b> (Display &rarr; Smooth camera, On by default). The fight camera&rsquo;s snaps and swings eased, the game itself unchanged.</li>
+          <li><b>Portable by default</b> on Windows and Mac. Settings and saves beside the game, brought over from earlier versions on the first start.</li>
+          <li>PCs without Vulkan are told so, start at 1x and get the CRT colours.</li>
+          <li>Online matches never wait on the screen (V-Sync off while a match is played or watched), and relay matches move to a direct connection once one works.</li>
+          <li><b>Max ping in rooms</b>. A room&rsquo;s rule, set by its creator and shown in the rooms list. A challenger over it isn&rsquo;t played, and the next in line plays.</li>
+          <li>Rooms. The winner may pick again on a rematch (Winner may change character On), and a new room&rsquo;s creator stays on in its first match.</li>
+          <li>Smoother watching, and the previous stage&rsquo;s sky no longer sticks behind the title&rsquo;s logo.</li>
+          <li>No update is forced. Plays v1.9.0 online in Quick match and rooms.</li>
+        </ul>
+        <details><summary>v1.9.0</summary><ul>
           <li><b>Rooms where the winner stays on</b> (Online &rarr; Create room): the two at the table play, and everyone else waits in a line they can all see, in order. The winner stays on, their wins in a row shown over their energy bar; the loser goes to the back of the line. The room belongs to the online service, not its creator: the creator can leave and it carries on.</li>
           <li><b>Your turn by itself</b>: the next one sees YOU PLAY AFTER THIS MATCH; when it ends, the winner&rsquo;s ending (KO, replay, win pose) plays out, GET READY counts 3 and you&rsquo;re in. <b>READY NOW</b> sits you down at once, <b>SKIP THIS TURN</b> lets this turn go; <b>READY: OFF</b> (AWAY) keeps your place while the others play. Nobody READY: the two at the table play on.</li>
           <li><b>Watching</b>: WATCH on the room&rsquo;s page shows the match on; a watcher in the line follows on to the next match by itself. NEXT at the bottom of the screen says who plays next.</li>
@@ -408,7 +419,7 @@ dialog .x:hover{background:rgba(255,255,255,.2)}
           <li><b>Rooms that hold on</b>: through a restart of the online service, and if your game crashes, start it again within 30 seconds and enter the same code to get your place back.</li>
           <li><b>&ldquo;Version X is out&rdquo;</b>: a line in the menu when a newer version is out, checked at most once a day (nothing is ever downloaded). Game &rarr; Check for updates turns it off.</li>
           <li>No update is forced: plays v1.8.0, v1.7.0, v1.6.2, v1.6.1, v1.6.0, v1.5.1 and v1.5.0 online as before (Quick match, and the rooms made on them), and the betas (v1.9.0-beta1, -beta2), rooms too. The new rooms need v1.9.0: a friend on an older version given a room&rsquo;s code is told to get the newest.</li>
-        </ul>
+        </ul></details>
         <details><summary>v1.8.0</summary><ul>
           <li><b>Cheats &rarr; Dural&rsquo;s colour</b> (vf1-recomp #47): Gold on player 2 (as the Saturn version&rsquo;s second colour, the default), Chrome (as the arcade) or Gold. Only the picture: online each player sees their own choice, and the game plays exactly the same.</li>
           <li><b>Display &rarr; Quality &rarr; Smooth motion</b> (vf1-recomp #15): Off shows the arcade&rsquo;s own frames, the 3D moving 30 times a second as on the board, the background and the 2D at the full 57.5. On (the default) is as before. Only the picture: the game plays exactly the same.</li>
