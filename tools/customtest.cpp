@@ -13,6 +13,8 @@
 //                               moves=, row by row), row=R,F one row's fighter F (0-7); voice=, colours=a,b,c,d,e), its
 //                               share code said
 //   hold PORT MASK N            held N frames (no letting go after)
+//   player PL SETTING           the player's fighter as Cheats' (normal, *, a seed's name, #7 a secret character), offline
+//   dural N                     Cheats' Dural's colour (0 chrome, 1 gold on player 2, 2 gold)
 //   trace N                     N frames, each change of the players' move numbers and energy said (backup RAM 6c8
 //                               and 1ec8, b4 and b6)
 //   moves on | moves            the move numbers each player has had from now, every frame; said
@@ -94,6 +96,8 @@ int main(int argc, char **argv)
 		ss >> cmd;
 		if (cmd.empty() || cmd[0] == '#') continue;
 		if (cmd == "wait") { int n = 0; ss >> n; frames(n); }
+		else if (cmd == "player") { int pl = 0; std::string v; ss >> pl >> v; m.set_random_player(pl, v == "normal" ? std::string() : v); m.set_random_fighter(true, true, false); m.set_secret_dural_slots(true); }
+		else if (cmd == "dural") { int c = 0; ss >> c; m.set_dural_colour(c); }
 		else if (cmd == "press") {
 			int port = 0, n = 0; unsigned mask = 0;
 			ss >> port >> std::hex >> mask >> std::dec >> n;

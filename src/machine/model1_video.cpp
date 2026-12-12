@@ -1472,7 +1472,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 		if (rec && m_random_names.count(rec) && !m_custom_base.count(rec) && !skin_off) { skin_rec = rec; const auto it = m_skin_ref.find(rec); if (it != m_skin_ref.end()) skin_ref = &it->second; }
 		// (Random opponents' last fight, a random fighter in Dural's record: all of it in her chrome, with her shine)
 		if (rec == 0xfd369b && m_random_cpu && m_random_names.count(rec)) chrome_lm = dural_lightmode();
-		if (chrome_lm >= 0) gold = m_dural_colour == DURAL_GOLD || (m_dural_colour == DURAL_GOLD_P2 && pl == 1);
+		if (chrome_lm >= 0) gold = m_dural_colour == DURAL_GOLD || (m_dural_colour == DURAL_GOLD_P2 && pl == 1 && (m_dural_sides & 1));   // (on player 2: only against a Dural)
 		if (chrome_lm < 0 && rec && m_random_names.count(rec) && !(outfit_test && !strcmp(outfit_test, "off")))
 			if (const auto it = m_random_outfit.find(rec); it != m_random_outfit.end()) {
 				outfit = outfit_test && *outfit_test ? float(atof(outfit_test)) : it->second;
@@ -1554,13 +1554,17 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 			if (m_select_seen && st->side >= 0 && st->side != ((m_view->lx1 + m_view->lx2) * 0.5f >= SCREEN_W * 0.5f ? 1 : 0)) st = nullptr;
 			if (st) turn_c = st->c, turn_s = st->s, head_hue = st->hue, head_metal = st->metal, head_bright = st->bright;
 		}
-	// Cheats' Dural's colour: Dural's own models, by whose fighter she is. Both sides': player 1's drawn first;
-	// likewise her head on a random fighter (Random fighter's Dural head, a head style) against her, which stays
-	// as Random fighter has it
+	// Cheats' Dural's colour: Dural's own models, by whose fighter she is. Both sides': player 1's all drawn first,
+	// so player 2's from the first model drawn again (a model each never told it: a punching hand is another model,
+	// so the other's hand, drawn once, was taken for player 1's and was chrome on the gold one); likewise her head on
+	// a random fighter (Random fighter's Dural head, a head style) against her, which stays as Random fighter has it.
+	// Gold on player 2 only when both are Dural (a mirror match: one told from the other), never a lone Dural there
+	// (the computer's at the end of a one-player game)
 	if (m_dural_sides && chrome_lm < 0 && dural_model(poly_adr)) {
 		const bool shared = m_dural_sides == 3 || (st && st->pl >= 0);
-		const int pl = shared ? (m_dural_seen[poly_adr]++ ? 1 : 0) : m_dural_sides >> 1;
-		gold = (m_dural_sides >> pl & 1) && (m_dural_colour == DURAL_GOLD || pl == 1);
+		if (shared && !m_dural_seen.emplace(poly_adr, 1).second) m_dural_second = true;
+		const int pl = shared ? (m_dural_second ? 1 : 0) : m_dural_sides >> 1;
+		gold = (m_dural_sides >> pl & 1) && (m_dural_colour == DURAL_GOLD || (pl == 1 && m_dural_sides == 3));
 	}
 	auto turn = [&](float &x, float &z) { const float tx = turn_c * x + turn_s * z; z = turn_c * z - turn_s * x; x = tx; };
 	// a random fighter's torso noted, its head brought down onto it (neck_torso, neck_head)

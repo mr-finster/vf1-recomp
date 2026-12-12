@@ -739,6 +739,7 @@ void model1::set_akira_slot(int which)
 	// MAJIDO and WILLIE)
 	for (int k = 0; k < 2; k++) m_secret_recs[k] = which > 0 && TO[which][MODEL1 + k] >= 0 ? 0xfd0000 | uint32_t(TO[which][MODEL1 + k]) : 0;
 	m_akira_which = which;
+	m_secret_dural_slots = false;   // (offline's Secret character Dural: set_secret_dural_slots after, main's)
 	// (with Random opponents, its records as they are: made random at the last select, put back)
 	if (m_random_applied)
 		for (int k = 0; k < 2; k++)
@@ -1706,6 +1707,7 @@ void model1::random_fighter_roll()
 	random_fighter_specials();
 	random_fighter_hold_moves();
 	if (m_akira_which > 0) akira_slot_heads(m_secret_recs[0]);   // (the Secret character's portrait head: the records put back took it)
+	secret_dural_slots();
 }
 
 // A match loading (a player's block naming another record, or the select ending: every record
@@ -2067,7 +2069,29 @@ void model1::random_fighter_colour(uint32_t rec)
 // character, +0c) and stance; its name on the energy bar (m_secret_names). Those with no portrait
 // (Rekka, Score, Aeon, Dural: no head list, their head the model at +16) get one made from that
 // head, as akira_slot_heads, a place each for Akira's two records (f80200, f80300: free ROM space).
-// Not Dural's metal clank (the game checks for her by slot, 5): left
+// A player's Secret character Dural is the game's own in Akira's place, as set_akira_slot's was: Akira's entry in
+// that side's slot table (fd2f1b: character 0, his first record fd4f99, slot 0x16; fd2f24: character 9, his
+// second fd3f6f, 0x0b) her slot, 5, so the game knows her, as for the metal clank of a hit on her (ffb8d8:
+// 9e0f7f), which a record in Akira's slots never made. Offline only (set_secret_dural_slots): an online match
+// plays as earlier versions do, its record in Akira's slot. Not with Random opponents having made her own record
+// random (the slot plays her own record)
+void model1::secret_dural_slots()
+{
+	static const uint32_t SLOT_TABLES[2] = { 0xfd2f1b, 0xfd2f24 }, RECS[2] = { 0xfd4f99, 0xfd3f6f };
+	static const uint8_t AKIRA_SLOT[2] = { 0x16, 0x0b };
+	auto &rom = m_regions.maincpu;
+	if (m_akira_which > 0) return;   // (the Cheats' own Secret character's: set_akira_slot's)
+	for (int t = 0; t < 2; t++) {
+		if (SLOT_TABLES[t] + 9 > rom.size()) return;
+		uint8_t *e = &rom[SLOT_TABLES[t]];
+		if (e[8] != 5 || (e[0] != AKIRA_SLOT[t] && e[0] != 5)) continue;   // (not VF's)
+		const auto made = m_akira_made.find(RECS[t]);
+		const bool dural = m_secret_dural_slots && m_random_fighter && made != m_akira_made.end() && made->second.first == 3 && made->second.second == 7
+			&& !m_random_names.count(0xfd369b);
+		e[0] = dural ? 5 : AKIRA_SLOT[t];
+	}
+}
+
 // (each secret character's records, its first costume's and its second's)
 static const uint32_t SECRET[8][2] = { { 0, 0 }, { 0xfd33af, 0xfd4843 }, { 0xfd3c7b, 0xfd4ca5 }, { 0xfd3df9, 0xfd4e23 },
 									   { 0xfd510f, 0xfd510f }, { 0xfd5285, 0xfd5285 }, { 0xfd53fb, 0xfd53fb }, { 0xfd369b, 0xfd369b } };
@@ -2218,6 +2242,7 @@ void model1::random_fighter_picks()
 			ch = uint8_t(9 - ch);
 		}
 	}
+	secret_dural_slots();
 }
 
 // The stances' table (STANCE_LOOKUP's, 53b000) is built once as the game boots (ff5fbf, frames 203-204),
@@ -3436,6 +3461,7 @@ void model1::dural_sides()
 {
 	m_dural_sides = 0;
 	m_dural_seen.clear();
+	m_dural_second = false;
 	const auto &rom = m_regions.maincpu;
 	if (m_dural_colour == DURAL_CHROME || m_ram_a.size() < 0x1f00) return;
 	auto rd = [](const uint8_t *q) { return uint32_t(q[0] | q[1] << 8 | q[2] << 16 | uint32_t(q[3]) << 24); };

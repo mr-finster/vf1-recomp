@@ -127,6 +127,7 @@ public:
 	bool m_dural_models_made = false;
 	int m_dural_sides = 0;                            // (the sides whose fighter is Dural, this list: bit 0 player 1's)
 	std::unordered_map<uint32_t, int> m_dural_seen;   // (each of her models drawn so far in this list: both Dural, whose)
+	bool m_dural_second = false;                      // (a model drawn again in this list: player 2's from there)
 	void dural_sides();
 	// Smooth motion off (Display > Smooth motion): each picture a frame's own, the 3D's list as the
 	// game made it (not blended), as the board shows it: the 3D 30 times a second, the 2D each frame
@@ -138,6 +139,7 @@ public:
 	static constexpr const char *UNUSED_CHARACTERS[] = { "Akira", "Siba (Majido)", "Jeff", "Takeru (early Akira)",
 														 "Rekka (Koskol brother)", "Score (Koskol brother)", "Aeon (Koskol brother)", "Dural" };
 	void set_akira_slot(int which);
+	void set_secret_dural_slots(bool on) { m_secret_dural_slots = on; secret_dural_slots(); }   // (offline: a player's Secret character Dural in her own slot; set_akira_slot turns it off)
 	void akira_slot_heads(uint32_t record);   // (set_akira_slot: a select portrait for a head without one)
 	// The select's icon for the character in Akira's place, in his icon's tiles (56 x 64 pixels,
 	// xRGB, 15 colours at most; nullptr: his own). Returns false for a picture it can't show.
@@ -346,6 +348,7 @@ public:
 	std::string m_rank_names[RANK_ENTRIES];
 	uint32_t m_rank_version = 0;
 	void ranking_frame();
+	bool m_secret_dural_slots = false;
 	int m_akira_which = 0;   // (Cheats' Secret character: set_akira_slot's which, 0 none)
 	uint8_t m_akira_ribbon[2] = { 0, 0 };   // (set_akira_slot's portrait slot bytes for Akira's places, fd2b60 and fd2b5b; 0 not set yet)
 	void select_cover(bool select);
@@ -365,6 +368,7 @@ public:
 	static int build_front(int64_t e, int start, int span, int polys) { return e < start ? 0 : int(std::min<int64_t>((e - start) * polys / span + 1, polys)); }   // (its polygons on by e)
 	static constexpr int BUILD_DELAY = 8, BUILD_STEP = 6, BUILD_SPAN = 16, BUILD_FLASH = 4, BUILD_COLOUR = 70, BUILD_COLOUR_STEP = 2, BUILD_COLOUR_SPAN = 10;   // (frames: the sweep's close half, READY's start, colour fully in before the fight)
 	void secret_akira_record(uint32_t rec, int which);
+	void secret_dural_slots();
 	void akira_portrait_of_head(uint32_t rec, uint32_t head);
 	void akira_camera(int which);
 	int akira_camera_for(uint32_t rec);

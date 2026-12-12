@@ -1466,6 +1466,7 @@ int main(int argc, char **argv)
 	apply_players();
 	m.set_random_fighter(cfg.random_fighter > 0, cfg.random_fighter > 0, cfg.random_cpu);
 	m.set_akira_slot(akira_now());
+	m.set_secret_dural_slots(true);   // (offline: an online match's begin turns it off)
 	auto icon_dirs = [&] { return std::vector<std::string>{ dir + "/icons", find_assets() + "/icons" }; };   // (the player's first)
 	load_secret_icon(m, akira_now(), icon_dirs());
 	// The play style's coins: PC mode is free play (its FREE PLAY text hidden); Arcade mode has the
@@ -2556,6 +2557,7 @@ int main(int argc, char **argv)
 #endif
 		m.set_random_fighter(random_wanted(), random_wanted(), cfg.random_cpu);   // (first: see above)
 		m.set_akira_slot(akira_now());
+		m.set_secret_dural_slots(true);   // (offline: an online match's begin turns it off)
 		load_secret_icon(m, akira_now(), icon_dirs());
 		SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
 		SDL_RenderClear(ren);
