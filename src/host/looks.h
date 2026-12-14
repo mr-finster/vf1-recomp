@@ -13,6 +13,13 @@
 
 namespace looks {
 
+// The one switch for Game > Customize. Off: none of it is in the game, for this player or the other's: no Customize row
+// or preview fighter (main.cpp), looks.ini neither read nor written (looks saved by a build with it on stay in the
+// file, and wear again once this is on), and online this game is a release's without it on the wire (online.cpp,
+// vf1_netplay: the lobby's version without "+looks1", no "pool" or "accepts", no look sent, read or worn, a match
+// with looks not watched). All its code is kept: true brings it back as it was.
+inline constexpr bool CUSTOMIZE_ON = false;
+
 constexpr int FIGHTERS = 8;       // the select's own: Akira, Pai, Lau, Wolf, Jeffry, Kage, Sarah, Jacky (its order)
 constexpr int SLOTS = 6;          // looks per fighter in a profile
 constexpr int PROFILES = 4;

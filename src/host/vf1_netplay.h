@@ -10,6 +10,7 @@
 #pragma once
 #include "../machine/model1.h"
 #include "../net/session.h"
+#include "looks.h"
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -78,6 +79,7 @@ std::string look_extra(const std::string &release_extra, const std::string &look
 inline constexpr const char *LOOKS_FLAG = "looks1";
 inline bool looks_version(const std::string &version)   // (the lobby's "them": its flags after '+')
 {
+	if (!looks::CUSTOMIZE_ON) return false;   // (Customize off: nobody's game knows looks, as a release's)
 	for (size_t at = version.find('+'); at != std::string::npos; at = version.find('+', at + 1)) {
 		const size_t end = version.find('+', at + 1);
 		if (version.compare(at + 1, end == std::string::npos ? std::string::npos : end - at - 1, LOOKS_FLAG) == 0) return true;

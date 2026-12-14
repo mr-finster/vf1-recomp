@@ -1282,12 +1282,14 @@ int main(int argc, char **argv)
 	// machinery on for them, as its own: the game restarts when that changes)
 	const std::string looks_path = dir + "/looks.ini";
 	looks::Book book;
-	book.load(looks_path);
-	int looks_left_out = looks::fit(book);   // (parts this build refuses, from a looks.ini made elsewhere: left out, said)
+	// (Customize off, looks::CUSTOMIZE_ON: the file not read, so no look's worn anywhere, and never written, so the looks
+	// a build with it on saved stay in it)
+	if (looks::CUSTOMIZE_ON) book.load(looks_path);
+	int looks_left_out = looks::CUSTOMIZE_ON ? looks::fit(book) : 0;   // (parts this build refuses, from a looks.ini made elsewhere: left out, said)
 	if (looks_left_out) fprintf(stderr, "looks.ini: %d part(s) that don't fit their fighter left out\n", looks_left_out);
-	cfg.looks_on = book.any();
+	cfg.looks_on = looks::CUSTOMIZE_ON && book.any();
 	cfg.random_now();
-	cfg.online.look = online_look(book);
+	cfg.online.look = looks::CUSTOMIZE_ON ? online_look(book) : std::string();
 	use_language(cfg.language, true);   // (the menus', and the game's own boxes': Game > Language)
 	// Version X is out (update_check.h): GitHub asked on a thread of its own, at most once a day; the answer taken in
 	// the loop below. Only asks: never downloads or installs anything. Tests (VF_HIDDEN, VF_QUIT_AFTER) ask nothing,
@@ -2994,6 +2996,7 @@ int main(int argc, char **argv)
 	bool preview_told = false;   // (a new preview told where the fighter stands and its shape: each one made, not only the first)
 	bool preview_offline = true;   // (the main loop's: no online session; its board never beside an online match's)
 	auto start_preview = [&] {
+		if (!looks::CUSTOMIZE_ON) return;   // (Customize off: no fighter booted for it, its memory and time not spent)
 		if (preview || !preview_offline || getenv("VF_TEST_NO_PREVIEW")) return;   // (tests: the screen without its picture)
 		preview = std::make_unique<customise_preview::Preview>();
 		preview_told = false;
@@ -3258,7 +3261,7 @@ int main(int argc, char **argv)
 				apply_play_style();
 				reset_game(false);   // (kept above, in the style it was)
 			} });
-		for (int pl = 0; pl < 2; pl++)   // (whose saved looks each player wears)
+		for (int pl = 0; pl < 2 && looks::CUSTOMIZE_ON; pl++)   // (whose saved looks each player wears)
 			p.items.push_back({ pl ? tr::G_LOOKS_P2 : tr::G_LOOKS_P1, tr::G_LOOKS_HELP,
 				[&, pl] { return book.profiles[size_t(book.player[size_t(pl)])].name; },
 				[&, pl](int d) {
@@ -3296,6 +3299,7 @@ int main(int argc, char **argv)
 	};
 	note_restart = [&] { if (!assign_before) assign_before = assignments_now(); };
 	open_customise = [&] {
+		if (!looks::CUSTOMIZE_ON) return;   // (Customize off: no way in)
 		if (!assign_before) assign_before = assignments_now();   // (looks worn at all, or none any more: a restart as it closes)
 		start_preview();
 		cu.stage = cfg.customize_stage;
@@ -4376,7 +4380,7 @@ int main(int argc, char **argv)
 		// (Customize a row of its own after Game, VF4 Recomp's; its fighter booted unseen while the menu's open, offline,
 		// so it's ready, or nearly, when it's chosen)
 		if (online.phase() == Online::Phase::off) start_preview();
-		p.items.push_back({ tr::G_CUSTOMISE, tr::G_CUSTOMISE_HELP, {}, {}, [&] { open_customise(); } });
+		if (looks::CUSTOMIZE_ON) p.items.push_back({ tr::G_CUSTOMISE, tr::G_CUSTOMISE_HELP, {}, {}, [&] { open_customise(); } });
 		p.items.push_back({ tr::M_ARCADE, tr::M_ARCADE_HELP, {}, {}, [&] { menu.push(arcade_page()); } });
 		p.items.push_back({ tr::P_PRACTICE, tr::M_PRACTICE_HELP, {}, {}, [&] { menu.push(practice_page()); } });
 		online_at = int(p.items.size());
@@ -5661,7 +5665,7 @@ int main(int argc, char **argv)
 		// Customize at that pass (the fighter, the category and the body's tab shown: customise::test_show);
 		// VF_TEST_KEYS="key@pass,key@pass-pass2" presses a key there (held to pass2: J, L... the camera's), names as
 		// VF_MENU_KEYS', "ctrl+c" with Ctrl; VF_TEST_SHOTS="pass:file.png,..." the window then
-		if (static const char *tc = getenv("VF_TEST_CUSTOMIZE"); tc && pass == atoll(tc)) {
+		if (static const char *tc = getenv("VF_TEST_CUSTOMIZE"); looks::CUSTOMIZE_ON && tc && pass == atoll(tc)) {
 			int f = 0, c = 0, t = 0;
 			if (const char *q = strchr(tc, ':')) sscanf(q + 1, "%d:%d:%d", &f, &c, &t);
 			customise::test_show(f, c, t);

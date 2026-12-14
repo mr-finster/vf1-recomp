@@ -357,7 +357,7 @@ bool Adapter::begin(const std::vector<uint8_t> &given)
 	refused_random = false;
 	if (no_random && !watching && (!host_x.empty() || !(hosting ? their_extra : own_extra).empty())) { refused_random = true; return false; }
 	std::string x1 = watching ? wx[0] : hosting ? own_extra : their_extra, x2 = watching ? wx[1] : hosting ? their_extra : own_extra;
-	looks_match = look_form(x1) && look_form(x2);
+	looks_match = looks::CUSTOMIZE_ON && look_form(x1) && look_form(x2);   // (Customize off: never, a look-form extra read as a release reads it)
 	if (!looks_match) x1 = release_form(host_x), x2 = release_form(x2);
 	int look_fighter[2] = { -1, -1 };
 	looks::Look look[2];

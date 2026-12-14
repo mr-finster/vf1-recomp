@@ -393,6 +393,8 @@ T(ROOM2_NEEDS_UPDATE, "このルームには最新バージョンが必要です
 T(ROOM2_IDLE_HINT, "Esc：ルームのページ")
 T(ROOM2_RULE_RANDOM, "ランダム・カスタマイズキャラクター")
 T(ROOM2_RULE_RANDOM_HELP, "オン：プレイヤーのランダムキャラクター（オンライン > 設定 > 自分のキャラクター）やカスタマイズのルックでルームで対戦します。オフ：みんなゲームのキャラクターで対戦します。")
+T(ROOM2_RULE_RANDOM_PLAIN, "ランダムキャラクター")
+T(ROOM2_RULE_RANDOM_HELP_PLAIN, "オン：プレイヤーのランダムキャラクター（オンライン > 設定 > 自分のキャラクター）でルームで対戦します。オフ：みんなゲームのキャラクターで対戦します。")
 T(ROOM2_RULE_MAX, "ルームの人数")
 T(ROOM2_RULE_MAX_HELP, "同時にルームに入れる人数です。")
 T(ROOM2_NO_LIMIT, "制限なし")

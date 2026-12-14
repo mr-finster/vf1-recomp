@@ -642,8 +642,10 @@ std::string Online::me_json(const std::string &extra) const
 	// (Customize's looks: this game's version with "+looks1" (LOOKS_FLAG), in its own pool, the online version's (the lobby's terms:
 	// the same as a release's, which it meets as ever; the other told this one's version, "them", so it sends a look
 	// only to a game that knows them))
-	return "{\"game\":" + vfnet::json::quote(identity.game) + ",\"version\":" + vfnet::json::quote(identity.build + "+" + vf1net::LOOKS_FLAG) + ",\"pool\":" + vfnet::json::quote(identity.build) +
-	       ",\"accepts\":[\"" + std::string(vf1net::LOOKS_FLAG) + "\"],\"content\":" +
+	// (Customize off (looks::CUSTOMIZE_ON): the release's own words, its version alone, no "pool" or "accepts")
+	const std::string version = !looks::CUSTOMIZE_ON ? "\"version\":" + vfnet::json::quote(identity.build) :
+		"\"version\":" + vfnet::json::quote(identity.build + "+" + vf1net::LOOKS_FLAG) + ",\"pool\":" + vfnet::json::quote(identity.build) + ",\"accepts\":[\"" + std::string(vf1net::LOOKS_FLAG) + "\"]";
+	return "{\"game\":" + vfnet::json::quote(identity.game) + "," + version + ",\"content\":" +
 	       vfnet::json::quote(hex64(identity.content)) + ",\"name\":" + vfnet::json::quote(identity.name) + ",\"cands\":" + vfnet::json::list(cands) +
 	       ",\"relay\":" + vfnet::json::quote(room ? room->relay_address() : "") + ",\"watchable\":true" +
 	       (random ? std::string(",\"qm_listed\":") + (started_with.quick_listed ? "true" : "false") : std::string()) + extra + "}";
@@ -718,7 +720,7 @@ void Online::room_session(bool host)
 	// seat in a room with Random fighters off ("+norandom", room2_seat's adapter.no_random): neither, the extra empty as a
 	// release's, so the match is the select's fighters as made whoever the other is)
 	identity.extra = adapter.no_random ? std::string() : vf1net::fighter_extra(started_with.fighter, board);
-	if (!adapter.no_random && (peer_looks > 0 || (peer_looks < 0 && host))) identity.extra = vf1net::look_extra(identity.extra, started_with.look);
+	if (looks::CUSTOMIZE_ON && !adapter.no_random && (peer_looks > 0 || (peer_looks < 0 && host))) identity.extra = vf1net::look_extra(identity.extra, started_with.look);
 	adapter.own_extra = identity.extra;
 	if (!started_with.look.empty() || peer_looks) log_line(std::string("Customize's looks: the other's game ") + (peer_looks > 0 ? "knows them" : peer_looks < 0 ? "not known yet (a code's room)" : "doesn't know them") + "; this side's extra \"" + identity.extra + "\"");
 	snapper.stop();
@@ -1144,7 +1146,7 @@ bool Online::watch_start(const vfnet::watch::Start &st, tr::line &why)
 {
 	if (st.meta.game != identity.game) { why = tr::WATCH_OTHER_GAME; return false; }
 	if (st.meta.content != hex64(identity.content)) { why = tr::WATCH_OTHER_ROM; return false; }
-	if (st.meta.terms != identity.build && st.meta.terms != identity.build + "+" + vf1net::LOOKS_FLAG) { why = tr::line(tr::WATCH_OTHER_VERSION, { { "version", online_menu::clean_name(st.meta.build) } }); return false; }
+	if (st.meta.terms != identity.build && !(looks::CUSTOMIZE_ON && st.meta.terms == identity.build + "+" + vf1net::LOOKS_FLAG)) { why = tr::line(tr::WATCH_OTHER_VERSION, { { "version", online_menu::clean_name(st.meta.build) } }); return false; }
 	// (VF1: both players' fighters, the host's in its blob and the guest's after it, as the players' boards have them)
 	std::vector<uint8_t> blob;
 	if (!vf1net::watch_parts(st.blob, blob, watch_extra)) { why = tr::WATCH_START_BAD; return false; }
@@ -1929,7 +1931,7 @@ void Online::room_poll()
 				log_line(std::string(started_with.room_who >= 1 ? "a listed room" : "a room") + ": its matches may be watched with its code");
 			}
 			job.reset();
-			peer_looks = -1;   // (a code's room: whoever comes, not known yet)
+			peer_looks = looks::CUSTOMIZE_ON ? -1 : 0;   // (a code's room: whoever comes, not known yet; Customize off: nobody's)
 			room_session(true);
 			st = Step::waiting;
 			wait_errors = 0;
@@ -3512,7 +3514,7 @@ menu_page create_room_page(Online &o, OnlineSettings &s, game_menu &menu, std::f
 		p.items.push_back({ tr::LISTED_IN_ROOMS, tr::CREATE_ROOM_NOTE, [&s, onoff] { return onoff(s.room_who != 0); }, [&s, changed](int) { s.room_who = s.room_who ? 0 : 2; changed(); } });
 	// the rules, in Room settings' order: Left / Right, Enter, the pad's A or a click its next value (the "<" back)
 	const int first_rule = int(p.items.size());
-	p.items.push_back({ tr::ROOM2_RULE_RANDOM, tr::ROOM2_RULE_RANDOM_HELP, [r, onoff] { return onoff(r->random); }, [r](int) { r->random = !r->random; } });
+	p.items.push_back({ looks::CUSTOMIZE_ON ? tr::ROOM2_RULE_RANDOM : tr::ROOM2_RULE_RANDOM_PLAIN, looks::CUSTOMIZE_ON ? tr::ROOM2_RULE_RANDOM_HELP : tr::ROOM2_RULE_RANDOM_HELP_PLAIN, [r, onoff] { return onoff(r->random); }, [r](int) { r->random = !r->random; } });
 	p.items.push_back({ tr::ROOM2_RULE_MAX, tr::ROOM2_RULE_MAX_HELP, [r] { return r->max ? std::to_string(r->max) : std::string(tr::ROOM2_NO_LIMIT); },
 		[r](int d) { r->max = room2_next_max(r->max, d); } });
 	p.items.push_back({ tr::ROOM2_RULE_CHANGE, tr::ROOM2_RULE_CHANGE_HELP, [r, onoff] { return onoff(r->change); }, [r](int) { r->change = !r->change; } });
@@ -3616,7 +3618,7 @@ menu_page room2_settings_page(Online &o, OnlineSettings &s, game_menu &menu, std
 	auto onoff = [](bool v) { return std::string(v ? tr::ON : tr::OFF); };
 	// (random fighters (Online > Settings > Your fighter): Off, the lobby seats the plain match's terms, the select's fighters
 	// for both whatever each chose, a game's own build or another's alike)
-	p.items.push_back({ tr::ROOM2_RULE_RANDOM, tr::ROOM2_RULE_RANDOM_HELP, [now, onoff] { return onoff(now().random); }, [rules](int) { rules([](ruled &r) { r.random = !r.random; }); } });
+	p.items.push_back({ looks::CUSTOMIZE_ON ? tr::ROOM2_RULE_RANDOM : tr::ROOM2_RULE_RANDOM_PLAIN, looks::CUSTOMIZE_ON ? tr::ROOM2_RULE_RANDOM_HELP : tr::ROOM2_RULE_RANDOM_HELP_PLAIN, [now, onoff] { return onoff(now().random); }, [rules](int) { rules([](ruled &r) { r.random = !r.random; }); } });
 	p.items.push_back({ tr::ROOM2_RULE_MAX, tr::ROOM2_RULE_MAX_HELP, [now] { const int n = now().max; return n ? std::to_string(n) : std::string(tr::ROOM2_NO_LIMIT); },
 		[rules](int d) {   // (no limit, 2 to 16, then no limit again)
 			rules([d](ruled &r) {
