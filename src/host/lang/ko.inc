@@ -1069,7 +1069,7 @@ T(PR_SLOT_HELP, "3개의 녹화 중 더미 녹화가 만들고 재생이 재생�
 T(PR_SLOT_LEN, "{n} ({s}초)")
 T(PR_SLOT_EMPTY, "{n} (비어 있음)")
 T(PR_RESET, "위치 초기화")
-T(PR_RESET_HELP, "두 캐릭터를 대전 시작 위치, 가운데로 되돌림. 대전 중에는 코인도 같음.")
+T(PR_RESET_HELP, "두 캐릭터를 대전 시작 위치, 가운데로 되돌림. 대전 중에는 스타트도 같음.")
 T(PR_COUNTER_HIT, "카운터 히트")
 T(PR_COUNTER_HIT_HELP, "더미에 대한 모든 공격이 카운터 히트: 타격 1.5배 대미지.")
 T(PR_FIGHTER, "더미 캐릭터")

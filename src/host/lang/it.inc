@@ -1069,7 +1069,7 @@ T(PR_SLOT_HELP, "Quale delle 3 registrazioni crea Registra manichino e riproduce
 T(PR_SLOT_LEN, "{n} ({s} s)")
 T(PR_SLOT_EMPTY, "{n} (vuota)")
 T(PR_RESET, "Ripristina posizione")
-T(PR_RESET_HELP, "Entrambi i lottatori tornano all'inizio dell'incontro, al centro. Nell'incontro, Gettone fa lo stesso.")
+T(PR_RESET_HELP, "Entrambi i lottatori tornano all'inizio dell'incontro, al centro. Nell'incontro, Start fa lo stesso.")
 T(PR_COUNTER_HIT, "Colpo in contro")
 T(PR_COUNTER_HIT_HELP, "Ogni colpo sul manichino è un colpo in contro: colpi danno x1,5.")
 T(PR_FIGHTER, "Lottatore del manichino")

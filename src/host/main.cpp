@@ -138,7 +138,6 @@ const key_bind SYS_KEYS[] = {
 // The PC build (the default; --arcade for the cabinet's behaviour): no boot screen, always free
 // play with nothing said about it, and Start simply starts.
 bool g_pc_mode = true;
-bool g_practice_coin = false;   // (Practice on: Coin taken in PC mode too, its Reset position in the fight; Practice keeps it from the game)
 bool g_match_board = false;
 bool g_free_cam = false;      // (the free camera on: the players' controls don't reach the game, read_inputs)   // (an online match's board: the host's backup and the match's settings, none of this player's)
 
@@ -304,7 +303,7 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 		// Coin (a cabinet's coin slot, mapped in the menu): a coin for this player, in Arcade mode
 		// (PC mode is free play: the game takes no coins)
 		const bool kcoin = keys(ctl[p], C_COIN);
-		if (kcoin && !key_coin_was[p] && (!g_pc_mode || g_practice_coin)) st.coin_frames = 6;
+		if (kcoin && !key_coin_was[p] && !g_pc_mode) st.coin_frames = 6;
 		key_coin_was[p] = kcoin;
 
 		const uint8_t coin_bit = p ? IN0_COIN2 : IN0_COIN1, start_bit = p ? IN0_START2 : IN0_START1;
@@ -318,7 +317,7 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 			// Coin and Menu on View are its tap (below), so View + LB and the like stay hotkeys
 			const int coin_code = ctl[p].pad[C_COIN], menu_code = ctl[p].pad[C_MENU];
 			const bool pcoin = (coin_code != SDL_GAMEPAD_BUTTON_BACK && player_controls::pad_down(g, coin_code)) || player_controls::pad_down(g, ctl[p].pad2[C_COIN]);
-			if (pcoin && !pad_coin_was[p] && (!g_pc_mode || g_practice_coin)) st.coin_frames = 6;
+			if (pcoin && !pad_coin_was[p] && !g_pc_mode) st.coin_frames = 6;
 			pad_coin_was[p] = pcoin;
 			const bool pmenu = (menu_code != SDL_GAMEPAD_BUTTON_BACK && player_controls::pad_down(g, menu_code)) || player_controls::pad_down(g, ctl[p].pad2[C_MENU]);
 			if (pmenu && !st.menu_was && !back) hk = hotkey::menu;   // (View held: LB and RB are its hotkeys)
@@ -354,7 +353,7 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 			// View tapped on its own: whichever of Menu and Coin it's set as
 			if (!back && st.back_was && !st.back_combo) {
 				if (menu_code == SDL_GAMEPAD_BUTTON_BACK) hk = hotkey::menu;
-				else if (coin_code == SDL_GAMEPAD_BUTTON_BACK && (!g_pc_mode || g_practice_coin)) st.coin_frames = 6;
+				else if (coin_code == SDL_GAMEPAD_BUTTON_BACK && !g_pc_mode) st.coin_frames = 6;
 			}
 			if (!back) st.back_combo = false;
 			st.back_was = back;
@@ -4116,7 +4115,7 @@ int main(int argc, char **argv)
 		bool was_recording = false;
 		bool recording = false;       // (Record dummy: player 1's controls on the dummy, into dummy.recs[rec_into])
 		int rec_into = 0;
-		bool coin_was = false;        // (Coin in the fight: Reset position)
+		bool start_was = false;       // (Start in the fight: Reset position)
 		bool reset = false;           // (Reset position asked: done as the frame's upkeep ends)
 		bool redo = false;            // (the dummy's fighter or the stage changed in a fight: the select again once the menu's closed)
 		float ring_own = 0;           // (the ring's half width as the game set it for this match: Normal's)
@@ -4610,9 +4609,12 @@ int main(int argc, char **argv)
 		const int scene = vf1net::scene_byte(m), since = int(prac.frame - prac.phase_at);
 		static const bool test_p1 = getenv("VF1_TEST_PRACTICE") != nullptr;
 		auto press = [&](int port, uint8_t bits) { m.m_inputs[port] = uint8_t(m.m_inputs[port] & ~bits); };   // (active low)
-		// (Coin, the player's: in the fight Reset position, never the game's; in PC mode none reaches the game, as without Practice)
-		const bool coin_in = (m.m_inputs[0] & (IN0_COIN1 | IN0_COIN2)) != (IN0_COIN1 | IN0_COIN2);   // (active low: either one)
-		if (g_pc_mode || prac.phase == practice_state::FIGHT) m.m_inputs[0] = uint8_t(m.m_inputs[0] | IN0_COIN1 | IN0_COIN2);
+		// (Start, either player's, in the fight (not the test menu over it): Reset position, kept from the game, which has
+		// no use for it there (both players in); it's on every pad and keyboard, the PC way's too, where Coin isn't.
+		// Practice's own Starts are on its way in, before the fight)
+		const bool in_fight = prac.phase == practice_state::FIGHT && scene == 9 && !g_test_menu_up;
+		const bool start_in = in_fight && (m.m_inputs[0] & (IN0_START1 | IN0_START2)) != (IN0_START1 | IN0_START2);   // (active low: either one)
+		if (in_fight) m.m_inputs[0] = uint8_t(m.m_inputs[0] | IN0_START1 | IN0_START2);
 		// (a pad set to 2P plays player 1 too: player 2's the dummy's)
 		m.m_inputs[1] = uint8_t(m.m_inputs[1] & m.m_inputs[2]);
 		m.m_inputs[2] = 0xff;
@@ -4779,11 +4781,9 @@ int main(int argc, char **argv)
 			}
 			if (!prac.start_state.empty() && round != 5 && !prac.out_at) prac.out_at = prac.frame;
 		}
-		// Reset position (its row, or Coin in the fight, either player's: no coin goes in) the same, at once
-		if (prac.phase == practice_state::FIGHT) {
-			if (coin_in && !prac.coin_was) prac.reset = true;
-			prac.coin_was = coin_in;
-		}
+		// Reset position (its row, or Start in the fight) the same, at once
+		if (start_in && !prac.start_was) prac.reset = true;
+		prac.start_was = start_in;
 		if (prac.reset && prac.start_state.empty()) prac.reset = false;   // (not yet: the round's start not kept)
 		if (((prac.out_at && prac.frame - prac.out_at >= 60) || prac.reset) && !prac.start_state.empty()) {
 			bool ok = interp || rec::load_stack(prac.start_stack.data(), prac.start_stack.size());
@@ -4914,7 +4914,6 @@ int main(int argc, char **argv)
 		}
 	};
 	auto frame_inputs = [&]() -> bool {
-		g_practice_coin = prac.phase != practice_state::OFF;
 		switch (read_inputs(m, pads, pstate, cfg.ctl)) {
 		case hotkey::menu: open_menu(); break;
 		case hotkey::scale: player_scale_to(cfg.scale % 4 + 1); break;
@@ -5783,9 +5782,10 @@ int main(int argc, char **argv)
 		static const long long test_reset_at = getenv("VF1_TEST_RESET_AT") ? atoll(getenv("VF1_TEST_RESET_AT")) : -1;   // (tests: the game restarted, as F3, at that frame run)
 		if (test_reset_at > 0 && (long long)frames_run == test_reset_at) { fprintf(stderr, "(test) the game restarted, as F3\n"); reset_game(); }
 		if (prac.phase != practice_state::OFF) {   // (Practice: its overlay hidden while paused; the dummy's fighter or the stage changed: the select again once the menu's closed, the recording kept)
-			if (menu.is_open()) practice_hide();
+			if (menu.is_open()) { practice_hide(); prac.start_was = true; }   // (a Start held as the menu closes (a pad's, choosing a row) isn't a new press: no Reset position)
 			else if (prac.redo && !online_busy()) {
-				const practice::DummyInput kept = prac.dummy;
+				practice::DummyInput kept = prac.dummy;
+				if (prac.recording && !kept.recs[prac.rec_into].empty()) kept.made[prac.rec_into] = ++kept.n_made;   // (a recording cut off by it: made)
 				practice_begin(&kept);
 			}
 		}
