@@ -138,6 +138,7 @@ const key_bind SYS_KEYS[] = {
 // The PC build (the default; --arcade for the cabinet's behaviour): no boot screen, always free
 // play with nothing said about it, and Start simply starts.
 bool g_pc_mode = true;
+bool g_practice_coin = false;   // (Practice on: Coin taken in PC mode too, its Reset position in the fight; Practice keeps it from the game)
 bool g_match_board = false;
 bool g_free_cam = false;      // (the free camera on: the players' controls don't reach the game, read_inputs)   // (an online match's board: the host's backup and the match's settings, none of this player's)
 
@@ -303,7 +304,7 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 		// Coin (a cabinet's coin slot, mapped in the menu): a coin for this player, in Arcade mode
 		// (PC mode is free play: the game takes no coins)
 		const bool kcoin = keys(ctl[p], C_COIN);
-		if (kcoin && !key_coin_was[p] && !g_pc_mode) st.coin_frames = 6;
+		if (kcoin && !key_coin_was[p] && (!g_pc_mode || g_practice_coin)) st.coin_frames = 6;
 		key_coin_was[p] = kcoin;
 
 		const uint8_t coin_bit = p ? IN0_COIN2 : IN0_COIN1, start_bit = p ? IN0_START2 : IN0_START1;
@@ -317,7 +318,7 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 			// Coin and Menu on View are its tap (below), so View + LB and the like stay hotkeys
 			const int coin_code = ctl[p].pad[C_COIN], menu_code = ctl[p].pad[C_MENU];
 			const bool pcoin = (coin_code != SDL_GAMEPAD_BUTTON_BACK && player_controls::pad_down(g, coin_code)) || player_controls::pad_down(g, ctl[p].pad2[C_COIN]);
-			if (pcoin && !pad_coin_was[p] && !g_pc_mode) st.coin_frames = 6;
+			if (pcoin && !pad_coin_was[p] && (!g_pc_mode || g_practice_coin)) st.coin_frames = 6;
 			pad_coin_was[p] = pcoin;
 			const bool pmenu = (menu_code != SDL_GAMEPAD_BUTTON_BACK && player_controls::pad_down(g, menu_code)) || player_controls::pad_down(g, ctl[p].pad2[C_MENU]);
 			if (pmenu && !st.menu_was && !back) hk = hotkey::menu;   // (View held: LB and RB are its hotkeys)
@@ -353,7 +354,7 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 			// View tapped on its own: whichever of Menu and Coin it's set as
 			if (!back && st.back_was && !st.back_combo) {
 				if (menu_code == SDL_GAMEPAD_BUTTON_BACK) hk = hotkey::menu;
-				else if (coin_code == SDL_GAMEPAD_BUTTON_BACK && !g_pc_mode) st.coin_frames = 6;
+				else if (coin_code == SDL_GAMEPAD_BUTTON_BACK && (!g_pc_mode || g_practice_coin)) st.coin_frames = 6;
 			}
 			if (!back) st.back_combo = false;
 			st.back_was = back;
@@ -605,6 +606,7 @@ struct settings
 	int ring_now() const { return ring_cheat == 1 ? 600 : ring_cheat == 2 ? 5000 : ring; }
 	int practice_dummy = 2;         // Practice: the dummy (practice::Dummy: 0 stand, 1 crouch, 2 guard, 3 guard low, 4 guard all, 5 guard then counter)
 	int practice_counter = 18;      // Practice: Guard, then counter's move (practice::COUNTERS: 18 d+P)
+	int practice_slot = 0;          // Practice: Recording, the one Record dummy makes and Playback plays (0-2), or 3 Random (practice::SLOT_RANDOM)
 	int practice_fighter = 0;       // Practice: the dummy's fighter, the select's column 0-7
 	int practice_stage = 0;         // Practice: the stage, 0 the game's pick, 1-8 stages 0-7 (work RAM 501160)
 	int practice_ring = 0;          // Practice: the ring (0 the game's, 1 tiny, 2 unlimited), as Cheats' Ring
@@ -762,6 +764,7 @@ struct settings
 		num("customize_stage", customize_stage, 0, 7);
 		num("practice_dummy", practice_dummy, 0, 5);   // (not Playback: a recording isn't kept)
 		num("practice_counter", practice_counter, 0, 53);
+		num("practice_slot", practice_slot, 0, practice::SLOT_RANDOM);
 		num("practice_fighter", practice_fighter, 0, 7);
 		num("practice_stage", practice_stage, 0, 8);
 		num("practice_ring", practice_ring, 0, 2);
@@ -843,6 +846,7 @@ struct settings
 		fprintf(f, "scale = %d\npicture_shape = %d\nfullscreen = %d\nframe_timings = %d\nvolume = %d\narcade_mode = %d\n"
 				"background_filter = %d\nmusic_volume = %d\neffects_volume = %d\nantialiasing = %d\nshow_fps = %d\nscreen_filter = %d\nring_size = %d\n", saved_as(arg_scale_, scale), saved_as(arg_aspect_, aspect),
 				saved_as(arg_full_, int(fullscreen)), int(timings), volume, int(arcade), int(smooth_bg), music, effects, aa, int(show_fps), filter, ring);
+		if (practice_slot) fprintf(f, "practice_slot = %d\n", practice_slot);
 		if (!log) fprintf(f, "log = 0\n");
 		fprintf(f, "update_check = %d\nupdate_checked = %lld\n", int(update_check), (long long)update_checked);
 		if (!update_tag.empty()) fprintf(f, "update_tag = %s\nupdate_url = %s\n", update_tag.c_str(), update_url.c_str());
@@ -4110,7 +4114,10 @@ int main(int argc, char **argv)
 		uint64_t out_at = 0;          // (the frame the round ended, a ring out; 0 none)
 		bool ch_set = false;          // (Counter hit: the dummy's bit set by us last frame)
 		bool was_recording = false;
-		bool recording = false;       // (Record dummy: player 1's controls on the dummy, into dummy.rec)
+		bool recording = false;       // (Record dummy: player 1's controls on the dummy, into dummy.recs[rec_into])
+		int rec_into = 0;
+		bool coin_was = false;        // (Coin in the fight: Reset position)
+		bool reset = false;           // (Reset position asked: done as the frame's upkeep ends)
 		bool redo = false;            // (the dummy's fighter or the stage changed in a fight: the select again once the menu's closed)
 		float ring_own = 0;           // (the ring's half width as the game set it for this match: Normal's)
 		bool dummy_left = false;      // (the dummy on the left of the screen, facing right: after a crossing)
@@ -4119,7 +4126,7 @@ int main(int argc, char **argv)
 	int sound_quiet = 0;   // (frames the sound's been silent: Practice's music started again once it ends)
 	auto practice_hide = [&] { for (int p = 0; p < 2; p++) menu.set_practice(p, "", ""); };
 	auto seed_known = [&](const std::string &n) { return m.random_fighter_names().count(n) > 0; };   // (a seed a fighter has)
-	auto practice_begin = [&](const std::vector<uint8_t> &rec) {
+	auto practice_begin = [&](const practice::DummyInput *kept) {   // (kept: the recordings to keep, a restart in practice)
 		practice_on = true;
 		practice_starting = true;
 		reset_game();   // (closes the menu)
@@ -4127,7 +4134,7 @@ int main(int argc, char **argv)
 		prac = practice_state();
 		prac.phase = practice_state::STARTING;
 		prac.dummy.kind = cfg.practice_dummy;
-		prac.dummy.rec = rec;
+		if (kept) for (int i = 0; i < practice::N_SLOTS; i++) { prac.dummy.recs[i] = kept->recs[i]; prac.dummy.made[i] = kept->made[i]; prac.dummy.n_made = kept->n_made; }
 		prac.dummy_random = practice_fighters && !cfg.practice_random[1].empty();
 		for (int p = 0; p < 2; p++)   // (a seed's fighter: its number too, as online's handshake carries it, vf1_netplay's fighter_extra)
 			if (practice_fighters && seed_known(cfg.practice_random[p]))
@@ -4264,30 +4271,46 @@ int main(int argc, char **argv)
 		if (prac.phase == practice_state::OFF)
 			p.items.push_back({ tr::PR_START, tr::PR_START_HELP, {}, {}, [&] {
 				if (online_busy()) { menu.toast(tr::PR_NOT_ONLINE); return; }
-				practice_begin({});
+				practice_begin(nullptr);
 			} });
 		p.items.push_back({ tr::PR_DUMMY, tr::PR_DUMMY_HELP,
 			[&] { return std::string(DUMMY[cfg.practice_dummy]); },
 			[&](int d) {
 				const bool had_row = cfg.practice_dummy == practice::COUNTER;
 				cfg.practice_dummy = wrap(cfg.practice_dummy + d, practice::N_DUMMY); cfg_dirty = true;
-				if (cfg.practice_dummy == practice::PLAYBACK && prac.dummy.rec.empty())   // (nothing recorded: Playback not offered)
+				if (cfg.practice_dummy == practice::PLAYBACK && !prac.dummy.any())   // (nothing recorded: Playback not offered)
 					cfg.practice_dummy = wrap(cfg.practice_dummy + d, practice::N_DUMMY);
 				if (had_row != (cfg.practice_dummy == practice::COUNTER))   // (the Counter row comes or goes at once, Dummy still selected)
 					menu.replace(practice_page(), prac.phase == practice_state::OFF ? 1 : 0);
-				if (prac.phase != practice_state::OFF) { prac.dummy.kind = cfg.practice_dummy; prac.dummy.at = 0; }   // (live in a fight)
+				if (prac.phase != practice_state::OFF) { prac.dummy.kind = cfg.practice_dummy; prac.dummy.restart(); }   // (live in a fight)
 			} });
 		if (cfg.practice_dummy == practice::COUNTER)
 			p.items.push_back({ tr::PR_COUNTER, tr::PR_COUNTER_HELP,
 				[&] { return std::string(practice::COUNTERS[cfg.practice_counter].name); },
 				[&](int d) { cfg.practice_counter = wrap(cfg.practice_counter + d, practice::N_COUNTERS); cfg_dirty = true; } });
-		if (prac.phase == practice_state::FIGHT)
+		if (prac.phase == practice_state::FIGHT) {
+			// (Recording: which one Record dummy makes and Playback plays, each with its length; Random, one of those
+			// made each time round)
+			p.items.push_back({ tr::PR_SLOT, tr::PR_SLOT_HELP,
+				[&] {
+					if (cfg.practice_slot >= practice::N_SLOTS) return std::string(tr::C_RANDOM);
+					const size_t n = prac.dummy.recs[cfg.practice_slot].size();
+					char len[16];
+					snprintf(len, sizeof len, "%.1f", double(n) / 60.0);
+					return n ? tr::fill(tr::PR_SLOT_LEN, { { "n", std::to_string(cfg.practice_slot + 1) }, { "s", len } })
+					         : tr::fill(tr::PR_SLOT_EMPTY, { { "n", std::to_string(cfg.practice_slot + 1) } });
+				},
+				[&](int d) { cfg.practice_slot = wrap(cfg.practice_slot + d, practice::N_SLOTS + 1); cfg_dirty = true; prac.dummy.slot = cfg.practice_slot; prac.dummy.restart(); } });
 			p.items.push_back({ prac.recording ? tr::PR_RECORD_STOP : tr::PR_RECORD, tr::PR_RECORD_HELP, {}, {}, [&] {
 				if (prac.recording) { prac.recording = false; menu.close(); return; }   // (stopped: the frame loop puts it on Playback)
-				prac.dummy.rec.clear(); prac.recording = true;
+				prac.dummy.slot = cfg.practice_slot;
+				prac.rec_into = prac.dummy.record_slot();
+				prac.dummy.recs[prac.rec_into].clear(); prac.dummy.made[prac.rec_into] = 0; prac.recording = true;
 				menu.close();
-				menu.toast(tr::PR_RECORDING, 3);
+				menu.toast(tr::fill(tr::PR_RECORDING, { { "n", std::to_string(prac.rec_into + 1) } }), 3);
 			} });
+			p.items.push_back({ tr::PR_RESET, tr::PR_RESET_HELP, {}, {}, [&] { prac.reset = true; menu.close(); } });
+		}
 		p.items.push_back({ tr::PR_COUNTER_HIT, tr::PR_COUNTER_HIT_HELP,
 			[&] { return on_off(cfg.practice_counter_hit); },
 			[&](int) { cfg.practice_counter_hit = !cfg.practice_counter_hit; cfg_dirty = true; } });
@@ -4335,7 +4358,7 @@ int main(int argc, char **argv)
 			cfg.practice_random[0] = a == "-" ? "" : a;
 			cfg.practice_random[1] = b == "-" ? "" : b;
 		}
-		practice_test_start = [&] { practice_begin({}); };
+		practice_test_start = [&] { practice_begin(nullptr); };
 	}
 	auto main_page = [&] {
 		menu_page p{ "", "", {} };
@@ -4587,6 +4610,9 @@ int main(int argc, char **argv)
 		const int scene = vf1net::scene_byte(m), since = int(prac.frame - prac.phase_at);
 		static const bool test_p1 = getenv("VF1_TEST_PRACTICE") != nullptr;
 		auto press = [&](int port, uint8_t bits) { m.m_inputs[port] = uint8_t(m.m_inputs[port] & ~bits); };   // (active low)
+		// (Coin, the player's: in the fight Reset position, never the game's; in PC mode none reaches the game, as without Practice)
+		const bool coin_in = (m.m_inputs[0] & (IN0_COIN1 | IN0_COIN2)) != (IN0_COIN1 | IN0_COIN2);   // (active low: either one)
+		if (g_pc_mode || prac.phase == practice_state::FIGHT) m.m_inputs[0] = uint8_t(m.m_inputs[0] | IN0_COIN1 | IN0_COIN2);
 		// (a pad set to 2P plays player 1 too: player 2's the dummy's)
 		m.m_inputs[1] = uint8_t(m.m_inputs[1] & m.m_inputs[2]);
 		m.m_inputs[2] = 0xff;
@@ -4631,8 +4657,9 @@ int main(int argc, char **argv)
 			} else if (test_p1 && since % 30 < 8) press(1, PL_PUNCH);   // (tests: player 1 picks the fighter under its cursor)
 		}
 		if (prac.was_recording && !prac.recording) {   // (a recording over, stopped or 10 s: played back)
-			prac.dummy.kind = cfg.practice_dummy = practice::PLAYBACK; prac.dummy.at = 0;
-			fprintf(stderr, "practice: recorded %zu frames, played back\n", prac.dummy.rec.size());
+			prac.dummy.kind = cfg.practice_dummy = practice::PLAYBACK; prac.dummy.restart();
+			if (!prac.dummy.recs[prac.rec_into].empty()) prac.dummy.made[prac.rec_into] = ++prac.dummy.n_made;
+			fprintf(stderr, "practice: recorded %zu frames into recording %d, played back\n", prac.dummy.recs[prac.rec_into].size(), prac.rec_into + 1);
 		}
 		prac.was_recording = prac.recording;
 		const bool fight = prac.phase == practice_state::FIGHT && scene == 9;
@@ -4650,12 +4677,28 @@ int main(int argc, char **argv)
 			e = v; full = f; return true;
 		};
 		auto stun_of = [&](int p) { const uint32_t w = word(p); return (w & 0x2000) ? 0 : int(w & 0x0f); };
-		static long test_record = -1, test_record_n = 0;   // (tests: VF1_TEST_RECORD="at,n": Record dummy that many frames into the fight, for n frames (0: till 10 s))
-		if (static bool read = false; !read) { read = true; if (const char *t = getenv("VF1_TEST_RECORD")) sscanf(t, "%ld,%ld", &test_record, &test_record_n); }
-		if (prac.phase == practice_state::FIGHT && test_record >= 0) {
+		// (tests: VF1_TEST_RECORD="at,n[,at,...]": Record dummy that many frames into the fight, for n frames (0: till 10 s);
+		// each further at another recording, as long)
+		static std::vector<long> test_record;
+		static long test_record_n = 0;
+		if (static bool read = false; !read) {
+			read = true;
+			if (const char *t = getenv("VF1_TEST_RECORD")) {
+				std::vector<long> v;
+				for (const char *q = t; *q; ) { v.push_back(atol(q)); while (*q && *q != ',') q++; if (*q) q++; }
+				if (!v.empty()) { test_record.push_back(v[0]); if (v.size() > 1) test_record_n = v[1]; for (size_t i = 2; i < v.size(); i++) test_record.push_back(v[i]); }
+			}
+		}
+		prac.dummy.slot = cfg.practice_slot;
+		if (prac.phase == practice_state::FIGHT && !test_record.empty()) {
 			const uint64_t into = prac.frame - prac.phase_at;
-			if (into == uint64_t(test_record)) { prac.dummy.rec.clear(); prac.recording = true; fprintf(stderr, "practice: recording\n"); }
-			if (test_record_n > 0 && into == uint64_t(test_record + test_record_n) && prac.recording) prac.recording = false;
+			for (long at : test_record) {
+				if (into == uint64_t(at)) {
+					prac.rec_into = prac.dummy.record_slot(); prac.dummy.recs[prac.rec_into].clear(); prac.recording = true;
+					fprintf(stderr, "practice: recording into %d\n", prac.rec_into + 1);
+				}
+				if (test_record_n > 0 && into == uint64_t(at + test_record_n) && prac.recording) prac.recording = false;
+			}
 		}
 		if (fight && recs) {
 			// (which way the dummy faces on screen: the side of player 1 it's on as the player sees it, the fighters'
@@ -4675,16 +4718,19 @@ int main(int argc, char **argv)
 			}
 			if (prac.recording) {   // (Record dummy: player 1's controls the dummy's, player 1 held still; 10 s at most)
 				const uint8_t mine = uint8_t(~m.m_inputs[1]);
-				prac.dummy.rec.push_back(prac.dummy_left ? practice::mirror(mine) : mine);   // (kept as if facing left: played back the way it then faces)
+				auto &rec = prac.dummy.recs[prac.rec_into];
+				rec.push_back(prac.dummy_left ? practice::mirror(mine) : mine);   // (kept as if facing left: played back the way it then faces)
 				m.m_inputs[2] = uint8_t(~mine);
 				m.m_inputs[1] = 0xff;
-				if (prac.dummy.rec.size() >= practice::RECORD_MAX) prac.recording = false;
+				if (rec.size() >= practice::RECORD_MAX) prac.recording = false;
 			} else {
 				int e, full;
 				const bool hurt = energy(1, e, full) && prac.dmg[1].last >= 0 && e < prac.dmg[1].last;
 				prac.dummy.counter = cfg.practice_counter;
 				const int cs = (word(1) & 0x400f) == 0x4004 ? practice::GUARDED : stun_of(1);   // (0x4004: a strike guarded (guard held, 4); 0x4002 is guard held alone)
 				const uint8_t in = prac.dummy.next(cs, hurt, prac.dummy_left);
+				if (static const bool pl = getenv("VF1_TEST_PRACTICE_LOG") != nullptr; pl && prac.dummy.kind == practice::PLAYBACK && prac.dummy.playing >= 0 && prac.dummy.at == 1)
+					fprintf(stderr, "practice: frame %llu playing recording %d (%zu frames)\n", (unsigned long long)prac.frame, prac.dummy.playing + 1, prac.dummy.recs[prac.dummy.playing].size());
 				if (prac.dummy.kind == practice::COUNTER && prac.dummy.fire == 3) fprintf(stderr, "practice: the dummy guarded, counters with %s\n", practice::COUNTERS[prac.dummy.counter].name);
 				m.m_inputs[2] = uint8_t(~in);
 			}
@@ -4733,16 +4779,25 @@ int main(int argc, char **argv)
 			}
 			if (!prac.start_state.empty() && round != 5 && !prac.out_at) prac.out_at = prac.frame;
 		}
-		if (prac.out_at && prac.frame - prac.out_at >= 60 && !prac.start_state.empty()) {
+		// Reset position (its row, or Coin in the fight, either player's: no coin goes in) the same, at once
+		if (prac.phase == practice_state::FIGHT) {
+			if (coin_in && !prac.coin_was) prac.reset = true;
+			prac.coin_was = coin_in;
+		}
+		if (prac.reset && prac.start_state.empty()) prac.reset = false;   // (not yet: the round's start not kept)
+		if (((prac.out_at && prac.frame - prac.out_at >= 60) || prac.reset) && !prac.start_state.empty()) {
 			bool ok = interp || rec::load_stack(prac.start_stack.data(), prac.start_stack.size());
 			ok = ok && m.load_state_keep_sound(prac.start_state.data(), prac.start_state.size());
 			m.smooth_cut();
 			prac.out_at = 0;
 			for (auto &d : prac.dmg) d.reset();
 			prac.dummy.stunned = prac.dummy.guarded = prac.dummy.hit = false; prac.dummy.fire = prac.dummy.rest = 0;
+			prac.dummy.restart();   // (Playback from a recording's top again)
+			prac.recording = false;   // (a recording stops at the round's end: played back from here)
 			prac.ch_set = false;
 			prac.dummy_left = false;
-			fprintf(stderr, "practice: the round over: back to its start%s (board frame %llu, game frame %lld)\n", ok ? "" : " (failed)", (unsigned long long)m.frame_number(), (long long)game_run);
+			fprintf(stderr, "practice: %s: back to its start%s (board frame %llu, game frame %lld)\n", prac.reset ? "Reset position" : "the round over", ok ? "" : " (failed)", (unsigned long long)m.frame_number(), (long long)game_run);
+			prac.reset = false;
 		}
 		m.fight_cheats(0, false, true);   // (the clock held: No time limit's)
 		// Counter hit: the dummy's move word's bit 0x2000 (an attack on its way: a strike on it x1.5, at ffb842), set
@@ -4859,6 +4914,7 @@ int main(int argc, char **argv)
 		}
 	};
 	auto frame_inputs = [&]() -> bool {
+		g_practice_coin = prac.phase != practice_state::OFF;
 		switch (read_inputs(m, pads, pstate, cfg.ctl)) {
 		case hotkey::menu: open_menu(); break;
 		case hotkey::scale: player_scale_to(cfg.scale % 4 + 1); break;
@@ -5729,8 +5785,8 @@ int main(int argc, char **argv)
 		if (prac.phase != practice_state::OFF) {   // (Practice: its overlay hidden while paused; the dummy's fighter or the stage changed: the select again once the menu's closed, the recording kept)
 			if (menu.is_open()) practice_hide();
 			else if (prac.redo && !online_busy()) {
-				const auto rec = prac.dummy.rec;
-				practice_begin(rec);
+				const practice::DummyInput kept = prac.dummy;
+				practice_begin(&kept);
 			}
 		}
 		const bool menu_was_open = menu.is_open();
