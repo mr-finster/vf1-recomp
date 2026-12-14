@@ -156,6 +156,7 @@ enum class hotkey { none, menu, scale, aspect };
 // when the test button was pressed in the last 3 s and the mode has stayed 3 for half a second.
 int g_test_frames = 0;
 bool g_test_menu_up = false;   // (the game's test menu up, as below)
+bool g_test_down = false;      // the test button down this frame (F2, the menu's Service menu: read_inputs)
 bool g_test_pending = false;   // the menu's Service menu: pressed once the game is past its boot (a restart first)
 
 // Testing: VF_TEST_RAM_LOG=file: the work RAM hashed every 30 game frames, and the game's mode (a display setting
@@ -382,6 +383,7 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 	if (service_frames > 0) { in[0] |= IN0_SERVICE; service_frames--; }
 	if (g_test_pending && m.past_boot()) { g_test_pending = false; g_test_frames = 10; }
 	if (g_test_frames > 0) { in[0] |= IN0_TEST; g_test_frames--; }
+	g_test_down = (in[0] & IN0_TEST) != 0;
 	test_ago = (in[0] & IN0_TEST) ? 0 : test_ago + 1;
 	if (g_plan_i < g_plan.size()) {
 		const script_frame &fr = g_plan[g_plan_i++];
@@ -4138,6 +4140,7 @@ int main(int argc, char **argv)
 		prac.phase = practice_state::STARTING;
 		prac.dummy.kind = cfg.practice_dummy;
 		if (kept) for (int i = 0; i < practice::N_SLOTS; i++) { prac.dummy.recs[i] = kept->recs[i]; prac.dummy.made[i] = kept->made[i]; prac.dummy.n_made = kept->n_made; }
+		if (prac.dummy.kind == practice::PLAYBACK && !prac.dummy.any()) prac.dummy.kind = cfg.practice_dummy = practice::GUARD;   // (Playback left from a Practice ended: nothing recorded now)
 		prac.dummy_random = practice_fighters && !cfg.practice_random[1].empty();
 		for (int p = 0; p < 2; p++)   // (a seed's fighter: its number too, as online's handshake carries it, vf1_netplay's fighter_extra)
 			if (practice_fighters && seed_known(cfg.practice_random[p]))
@@ -4932,6 +4935,9 @@ int main(int argc, char **argv)
 			m.set_test_chamber(fight && cfg.practice_ring == 2);        // (Unlimited: wider than the stage, a floor to the horizon)
 			if (fight != m.m_track_side.load(std::memory_order_relaxed)) m.set_track_side(fight);   // (the dummy's side on screen)
 		}
+		// (the arcade's test menu asked for in Practice (F2, the menu's Service menu): Practice ends first, a restart, then the
+		// test button once past the boot, as the menu's row: its Start is Practice's in a fight, and the fight isn't the game's own)
+		if (prac.phase != practice_state::OFF && (g_test_down || g_test_pending || g_test_menu_up)) { practice_stop(); g_test_pending = true; return false; }
 		if (prac.phase != practice_state::OFF) practice_frame();
 		else if (cfg.infinite_energy || cfg.one_hit_ko || cfg.no_time_limit) m.fight_cheats(cfg.infinite_energy, cfg.one_hit_ko, cfg.no_time_limit);
 		return true;
