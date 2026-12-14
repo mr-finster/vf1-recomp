@@ -383,7 +383,6 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 	if (service_frames > 0) { in[0] |= IN0_SERVICE; service_frames--; }
 	if (g_test_pending && m.past_boot()) { g_test_pending = false; g_test_frames = 10; }
 	if (g_test_frames > 0) { in[0] |= IN0_TEST; g_test_frames--; }
-	g_test_down = (in[0] & IN0_TEST) != 0;
 	test_ago = (in[0] & IN0_TEST) ? 0 : test_ago + 1;
 	if (g_plan_i < g_plan.size()) {
 		const script_frame &fr = g_plan[g_plan_i++];
@@ -391,6 +390,7 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 		for (auto [addr, v] : fr.pokes) m.nvram()[(addr - 0x400000) & 0xffff] = v;
 		for (auto [addr, v] : fr.work_pokes) m.work_ram()[(addr - 0x500000) % m.work_ram().size()] = v;
 	}
+	g_test_down = (in[0] & IN0_TEST) != 0;
 	static const bool vjoy_log = getenv("VF_TEST_VJOY") != nullptr;   // (tests: player 1's controls as they change)
 	if (vjoy_log) {
 		static std::string was;
@@ -4940,7 +4940,7 @@ int main(int argc, char **argv)
 		}
 		// (the arcade's test menu asked for in Practice (F2, the menu's Service menu): Practice ends first, a restart, then the
 		// test button once past the boot, as the menu's row: its Start is Practice's in a fight, and the fight isn't the game's own)
-		if (prac.phase != practice_state::OFF && (g_test_down || g_test_pending || g_test_menu_up)) { practice_stop(); g_test_pending = true; return false; }
+		if (prac.phase != practice_state::OFF && (g_test_down || !(m.m_inputs[0] & IN0_TEST) || g_test_pending || g_test_menu_up)) { fprintf(stderr, "practice: off (the test menu)\n"); practice_stop(); g_test_pending = true; return false; }
 		if (prac.phase != practice_state::OFF) practice_frame();
 		else if (cfg.infinite_energy || cfg.one_hit_ko || cfg.no_time_limit) m.fight_cheats(cfg.infinite_energy, cfg.one_hit_ko, cfg.no_time_limit);
 		return true;
