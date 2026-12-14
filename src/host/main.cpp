@@ -156,6 +156,7 @@ enum class hotkey { none, menu, scale, aspect };
 // when the test button was pressed in the last 3 s and the mode has stayed 3 for half a second.
 int g_test_frames = 0;
 bool g_test_menu_up = false;   // (the game's test menu up, as below)
+int g_test_delay = 0;          // frames before g_test_pending's press (after Practice's restart: the game a moment into its attract first)
 bool g_test_down = false;      // the test button down this frame (F2, the menu's Service menu: read_inputs)
 bool g_test_pending = false;   // the menu's Service menu: pressed once the game is past its boot (a restart first)
 
@@ -381,7 +382,8 @@ hotkey read_inputs(model1 &m, SDL_Gamepad *pads[2], pad_state ps[2], const playe
 		down_was = down; start_was = start;
 	}
 	if (service_frames > 0) { in[0] |= IN0_SERVICE; service_frames--; }
-	if (g_test_pending && m.past_boot()) { g_test_pending = false; g_test_frames = 10; }
+	if (g_test_delay > 0) g_test_delay--;
+	else if (g_test_pending && m.past_boot()) { g_test_pending = false; g_test_frames = 10; }
 	if (g_test_frames > 0) { in[0] |= IN0_TEST; g_test_frames--; }
 	test_ago = (in[0] & IN0_TEST) ? 0 : test_ago + 1;
 	if (g_plan_i < g_plan.size()) {
@@ -4940,7 +4942,7 @@ int main(int argc, char **argv)
 		}
 		// (the arcade's test menu asked for in Practice (F2, the menu's Service menu): Practice ends first, a restart, then the
 		// test button once past the boot, as the menu's row: its Start is Practice's in a fight, and the fight isn't the game's own)
-		if (prac.phase != practice_state::OFF && (g_test_down || !(m.m_inputs[0] & IN0_TEST) || g_test_pending || g_test_menu_up)) { fprintf(stderr, "practice: off (the test menu)\n"); practice_stop(); g_test_pending = true; return false; }
+		if (prac.phase != practice_state::OFF && (g_test_down || !(m.m_inputs[0] & IN0_TEST) || g_test_pending || g_test_menu_up)) { fprintf(stderr, "practice: off (the test menu)\n"); practice_stop(); g_test_pending = true; g_test_delay = 120; return false; }
 		if (prac.phase != practice_state::OFF) practice_frame();
 		else if (cfg.infinite_energy || cfg.one_hit_ko || cfg.no_time_limit) m.fight_cheats(cfg.infinite_energy, cfg.one_hit_ko, cfg.no_time_limit);
 		return true;
