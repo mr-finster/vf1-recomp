@@ -5785,7 +5785,7 @@ int main(int argc, char **argv)
 			if (menu.is_open()) { practice_hide(); prac.start_was = true; }   // (a Start held as the menu closes (a pad's, choosing a row) isn't a new press: no Reset position)
 			else if (prac.redo && !online_busy()) {
 				practice::DummyInput kept = prac.dummy;
-				if (prac.recording && !kept.recs[prac.rec_into].empty()) kept.made[prac.rec_into] = ++kept.n_made;   // (a recording cut off by it: made)
+				if ((prac.recording || prac.was_recording) && !kept.recs[prac.rec_into].empty()) kept.made[prac.rec_into] = ++kept.n_made;   // (a recording cut off by it: made)
 				practice_begin(&kept);
 			}
 		}
