@@ -61,6 +61,7 @@ your screen's refresh rate.
 | Random fighters, secret characters and cheats (menu > Cheats) | Working: see below |
 | The game's language (menu > Arcade settings: English or Japanese) | Working; English from the first start |
 | Online play | Experimental: rollback netplay, a random opponent or a friend by room code, no setup, random fighters online (see [Online play](#online-play-experimental)) |
+| Practice mode (menu > Practice): a dummy to train on, recordings, input display, damage, hitboxes | Working (new), offline only: see [Practice](#practice) |
 
 ## Random fighters
 
@@ -142,6 +143,25 @@ cheats) these come from:
   and IDs, they're in effect one character with three outfits.
 - **Dural**: the game's real final boss, never selectable. An early, unused select screen in the code has a portrait
   for Dural (and one for a Koskol brother), so she may once have been meant to be playable.
+
+## Practice
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mr-finster/vf1-recomp/media/v1.10.0/practice.jpg" alt="Practice in Virtua Fighter Recomp: the input display on the left and a hit's damage under the energy bar" width="800">
+</p>
+
+**Practice**, on the menu's main page, is a fight against a dummy that never falls, with no clock. The dummy can
+stand, crouch, guard (low, or high and low), guard then counter with a move you choose, or play back what you record
+on it (**Record dummy**, up to 10 seconds, 3 recordings kept, one of them or a random one each time round).
+
+Its tools: the **input display** (yours and the dummy's, with how many frames each was held), each hit's **damage**
+and a combo's hits and total, **Counter hit**, **Hitboxes** (the game's own collision spheres over the fight), the
+stage, and a ring size from Tiny to Unlimited. Start in a Practice fight puts both fighters back where the fight
+began. Your fighter and the dummy's can each be Normal, Random or a Seed. Practice is offline only.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mr-finster/vf1-recomp/media/v1.10.0/hitboxes.jpg" alt="Practice with Hitboxes on: the game's collision spheres drawn over both fighters" width="800">
+</p>
 
 ## Play
 
