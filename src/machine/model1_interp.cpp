@@ -244,7 +244,8 @@ bool model1::render_smooth(double now, bool shown)
 		m_replay_extra = false;
 		if (m_replay_older && !m_logic_prev.list.empty() && b.frame - a.frame == a.frame - m_logic_prev.frame) {
 			const double c = std::min(alpha, 1.0);
-			blend_slots(m_logic_prev, a, 1 + (cut ? c - 0.25 * c * c : 0.5 * (1 - (1 - c) * (1 - c))));
+			m_replay_extra_t = float(1 + (cut ? c - 0.25 * c * c : 0.5 * (1 - (1 - c) * (1 - c))));
+			blend_slots(m_logic_prev, a, m_replay_extra_t);
 			m_replay_extra = !m_blend_cut;
 			if (!cut && m_replay_extra) m_still_carried = b.frame;   // (the list after it catches up from there)
 		}

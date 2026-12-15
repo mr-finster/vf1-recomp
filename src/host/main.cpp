@@ -4100,8 +4100,18 @@ int main(int argc, char **argv)
 	// of its attack's spheres (the list at [fd933e + 4 x its record's +14a0], a count and the spheres) touches any of
 	// player 2's; player 2 when one of its attack's (the mask at fd92ca + 4 x its +14a0) touches any of player 1's.
 	// +14a0 is 0 (no spheres) but while a strike can hit
+	constexpr int HIT_FRAME_LAG = 1;   // (a list of frame f shows the spheres first read at frame f + this)
 	struct HitSphere { float c[3], r; int p; bool attack; int i = 0; float linger = 0, struck = 0; bool guarded = false; };   // (linger, struck: the fades' alphas)
 	std::vector<HitSphere> prac_hits;
+	// The spheres of the last game frames, each with the frame it was first read at: the picture is a game frame behind
+	// and, with Smooth motion, between two of the game's (model1's render_smooth), so the overlay draws each sphere where
+	// the picture's moment has it (hit_cam_t's f0, f1, t), not the newest frame's: those ran ahead of the bodies, a
+	// frame's move off a fast one, and stepped 30 times a second over a picture moving at the screen's rate
+	struct HitSet { int frame = -1; float c[2][30][3] = {}; bool ok[2][30] = {}; };
+	constexpr int HIT_SETS = 8;
+	HitSet hit_sets[HIT_SETS];
+	int hit_set_n = 0;
+	static const int hit_lag = getenv("VF1_TEST_HITBOXES_LAG") ? atoi(getenv("VF1_TEST_HITBOXES_LAG")) : HIT_FRAME_LAG;
 	// The overlay's fades, the host's own (never the game's RAM, a savestate or netplay): an attack's spheres kept red
 	// HB_LINGER frames after it stops hitting (a new attack replaces them), and the spheres a strike struck HB_STRUCK
 	// frames, yellow, orange guarded. A strike lands by the game's own result: the defender's energy falls (a hit; the
@@ -4286,9 +4296,7 @@ int main(int argc, char **argv)
 			[&] { return std::string(DUMMY[cfg.practice_dummy]); },
 			[&](int d) {
 				const bool had_row = cfg.practice_dummy == practice::COUNTER;
-				cfg.practice_dummy = wrap(cfg.practice_dummy + d, practice::N_DUMMY); cfg_dirty = true;
-				if (cfg.practice_dummy == practice::PLAYBACK && !prac.dummy.any())   // (nothing recorded: Playback not offered)
-					cfg.practice_dummy = wrap(cfg.practice_dummy + d, practice::N_DUMMY);
+				cfg.practice_dummy = wrap(cfg.practice_dummy + d, practice::N_DUMMY); cfg_dirty = true;   // (Playback always offered, as VF2's and VF3's: nothing recorded yet, the dummy stands)
 				if (had_row != (cfg.practice_dummy == practice::COUNTER))   // (the Counter row comes or goes at once, Dummy still selected)
 					menu.replace(practice_page(), prac.phase == practice_state::OFF ? 1 : 0);
 				if (prac.phase != practice_state::OFF) { prac.dummy.kind = cfg.practice_dummy; prac.dummy.restart(); }   // (live in a fight)
@@ -4548,6 +4556,36 @@ int main(int argc, char **argv)
 	}
 	// Practice, before each frame: its way into the fight, the dummy's inputs, the damage read before the refill, the
 	// ring, a ring out's reset (practice_state's places)
+	// The spheres' centres as the game has them now, kept (hit_sets) when they're a new game frame's. Read before each
+	// frame (practice_frame) and before the overlay's drawn: a frame run ahead while the last picture was shown has its
+	// list in the next picture already, its spheres not read till the frame after
+	auto hit_set_read = [&] {
+		const std::vector<uint8_t> &wr = m.work_ram(), &nv = m.nvram();
+		uint32_t base = 0;
+		if (wr.size() < 0x1310) return;
+		memcpy(&base, &wr[0x130c], 4);
+		if (!(base >= 0x400080 && base + 0x1800 + 0x50 - 0x400000 <= nv.size())) return;
+		const uint32_t newest = wr[0x1309] & 1;
+		float origin[3]; memcpy(origin, &nv[base - 0x400000 + 0x4c], 12);
+		float scale = 0; { uint32_t k = 0x3e638e2a; memcpy(&scale, &k, 4); }
+		HitSet now;
+		now.frame = int(m.frame_number());
+		for (int p = 0; p < 2; p++) {
+			const size_t at = size_t(base - 0x400000) + size_t(p) * 0x1800 + 0xa7c + newest * 0x294;
+			if (at + 0xf0 + 4 * 30 > nv.size()) return;
+			for (int i = 0; i < 30; i++) {
+				float c[3];
+				memcpy(&c[0], &nv[at + 4 * i], 4); memcpy(&c[1], &nv[at + 0x78 + 4 * i], 4); memcpy(&c[2], &nv[at + 0xf0 + 4 * i], 4);
+				if (!std::isfinite(c[0]) || !std::isfinite(c[1]) || !std::isfinite(c[2])) continue;
+				for (int k = 0; k < 3; k++) now.c[p][i][k] = origin[k] + (c[k] - 3.0f) / scale;
+				now.ok[p][i] = true;
+			}
+		}
+		if (hit_set_n && hit_sets[(hit_set_n - 1) % HIT_SETS].frame > now.frame) hit_set_n = 0;   // (the game's frames went back: a state loaded, the game restarted)
+		const HitSet *last = hit_set_n ? &hit_sets[(hit_set_n - 1) % HIT_SETS] : nullptr;
+		if (last && !memcmp(last->c, now.c, sizeof now.c) && !memcmp(last->ok, now.ok, sizeof now.ok)) return;
+		hit_sets[hit_set_n++ % HIT_SETS] = now;
+	};
 	// Practice's Hitboxes over the picture: each sphere put on the screen with the fight's own camera (model1::hit_cam,
 	// the last picture's), see-through: player 1's body green, player 2's blue, an attack's red while it can hit (and
 	// HB_LINGER frames after, fading), the spheres a strike struck yellow (orange guarded), fading (hb_fades)
@@ -4560,6 +4598,7 @@ int main(int argc, char **argv)
 		SDL_RendererLogicalPresentation mode;
 		SDL_GetRenderLogicalPresentation(ren, &lw, &lh, &mode);
 		if (!m.hit_cam(cam) || lw <= 0 || lh <= 0) return;
+		hit_set_read();
 		static const bool log_hits = getenv("VF1_TEST_HITBOXES_LOG") != nullptr;
 		static int hit_shots = getenv("VF1_TEST_HITBOXES_SHOTS") ? atoi(getenv("VF1_TEST_HITBOXES_SHOTS")) : 0;   // (tests: the window as the first n attacks' spheres are drawn)
 		static const bool shot_fades = getenv("VF1_TEST_HITBOXES_FADES") != nullptr;   // (tests: the shots only with a fading attack and a struck sphere)
@@ -4567,10 +4606,40 @@ int main(int argc, char **argv)
 		for (const HitSphere &h : prac_hits) { fading |= h.linger > 0.3f && h.linger < 0.8f; struck |= h.struck > 0.3f; }
 		for (const HitSphere &h : prac_hits)
 			if (shot_fades ? fading && struck : h.attack) {
-				if (log_hits) fprintf(stderr, "hitboxes: an attack's drawn at pass %lld\n", (long long)frames_run);
+				if (log_hits) fprintf(stderr, "hitboxes: an attack's drawn at pass %lld (frame %llu, the picture's %d to %d by %.2f)\n", (long long)frames_run, (unsigned long long)m.frame_number(), cam.f0, cam.f1, cam.t);
 				if (hit_shots > 0) { hit_shots--; hit_shot_due = true; }
 				break;
 			}
+		// (each sphere at the picture's moment: the set of the frame the picture's list is of, or between two)
+		auto set_of = [&](int f) -> const HitSet * {
+			const HitSet *best = nullptr;
+			for (int k = 0; k < HIT_SETS && k < hit_set_n; k++) {
+				const HitSet &s = hit_sets[k];
+				if (s.frame <= f + hit_lag && (!best || s.frame > best->frame)) best = &s;
+			}
+			return best;
+		};
+		const HitSet *s0 = cam.f0 >= 0 ? set_of(cam.f0) : nullptr, *s1 = cam.f1 >= 0 ? set_of(cam.f1) : nullptr;
+		float carry[3] = { 0, 0, 0 };
+		if (s0 && s1 && s0 != s1 && cam.t > 1) {
+			int n = 0;
+			for (int p = 0; p < 2; p++)
+				for (int i = 0; i < 30; i++)
+					if (s0->ok[p][i] && s1->ok[p][i]) { for (int k = 0; k < 3; k++) carry[k] += s1->c[p][i][k] - s0->c[p][i][k]; n++; }
+			const float far = carry[0] * carry[0] + carry[1] * carry[1] + carry[2] * carry[2];
+			for (int k = 0; k < 3; k++) carry[k] = n && far < float(n) * float(n) ? carry[k] / float(n) * (cam.t - 1) : 0;
+		}
+		auto placed = [&](const HitSphere &h, float c[3]) {
+			memcpy(c, h.c, 3 * sizeof(float));
+			if (!s0 || !s1 || h.i < 0 || h.i >= 30 || !s1->ok[h.p][h.i]) return;
+			const float *b = s1->c[h.p][h.i], *a = s0->ok[h.p][h.i] ? s0->c[h.p][h.i] : b;
+			// (a sphere over 1 across the ring in a frame: a reset's, a new round's; not blended across)
+			const float d2 = (b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]);
+			const float t = s0 == s1 || d2 > 1.0f ? 1.0f : std::min(cam.t, 1.0f);
+			// (carried on past the newer list: every part as that list has it, moved on together by the parts' average
+			// move, as the picture's, blend_slots)
+			for (int k = 0; k < 3; k++) c[k] = a[k] + (b[k] - a[k]) * t + carry[k];
+		};
 		const float sx = float(lw) / float(m.arcade_width()), sy = float(lh) / float(model1::SCREEN_H);
 		std::vector<SDL_Vertex> fill, line;
 		constexpr int N = 32;
@@ -4581,7 +4650,9 @@ int main(int argc, char **argv)
 				if (pass == 2 && !(h.linger > 0)) continue;
 				if (pass == 3 && !h.attack) continue;
 				float x, y, z;
-				if (!model1::hit_project(cam, h.c, x, y, z)) continue;
+				float at[3];
+				placed(h, at);
+				if (!model1::hit_project(cam, at, x, y, z)) continue;
 				const float rx = h.r * cam.zoomx / z * sx, ry = h.r * cam.zoomy / z * sy;
 				x *= sx; y *= sy;
 				const float fa = pass == 1 ? h.struck : pass == 2 ? h.linger : 1;   // (a fade's alpha)
@@ -4837,6 +4908,7 @@ int main(int argc, char **argv)
 			if (e < full && (e * 3 < full || !prac.dmg[p].shown(prac.frame))) { const int16_t f = int16_t(full); memcpy(rec_at(p, -0x2e), &f, 2); e = full; }
 			prac.dmg[p].refilled(e);
 		}
+		if (!(cfg.practice_hitboxes && fight && recs && !online_busy())) hit_set_n = 0;
 		if (!(cfg.practice_hitboxes && fight && recs && !online_busy())) hb_fades = hb_fades_t();   // (the fades start over)
 		if (cfg.practice_hitboxes && fight && recs && !online_busy()) {   // (Hitboxes: read only)
 			const std::vector<uint8_t> &rom = m.maincpu_rom();
@@ -4881,6 +4953,7 @@ int main(int argc, char **argv)
 					prac_hits.push_back(h);
 				}
 			}
+			hit_set_read();
 			// the fades (hb_fades): lingering attacks, the spheres a landed strike struck
 			hb_fades_t &F = hb_fades;
 			uint32_t att[2] = {};

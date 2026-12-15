@@ -726,7 +726,10 @@ public:
 	// to the view, and the view's projection), for the host to put the fighters' collision spheres on the screen. A
 	// world point (x, y, z) goes to the arcade's pixels (the frame's, widescreen's sides included) by hit_project
 	// (eased: the smooth camera's ease was on, its view F, free_cam_point's, after the game's view as the picture had it)
-	struct hit_cam_t { float mat[12]; float zoomx, zoomy, viewx, viewy, xc, yc, ext, vxx, vyy, vzz, ayyc, ayys; bool eased = false; float F[12] = {}; };
+	struct hit_cam_t { float mat[12]; float zoomx, zoomy, viewx, viewy, xc, yc, ext, vxx, vyy, vzz, ayyc, ayys; bool eased = false; float F[12] = {};
+		// (the picture's game frames: the list of frame f0 moved on to f1's by t, smooth motion's blend (f0 = f1: one list
+		// as it is; t over 1: carried on past f1; -1: not known). The host draws its spheres at the same moment)
+		int f0 = -1, f1 = -1; float t = 0; };
 	void set_hit_cam(bool on) { m_hit_cam_on.store(on, std::memory_order_relaxed); if (!on) { std::lock_guard<std::mutex> lk(m_side_mx); m_hit_cam_n = 0; } }
 	bool hit_cam(hit_cam_t &c) { std::lock_guard<std::mutex> lk(m_side_mx); if (!m_hit_cam_n) return false; c = m_hit_cam; return true; }
 	static bool hit_project(const hit_cam_t &c, const float w[3], float &sx, float &sy, float &z)
@@ -887,6 +890,7 @@ private:
 	void pose_apply(const logic_frame &b);
 	logic_frame m_logic[2];                         // the game frame before, and the last
 	logic_frame m_logic_prev;                       // and the one before those (a cut's older view goes on from it)
+	float m_replay_extra_t = 1;                     // (and how far: 1 its own frame)
 	bool m_replay_extra = false;                    // the older list drawn carried on past its frame (m_blend from the one before)
 	bool m_smooth = false, m_replaying = false;
 	float m_alpha = 1;

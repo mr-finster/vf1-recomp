@@ -2992,6 +2992,13 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 						c.ext = v->ext; c.vxx = v->vxx; c.vyy = v->vyy; c.vzz = v->vzz; c.ayyc = v->ayyc; c.ayys = v->ayys;
 						c.eased = m_fc_obj;
 						if (c.eased) memcpy(c.F, m_fc_view, sizeof c.F);
+						if (m_replaying) {   // (which of the game's frames this picture shows: render_smooth's)
+							const logic_frame &la = m_logic[0], &lb = m_logic[1];
+							if (m_replay_extra) { c.f0 = m_logic_prev.frame; c.f1 = la.frame; c.t = m_replay_extra_t; }
+							else if (m_replay_older) c.f0 = c.f1 = la.frame;
+							else if (m_alpha < 1 && !la.list.empty()) { c.f0 = la.frame; c.f1 = lb.frame; c.t = m_alpha; }
+							else c.f0 = c.f1 = lb.frame;
+						}
 						std::lock_guard<std::mutex> lk(m_side_mx);
 						m_hit_cam = c; m_hit_cam_n++;
 					}
