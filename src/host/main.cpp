@@ -4626,8 +4626,8 @@ int main(int argc, char **argv)
 			for (int p = 0; p < 2; p++)
 				for (int i = 0; i < 30; i++)
 					if (s0->ok[p][i] && s1->ok[p][i]) { for (int k = 0; k < 3; k++) carry[k] += s1->c[p][i][k] - s0->c[p][i][k]; n++; }
-			const float far = carry[0] * carry[0] + carry[1] * carry[1] + carry[2] * carry[2];
-			for (int k = 0; k < 3; k++) carry[k] = n && far < float(n) * float(n) ? carry[k] / float(n) * (cam.t - 1) : 0;
+			const float moved2 = carry[0] * carry[0] + carry[1] * carry[1] + carry[2] * carry[2];
+			for (int k = 0; k < 3; k++) carry[k] = n && moved2 < float(n) * float(n) ? carry[k] / float(n) * (cam.t - 1) : 0;
 		}
 		auto placed = [&](const HitSphere &h, float c[3]) {
 			memcpy(c, h.c, 3 * sizeof(float));
