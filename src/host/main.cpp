@@ -5972,9 +5972,13 @@ int main(int argc, char **argv)
 					const std::string shots = dir + "/Screenshots";
 					std::filesystem::create_directories(shots, ec);
 					char name[64];
-					do snprintf(name, sizeof name, "/vf_%04d.png", ++shot);
-					while (std::filesystem::exists(shots + name, ec) && shot < 9999);
-					write_png((shots + name).c_str(), saved_frame(), shown_w(), shown_h());
+					do snprintf(name, sizeof name, "/vf_%04d.png", ++shot);   // (past 9999: five digits, vf_10000.png)
+					while (std::filesystem::exists(shots + name, ec) && shot < 99999);
+					if (std::filesystem::exists(shots + name, ec)) {   // (no name free: none taken, none written over)
+						shot = 0;
+						fprintf(stderr, "screenshot: not taken: no free name left in %s (vf_0001.png to vf_99999.png there)\n", shots.c_str());
+					} else
+						write_png((shots + name).c_str(), saved_frame(), shown_w(), shown_h());
 				} else if (e.key.scancode == SDL_SCANCODE_F11 || fullscreen_key(e.key))
 					set_fullscreen(!is_fullscreen());
 			}
