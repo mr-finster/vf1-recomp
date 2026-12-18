@@ -28,6 +28,24 @@ static inline int32_t wadd(int32_t a, int32_t b) { return int32_t(uint32_t(a) + 
 static inline int32_t wsub(int32_t a, int32_t b) { return int32_t(uint32_t(a) - uint32_t(b)); }
 static inline int32_t wmul(int32_t a, int32_t b) { return int32_t(uint32_t(a) * uint32_t(b)); }
 static inline int32_t wdiv(int32_t a, int32_t b) { return b == 0 ? 0 : int32_t(int64_t(a) / int64_t(b)); }
+// A display list from a state from elsewhere (a watcher's snapshot) is walked safely too: its walk ends at the list's end
+// (0x8000 words) or a command that doesn't go forward, an upload writes only what lands in its table, and an object's
+// polygons stop at their data's end and before the points and polygons kept for a view run out. The game's own lists
+// end with their 0xf well within, upload within their tables and draw far fewer: the same for every one of them
+enum { LIST_WORDS = 0x8000, POINT_DB = 1000000 * 2, QUAD_DB = 1000000 };
+// (a command's end, words on from off: the next command's place, or -1 past the list's end or not forward)
+static inline int list_next(int off, int64_t words)
+{
+	const int64_t n = int64_t(off) + words;
+	return n > off && n < LIST_WORDS ? int(n) : -1;
+}
+// (an upload of len entries to a table of n from its entry at: the i from i0 to i1 that land within it)
+static inline void upload_range(int64_t at, int len, int64_t n, int &i0, int &i1)
+{
+	const int64_t most = std::max(len, 0);
+	i0 = int(std::clamp<int64_t>(-at, 0, most));
+	i1 = int(std::clamp<int64_t>(n - at, i0, most));
+}
 enum { MOIRE = 0x01000000 };
 constexpr uint32_t MOIRE_MARK = 0x01000000;   // in a drawn pixel's unused top byte: already shaded
 bool model1::s_moire_blend = false;
@@ -134,6 +152,19 @@ int16_t model1::readi16(int adr) const
 float model1::readf(int adr) const
 {
 	return u2f(readi(adr));
+}
+
+// (room for another polygon in the view's points and polygons, with all its clipping's: 5 planes, at most 32 pieces)
+bool model1::db_full() const
+{
+	return m_pointpt - &m_pointdb[0] > POINT_DB - 256 || m_quadpt - &m_quaddb[0] > QUAD_DB - 64;
+}
+
+// (a polygon's colour word, its address from the list; 0 outside the TGP RAM, which the game's never are)
+uint16_t model1::tgp_word(uint32_t tex_adr) const
+{
+	const uint32_t i = tex_adr - 0x40000;
+	return i < 0x100000 - 0x40000 ? m_tgp_ram[i] : 0;
 }
 
 void model1::view_t::transform_point(point_t *p) const
@@ -1441,6 +1472,10 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 		poly_data = (float *)m_poly_rom;
 
 	poly_adr &= 0x7fffff;
+	// (the data's end: the polygon RAM's 0x400000 words or the ROM's; an object past it, or none left of the view's points
+	// and polygons, is a snapshot's list's, at the top)
+	const uint32_t poly_words = poly_data == reinterpret_cast<const float *>(m_poly_rom) ? uint32_t(m_regions.polygons.size() / 4) : 0x400000u;
+	if (poly_adr + 6 > poly_words || db_full()) return;
 	// (Random fighter's round-1 build: model1::random_fighter_build)
 	build_at bat;
 	const bool built = (m_build[0].start >= 0 || m_build[1].start >= 0) && build_info(poly_adr, bat);
@@ -1669,6 +1704,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 	int build = 0;   // (this polygon's in the build: 0 as ever, 2 white, 3 grey)
 	for (int i = 0; i < size; i++)
 	{
+		if (poly_adr >= poly_words) break;
 #if 0
 		M1_LOG(LOG_TGP, "VIDEO:     %08x (%f, %f, %f) (%f, %f, %f) (%f, %f, %f)\n",
 			*(uint32_t *)(poly_data + poly_adr) & ~(0x01800303),
@@ -1681,6 +1717,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 		int type = flags & 3;
 		if (!type)
 			break;
+		if (poly_adr + 10 > poly_words || db_full()) break;
 
 		if (flags & 0x00001000)
 			tex_adr++;
@@ -1835,7 +1872,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 			// bits [11:10] of the tile word select a colour mode: bit 10 marks a
 			// flat UI element (radar blips, HUD text) drawn unlit, and mode 01
 			// additionally blinks by rotating the BGR channels on alternate frames.
-			uint16_t tex_data = m_tgp_ram[tex_adr - 0x40000];
+			uint16_t tex_data = tgp_word(tex_adr);
 			if (ne_pen && tex_data == 0xffff) tex_data = uint16_t(0xfc00 | ne_pen);   // (see above; still unlit)
 			int color = m_paletteram16[0x1000 | (tex_data & 0x3ff)];
 			int r = (color >> 0x0) & 0x1f;
@@ -2089,6 +2126,7 @@ int model1::push_direct(int list_offset) {
 	uint32_t tex_adr = readi(list_offset + 2);
 	//  v1      = readi(list_offset+2+2);
 	//  v2      = readi(list_offset+2+10);
+	if (db_full()) return skip_direct(list_offset);   // (no room left: a snapshot's list, at the top)
 
 	point_t *old_p0 = m_pointpt++;
 	point_t *old_p1 = m_pointpt++;
@@ -2116,11 +2154,13 @@ int model1::push_direct(int list_offset) {
 	list_offset += 18;
 
 	for (;;) {
+		if (list_offset >= LIST_WORDS) return list_offset;   // (past the list's end: a snapshot's, at the top)
 		uint32_t flags = readi(list_offset + 2);
 
 		int type = flags & 3;
 		if (!type)
 			break;
+		if (db_full()) return skip_direct(list_offset - 18);   // (from here: skip_direct steps over 18 first)
 
 		if (flags & 0x00001000)
 			tex_adr++;
@@ -2195,7 +2235,7 @@ int model1::push_direct(int list_offset) {
 		cquad.z = z;
 		{
 			int lumval = ((float)(lum >> 24)) * 2.0f;
-			int color = m_paletteram16[0x1000 | (m_tgp_ram[tex_adr - 0x40000] & 0x3ff)];
+			int color = m_paletteram16[0x1000 | (tgp_word(tex_adr) & 0x3ff)];
 			int r = (color >> 0x0) & 0x1f;
 			int g = (color >> 0x5) & 0x1f;
 			int b = (color >> 0xA) & 0x1f;
@@ -2218,7 +2258,7 @@ int model1::push_direct(int list_offset) {
 			// gunner 2nd-viewport overlay); the arcade alternates backdrop/scene.
 			// Paint the backdrop pen (palette[0]) so the stipple reads
 			// backdrop/scene.
-			if ((m_tgp_ram[tex_adr - 0x40000] & 0x3ff) == 0)
+			if ((tgp_word(tex_adr) & 0x3ff) == 0)
 				cquad.col = MOIRE | (m_palette->pen(0) & 0xffffff);
 
 			// wingwar's display list carries a constant degenerate moiré record
@@ -2261,7 +2301,7 @@ int model1::skip_direct(int list_offset) const
 {
 	list_offset += 18;
 
-	while (true) {
+	while (list_offset < LIST_WORDS) {   // (past the list's end: a snapshot's, at the top)
 		uint32_t flags = readi(list_offset + 2);
 
 		int type = flags & 3;
@@ -2509,7 +2549,7 @@ void model1::free_cam_frame()
 	std::vector<std::array<float, 3>> bodies, own[2];   // (own: each player's models alone, for a path and Customize's preview)
 	m_pl_seen[0] = m_pl_seen[1] = false;
 	float vp_c[2] = { SCREEN_W / 2.0f, SCREEN_H / 2.0f }, vp_t[2] = { m_view->viewx, m_view->viewy };   // (the axis's place: free_cam_axis)
-	for (int n = 0; n < 0x8000; n++) {
+	for (int n = 0; n < 0x8000 && unsigned(off) < LIST_WORDS; n++) {   // (to the list's end: a snapshot's, at the top)
 		const int type = readi(off);
 		if (type == 0) off += 2;
 		else if (type == 1 || type == 0x41) {
@@ -2669,7 +2709,7 @@ void model1::chamber_frame()
 	float mat[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }, yc = v->yc, zoomy = v->zoomy, viewy = v->viewy;
 	bool full = false;
 	int off = 0;
-	for (int n = 0; n < 0x8000; n++) {
+	for (int n = 0; n < 0x8000 && unsigned(off) < LIST_WORDS; n++) {   // (to the list's end: a snapshot's, at the top)
 		const int type = readi(off);
 		if (type == 0) off += 2;
 		else if (type == 1 || type == 0x41) {
@@ -2948,6 +2988,7 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 
 		int list_offset = 0;
 		for (;;) {
+			if (list_offset < 0 || list_offset >= LIST_WORDS) goto end;   // (past the list's end: a snapshot's, above)
 			int type = readi(list_offset + 0);
 
 			switch (type)
@@ -3052,22 +3093,28 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 				int adr = readi(list_offset + 2);
 				int len = readi(list_offset + 4) + 1;
 				M1_LOG(LOG_TGP, "ZVIDEO:   color write, adr=%x, len=%x\n", adr, len);
-				for (int i = 0; i < len && !m_replaying; i++)   // (a kept copy's: made already, at its vblank)
+				const int64_t at = int64_t(adr) - 0x40000;
+				int i0, i1;
+				upload_range(at, len, 0x100000 - 0x40000, i0, i1);
+				for (int i = i0; i < i1 && !m_replaying; i++)   // (a kept copy's: made already, at its vblank)
 				{
-					m_tgp_ram[adr - 0x40000 + i] = readi16(list_offset + 6 + 2 * i);
+					m_tgp_ram[size_t(at + i)] = readi16(list_offset + 6 + 2 * i);
 				}
-				list_offset += 6 + len * 2;
+				list_offset = list_next(list_offset, 6 + int64_t(len) * 2);
 				break;
 			}
 			case 5:
 			{
 				int adr = readi(list_offset + 2);
 				int len = readi(list_offset + 4);
-				for (int i = 0; i < len && !m_replaying; i++)   // (a kept copy's: made already, at its vblank)
+				const int64_t at = int64_t(adr) - 0x800000;
+				int i0, i1;
+				upload_range(at, len, 0x400000, i0, i1);
+				for (int i = i0; i < i1 && !m_replaying; i++)   // (a kept copy's: made already, at its vblank)
 				{
-					m_poly_ram[adr - 0x800000 + i] = readi(list_offset + 2 * i + 6);
+					m_poly_ram[size_t(at + i)] = readi(list_offset + 2 * i + 6);
 				}
-				list_offset += 6 + len * 2;
+				list_offset = list_next(list_offset, 6 + int64_t(len) * 2);
 				break;
 			}
 			case 6:
@@ -3075,7 +3122,9 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 				int adr = readi(list_offset + 2);
 				int len = readi(list_offset + 4);
 				M1_LOG(LOG_TGP, "VIDEO:   upload data, adr=%x, len=%x\n", adr, len);
-				for (int i = 0; i < len; i++)
+				int i0, i1;
+				upload_range(adr, len, 256, i0, i1);   // (view_t::lightparams)
+				for (int i = i0; i < i1; i++)
 				{
 					int v = readi(list_offset + 6 + i * 2);
 					float diffuse = (float(v & 0xff)) / 255.0f;
@@ -3084,7 +3133,7 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 					int power = (v >> 24) & 0xff;
 					m_view->set_lightparam(i + adr, diffuse, ambient, specular, power);
 				}
-				list_offset += 6 + len * 2;
+				list_offset = list_next(list_offset, 6 + int64_t(len) * 2);
 				break;
 			}
 			case 7:
@@ -3172,6 +3221,7 @@ void model1::tgp_scan()
 		int list_offset = 0;
 		for (;;)
 		{
+			if (list_offset < 0 || list_offset >= LIST_WORDS) goto end;   // (past the list's end: a snapshot's, above)
 			int type = readi(list_offset + 0);
 			switch (type) {
 				case 0:
@@ -3193,22 +3243,28 @@ void model1::tgp_scan()
 					int adr = readi(list_offset + 2);
 					int len = readi(list_offset + 4) + 1;
 					M1_LOG(LOG_TGP, "ZVIDEO:   scan color write, adr=%x, len=%x\n", adr, len);
-					for (int i = 0; i<len; i++)
+					const int64_t at = int64_t(adr) - 0x40000;
+					int i0, i1;
+					upload_range(at, len, 0x100000 - 0x40000, i0, i1);
+					for (int i = i0; i < i1; i++)
 					{
-						m_tgp_ram[adr - 0x40000 + i] = readi16(list_offset + 6 + 2 * i);
+						m_tgp_ram[size_t(at + i)] = readi16(list_offset + 6 + 2 * i);
 					}
-					list_offset += 6 + len * 2;
+					list_offset = list_next(list_offset, 6 + int64_t(len) * 2);
 					break;
 				}
 				case 5:
 				{
 					int adr = readi(list_offset + 2);
 					int len = readi(list_offset + 4);
-					for (int i = 0; i < len; i++)
+					const int64_t at = int64_t(adr) - 0x800000;
+					int i0, i1;
+					upload_range(at, len, 0x400000, i0, i1);
+					for (int i = i0; i < i1; i++)
 					{
-						m_poly_ram[adr - 0x800000 + i] = readi(list_offset + 2 * i + 6);
+						m_poly_ram[size_t(at + i)] = readi(list_offset + 2 * i + 6);
 					}
-					list_offset += 6 + len * 2;
+					list_offset = list_next(list_offset, 6 + int64_t(len) * 2);
 					break;
 				}
 				case 6:
@@ -3216,7 +3272,9 @@ void model1::tgp_scan()
 					int adr = readi(list_offset + 2);
 					int len = readi(list_offset + 4);
 					//M1_LOG(LOG_TGP, "VIDEO:   upload data, adr=%x, len=%x\n", adr, len);
-					for (int i = 0; i<len; i++)
+					int i0, i1;
+					upload_range(adr, len, 256, i0, i1);   // (view_t::lightparams)
+					for (int i = i0; i < i1; i++)
 					{
 						int v = readi(list_offset + 6 + i * 2);
 						m_view->lightparams[i + adr].d = (float(v & 0xff)) / 255.0f;
@@ -3225,7 +3283,7 @@ void model1::tgp_scan()
 						m_view->lightparams[i + adr].p = (v >> 24) & 0xff;
 						//M1_LOG(LOG_TGP, "         %02X\n",v);
 					}
-					list_offset += 6 + len * 2;
+					list_offset = list_next(list_offset, 6 + int64_t(len) * 2);
 					break;
 				}
 				case 7:
@@ -3266,9 +3324,9 @@ void model1::video_start()
 
 	m_poly_ram = make_unique_clear<uint32_t[]>(0x400000);
 	m_tgp_ram = make_unique_clear<uint16_t[]>(0x100000-0x40000);
-	m_pointdb = std::make_unique<point_t[]>(1000000*2);
-	m_quaddb  = std::make_unique<quad_t[]>(1000000);
-	m_quadind = make_unique_clear<quad_t *[]>(1000000);
+	m_pointdb = std::make_unique<point_t[]>(POINT_DB);
+	m_quaddb  = std::make_unique<quad_t[]>(QUAD_DB);
+	m_quadind = make_unique_clear<quad_t *[]>(QUAD_DB);
 	m_overlay_stride = m_bitmap.width();   // the overlay buffers: made when first needed
 
 	m_pointpt = &m_pointdb[0];

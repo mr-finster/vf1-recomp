@@ -16,7 +16,10 @@
 // of them; the sound kind: VF1's sound board, its 68000 and MultiPCMs, given the bytes)
 // Also: SNAPFUZZ_SWEEP=1 (structured: every 4-byte place of the small parts, and each 8-byte one, set to each edge value
 // in turn and loaded; one in 16 taken run 10 frames), SNAPFUZZ_KIND=K (every iteration kind K: 82 the sound board's),
-// SNAPFUZZ_BENCH=1 (the loads' and saves' times), --start N (from iteration N: a stopped run carried on).
+// SNAPFUZZ_BENCH=1 (the loads' and saves' times), --start N (from iteration N: a stopped run carried on),
+// SNAPFUZZ_LISTS=1 (crafted display lists: uploads past the TGP RAM, the polygon RAM and the light parameters, lengths that
+// overflow or go back, a list of zeros, objects and direct polygons past their data or the list, more polygons than a
+// view keeps; each drawn as loaded and run: model1_video.cpp's walks, which once wrote out of bounds or never ended).
 #include "../src/host/regions.h"
 #include "../src/host/vf1_netplay.h"
 #include "../src/machine/m1audio.h"
@@ -217,6 +220,61 @@ int main(int argc, char **argv)
 				}
 		printf("snapfuzz vf1 sweep: bytes %zu-%zu, %llu loads, %llu taken, %llu threw, %.0f s\n", from, to, (unsigned long long)n, (unsigned long long)t,
 		       (unsigned long long)threw, double(now_ms() - t0) / 1000);
+		return 0;
+	}
+	if (getenv("SNAPFUZZ_LISTS")) {   // (crafted display lists, both lists the same, the list on: uploads past their tables, lengths that
+		// overflow or go back, a list of zeros, direct polygons and objects past the list's or the data's end, more polygons
+		// than the view keeps; each loaded, drawn as it is, and run 3 frames drawn, and 3 not (the scan's uploads))
+		const size_t l0 = lists.first + 8, l1 = l0 + 0x10000 + 8, ctl = l1 + 0x10000;
+		using L = std::vector<uint32_t>;   // (the list's 32-bit values: readi's, low word first)
+		auto cmd = [](L &l, std::initializer_list<uint32_t> v) { l.insert(l.end(), v); };
+		std::vector<std::pair<const char *, L>> cases;
+		cases.push_back({ "zeros", L{} });
+		{ L l; cmd(l, { 4, 0x3ff00u, 0x0fffffffu }); cases.push_back({ "type 4: below the TGP RAM, a huge length", l }); }
+		{ L l; cmd(l, { 4, 0x40000u + 0xbfff0u, 0x100 }); for (int i = 0; i < 0x100; i++) l.push_back(0x1234); cmd(l, { 0xf }); cases.push_back({ "type 4: across the TGP RAM's end", l }); }
+		{ L l; cmd(l, { 4, 0x7fffffffu, 0xfffffff0u }); cmd(l, { 0xf }); cases.push_back({ "type 4: a negative length", l }); }
+		{ L l; cmd(l, { 5, 0x7fffffffu, 0x1000 }); cmd(l, { 5, 0x800000u + 0x3ffff0u, 0x100 }); for (int i = 0; i < 0x100; i++) l.push_back(1); cmd(l, { 0xf }); cases.push_back({ "type 5: past the polygon RAM", l }); }
+		{ L l; cmd(l, { 5, 0, 0x7fffffffu }); cases.push_back({ "type 5: a huge length", l }); }
+		{ L l; cmd(l, { 5, 0x800000u, 0xfffffffdu }); cases.push_back({ "type 5: a length that goes back", l }); }
+		{ L l; cmd(l, { 6, 250, 100 }); for (int i = 0; i < 100; i++) l.push_back(0x01020304u); cmd(l, { 6, 0xfffffffbu, 10 }); for (int i = 0; i < 10; i++) l.push_back(5);
+		  cmd(l, { 6, 0x10000000u, 0x80000000u }); cases.push_back({ "type 6: past the light parameters", l }); }
+		{ L l; cmd(l, { 2 }); while (l.size() < 0x4000) l.push_back(1); cases.push_back({ "type 2: direct polygons to the list's end", l }); }
+		{ L l; cmd(l, { 1, 0x12345678u, 0x7ffff0u, 0 }); cmd(l, { 1, 0x40000u, 0xffffffu, 0 }); cmd(l, { 1, 0xffffff00u, 0x3ffffau, 5 }); cmd(l, { 0x41, 0, 0x7fffffu, 0 }); cmd(l, { 0xf });
+		  cases.push_back({ "type 1: objects past the polygon data", l }); }
+		{ L l; cmd(l, { 3, 0, 0, 0, 0, 0, 0, 0 }); cmd(l, { 5, 0x800000u, 0x3000 }); for (int i = 0; i < 0x3000; i++) l.push_back(0x00000101u); while (l.size() + 4 < 0x4000 - 1) cmd(l, { 1, 0x40000u, 0x800000u, 0 }); cmd(l, { 0xf });
+		  cases.push_back({ "type 1: more polygons than the view keeps", l }); }
+		uint64_t n = 0, loaded = 0;
+		for (const auto &[name, l] : cases)
+			for (const bool draw : { true, false }) {
+				g_iter = n++;
+				g_iter_at = now_ms();
+				std::vector<uint8_t> S = fref;
+				for (const size_t at : { l0, l1 }) {
+					memset(&S[at], 0, 0x10000);
+					for (size_t i = 0; i < l.size() && i < 0x4000; i++) put(S, at + 4 * i, l[i], 4);
+				}
+				put(S, ctl, 0, 2);
+				put(S, ctl + 2, 0x1f, 2);
+				bool ok = false;
+				try { ok = game.load(S); } catch (const std::exception &e) { threw++; printf("lists: %s: load threw: %s\n", name, e.what()); }
+				if (!ok) { printf("lists: %s: refused\n", name); continue; }
+				loaded++;
+				board.set_drawing(draw);
+				try {
+					if (draw) board.redraw();   // (the list as loaded, drawn before the game writes the next: its own, the frames')
+					for (uint32_t f = 0; f < 3; f++) {
+						uint16_t in[2] = { 0, 0 };
+						if (base.frame + f < total) memcpy(in, &in_bytes[size_t(base.frame + f) * 4], 4);
+						game.advance(in, false);
+						g_iter_at = now_ms();
+					}
+				} catch (const std::exception &e) { threw++; printf("lists: %s: a frame threw: %s\n", name, e.what()); }
+				board.set_drawing(false);
+				printf("lists: %s (%s): ran\n", name, draw ? "drawn" : "not drawn");
+				fflush(stdout);
+				if (!game.load(good)) { fprintf(stderr, "snapfuzz: the good state doesn't load back\n"); return 1; }
+			}
+		printf("snapfuzz vf1 lists: %llu runs, %llu loaded, %llu threw, %.0f s\n", (unsigned long long)n, (unsigned long long)loaded, (unsigned long long)threw, double(now_ms() - t0) / 1000);
 		return 0;
 	}
 	for (uint64_t it = only >= 0 ? uint64_t(only) : start; it < (only >= 0 ? uint64_t(only) + 1 : iters); it++) {

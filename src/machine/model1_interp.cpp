@@ -38,7 +38,7 @@ void model1::index_objects(logic_frame &lf)
 	int off = 0;
 	float light[3] = { 0, 0, 0 };
 	bool has_light = false;
-	for (int guard = 0; guard < 0x10000; guard++) {
+	for (int guard = 0; guard < 0x10000 && unsigned(off) < 0x8000; guard++) {
 		switch (rdi(off)) {
 		case 0: off += 2; break;
 		case 1: case 0x41:
@@ -48,7 +48,7 @@ void model1::index_objects(logic_frame &lf)
 			break;
 		case 2: {                                  // as skip_direct
 			off += 18;
-			for (;;) {
+			while (unsigned(off) < 0x8000) {       // (to the list's end: a snapshot's, model1_video.cpp's top)
 				const uint32_t t = rdi(off + 2) & 3;
 				if (!t) break;
 				off += t == 2 ? 12 : 20;

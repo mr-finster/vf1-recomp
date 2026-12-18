@@ -1494,6 +1494,8 @@ private:
 	uint32_t  readi(int adr) const;
 	int16_t   readi16(int adr) const;
 	float   readf(int adr) const;
+	bool    db_full() const;
+	uint16_t tgp_word(uint32_t tex_adr) const;
 	void    cross_product(point_t* o, const point_t* p, const point_t* q) const;
 	float   view_determinant(const point_t *p1, const point_t *p2, const point_t *p3) const;
 
