@@ -47,4 +47,5 @@ sec "Barlow Condensed font (SIL Open Font License 1.1)"; cat assets/fonts/OFL.tx
 sec "JetBrains Mono font (SIL Open Font License 1.1)"; cat assets/fonts/OFL-JetBrainsMono.txt
 sec "Noto Sans KR, JP, SC and TC fonts (SIL Open Font License 1.1)"; cat assets/fonts/OFL-NotoSansCJK.txt
 sec "Noto Sans font (SIL Open Font License 1.1)"; cat assets/fonts/OFL-NotoSans.txt
+sec "flag-icons, Panayiotis Lipiridis (MIT): the countries' flags"; cat assets/ui/flags-LICENSE.txt
 } > build/release/LICENSES.txt
