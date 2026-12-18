@@ -4,6 +4,9 @@
 // p1_key2_guard, p1_pad2_guard and so on, written only when set, so an older file loads as it did.
 #pragma once
 #include <SDL3/SDL.h>
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <map>
 #include <string>
 
@@ -59,7 +62,10 @@ struct player_controls
 	{
 		const std::string p = player ? "p2_" : "p1_";
 		auto scancode = [](const std::string &v) {
-			return v == "none" ? SDL_SCANCODE_UNKNOWN : SDL_GetScancodeFromName(v.c_str());
+			return v == "none" ? SDL_SCANCODE_UNKNOWN
+					   // ("#n", not the UK keyboard's # key: SDL names that "#")
+					   : v.size() > 1 && v[0] == '#' && isdigit((unsigned char)v[1]) ? SDL_Scancode(std::clamp(atoi(v.c_str() + 1), 0, int(SDL_SCANCODE_COUNT) - 1))
+											 : SDL_GetScancodeFromName(v.c_str());
 		};
 		for (int a = 0; a < C_COUNT; a++) {
 			auto k = kv.find(p + "key_" + CONTROL_KEYS[a]);
@@ -80,17 +86,25 @@ struct player_controls
 		const char *p = player ? "p2_" : "p1_";
 		fprintf(f, "%spad = %s\n", p, pad_choice.c_str());
 		for (int a = 0; a < C_COUNT; a++)
-			fprintf(f, "%skey_%s = %s\n", p, CONTROL_KEYS[a], key[a] ? SDL_GetScancodeName(key[a]) : "none");
+			fprintf(f, "%skey_%s = %s\n", p, CONTROL_KEYS[a], scancode_save_name(key[a]).c_str());
 		for (int a = C_GUARD; a < C_COUNT; a++)
 			fprintf(f, "%spad_%s = %s\n", p, CONTROL_KEYS[a], pad_save_name(pad[a]).c_str());
 		for (int a = 0; a < C_COUNT; a++)   // (the second ones only when set)
-			if (key2[a]) fprintf(f, "%skey2_%s = %s\n", p, CONTROL_KEYS[a], SDL_GetScancodeName(key2[a]));
+			if (key2[a]) fprintf(f, "%skey2_%s = %s\n", p, CONTROL_KEYS[a], scancode_save_name(key2[a]).c_str());
 		for (int a = C_GUARD; a < C_COUNT; a++)
 			if (pad2[a] != PAD_NONE) fprintf(f, "%spad2_%s = %s\n", p, CONTROL_KEYS[a], pad_save_name(pad2[a]).c_str());
 	}
 
 	// either of a control's pad buttons down
 	bool pad_either(SDL_Gamepad *g, int a) const { return pad_down(g, pad[a]) || pad_down(g, pad2[a]); }
+
+	// a key as settings.ini keeps it: SDL's name, or "#n" for one without a name (not "key = ")
+	static std::string scancode_save_name(SDL_Scancode k)
+	{
+		if (!k) return "none";
+		const char *n = SDL_GetScancodeName(k);
+		return n && *n ? std::string(n) : "#" + std::to_string(int(k));
+	}
 
 	static bool pad_down(SDL_Gamepad *g, int code)
 	{
