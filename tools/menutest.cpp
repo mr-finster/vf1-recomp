@@ -649,6 +649,38 @@ int main(int argc, char **argv)
 	key(SDL_SCANCODE_ESCAPE);   // (More: back to the browser)
 	again();
 
+	// Play by address's Host and Join: back to one Online page, More and Play by address gone (again replaces the top
+	// page: popped once or twice it left two Online pages)
+	{
+		const size_t d0 = gm.depth();
+		gm.select_row(1);
+		for (int i = 0; i < 3; i++) key(SDL_SCANCODE_RIGHT);   // (Quick match to More)
+		key(SDL_SCANCODE_RETURN);
+		key(SDL_SCANCODE_RETURN);   // (Play by address)
+		key(SDL_SCANCODE_RETURN);   // (Host)
+		if (o.phase() != Online::Phase::off)
+			check(top() == tr::P_ONLINE.c_str() && gm.depth() == d0, ("Play by address's Host: one Online page, hosting (" + std::to_string(gm.depth()) + " deep, " + std::to_string(d0) + " before)").c_str());
+		else fprintf(stderr, "menutest: Play by address's Host didn't host here: not checked\n");
+		o.stop();
+		while (gm.depth() > d0) gm.pop();
+		again();
+		gm.select_row(1);
+		for (int i = 0; i < 3; i++) key(SDL_SCANCODE_RIGHT);
+		key(SDL_SCANCODE_RETURN);
+		key(SDL_SCANCODE_RETURN);
+		key(SDL_SCANCODE_DOWN);
+		key(SDL_SCANCODE_RETURN);   // (Join)
+		text("192.168.1.20");
+		key(SDL_SCANCODE_RETURN);
+		if (o.phase() != Online::Phase::off)
+			check(top() == tr::P_ONLINE.c_str() && gm.depth() == d0, ("Play by address's Join: one Online page, joining (" + std::to_string(gm.depth()) + " deep, " + std::to_string(d0) + " before)").c_str());
+		else fprintf(stderr, "menutest: Play by address's Join didn't join here: not checked\n");
+		o.stop();
+		while (gm.depth() > d0) gm.pop();
+		s.address.clear();
+		again();
+	}
+
 	// by address: hosting, then joining a host that isn't there
 	tr::line err;
 	if (!o.host(s, err)) fprintf(stderr, "menutest: hosting: %s\n", err.en().c_str());
@@ -1175,6 +1207,29 @@ int main(int argc, char **argv)
 			check(gm.selected() == 1, "a Quick match's page: Watch and Back, no Join");
 			key(SDL_SCANCODE_RETURN);
 			check(top() == tr::P_ONLINE.c_str() && o.phase() == Online::Phase::off, "and Back goes back");
+		}
+		{   // a Rooms 2 room's row: its items' ids its key's ("room ", "watch "), the key its code and name, not its seat A's player
+			// (the table changing moved the selection to Quick match and counted the room new again)
+			std::vector<Online::RoomRow> r2rows = rows;
+			Online::RoomRow &r2 = r2rows[1];
+			r2.v2 = true;
+			o.set_rooms(r2rows);
+			auto find = [&](const std::string &id) { const menu_page p = online_menu::page(o, s, gm, changed); for (size_t i = 0; i < p.items.size(); i++) if (p.items[i].id == id) return int(i); return -1; };
+			const std::string key = "room 2|" + r2.code + "|" + r2.room;
+			const int at = find(key);
+			check(at >= 0, ("a Rooms 2 room's row: its id by its code and name (" + key + ")").c_str());
+			check(find("room " + rows[2].code + "|" + rows[2].watch + "|" + rows[2].name[0]) >= 0, "another room's row: its id as its key was");
+			if (at >= 0) {
+				gm.replace(online_menu::page(o, s, gm, changed), -1);
+				gm.select_row(at);
+				r2.name[0] = "SOMEONE NEW";   // (the table's seat A another player now)
+				r2.name[1] = "AND ANOTHER";
+				o.set_rooms(r2rows);
+				gm.replace(online_menu::page(o, s, gm, changed), -1);
+				check(gm.selected() == find(key), ("its table changed, the list again: the room still selected (" + std::to_string(gm.selected()) + ", wanted " + std::to_string(find(key)) + ")").c_str());
+			}
+			o.set_rooms(rows);
+			gm.replace(online_menu::page(o, s, gm, changed), -1);
 		}
 		{   // WATCH beside JOIN on a playing room's row (17 Dec, VF4's): Left / Right between them (keys, d-pad, the stick),
 			// Up / Down always to the next room's JOIN; an open room's row JOIN only; a press kept as the list comes again
@@ -1747,6 +1802,8 @@ int main(int argc, char **argv)
 			key(SDL_SCANCODE_RETURN);
 			check(o.room2_ready_left() < 0 && o.room2()->me_ready && o.room2()->pending("ready") && !o.room2()->pending("away"),
 			      "Rooms 2: called: the first button is READY NOW (ready said, seated at once), not AWAY");
+			key(SDL_SCANCODE_RETURN);   // (a mashed Start or A: the READY toggle in its place now, the same id)
+			check(o.room2()->me_ready && !o.room2()->pending("away"), "Rooms 2: a second press right after READY NOW: not AWAY (the match not voided)");
 			o.set_room2_test("");
 		}
 		{   // the page made again as the room changes keeps the button selected (by its id), wherever it is now; a state that
