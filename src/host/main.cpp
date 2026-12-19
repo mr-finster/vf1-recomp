@@ -5111,6 +5111,7 @@ int main(int argc, char **argv)
 	bool room2_shot = false;   // (VF1_ROOM2_SHOT: the window, the ready check's banner on it)
 	std::string story_shot;    // (VF1_TEST_STORY_AT's shot: the window to build/<this>.png after this pass's drawing)
 	std::string room2_far_note;   // (Max ping's note as it was said: not kept for a later match once the room's own screen has said it)
+	online.clock = [] { return double(SDL_GetTicksNS()) / 1e6; };   // (poll's own clock: a session dates each packet as it reads it)
 	constexpr uint16_t ONE_SHOT = vf1net::START_BUTTON | vf1net::COIN_BUTTON;
 	Online::Phase online_was = Online::Phase::off;
 	std::string online_code_was;   // (the room code: its page made again when the lobby gives it)
