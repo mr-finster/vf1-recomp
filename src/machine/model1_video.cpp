@@ -2696,6 +2696,7 @@ void model1::free_cam_frame()
 // window) or the free camera on: the game's own picture
 void model1::chamber_frame()
 {
+	constexpr float DUNES_ROWS = 34;   // (arcade rows from the horizon to under the dunes in Lau's stage's sky)
 	m_chamber_now = false;
 	const bool chamber = m_test_chamber.load(std::memory_order_relaxed), side = m_track_side.load(std::memory_order_relaxed);
 	if (!chamber) m_chamber_fresh = true;
@@ -2734,6 +2735,9 @@ void model1::chamber_frame()
 				if (len < 1e-6f || zoomy <= 0) return;
 				float hy = 0;
 				if (N[1] > 1e-3f * len) hy = yc - (-N[2] / N[1] * zoomy + viewy);
+				// (Lau's stage: its sky's dunes are painted under the horizon (seen from the ring's height, the sand below
+				// it): the floor from under them, or it covered them and the stage alone had no scenery)
+				if (N[1] > 1e-3f * len && m_sky_now && m_sky_now->name == "desert_dunes") hy += DUNES_ROWS;
 				m_chamber_hy = std::isfinite(hy) ? std::clamp(hy, 0.0f, float(SCREEN_H - 1)) : 0.0f;
 				m_chamber_now = true;
 				return;
@@ -2798,7 +2802,38 @@ void model1::chamber_floor(bitmap_rgb32 &bitmap)
 		out = &m_floor;
 	}
 	const int Y0 = int(std::ceil(hy * s));
+	// (a row of the sky as it's drawn, a row at a time: sky_at's pixels, each op's span copied in turn. A pixel at a
+	// time, every op's tests and scaling for each, the floor took longer than the rest of a large picture: the fight's
+	// opening sweep, the horizon low, dropped pictures)
+	auto sky_row = [&](int Y, uint32_t *dst) {
+		if (!m_parts) { memcpy(dst, &bitmap.pix(Y), size_t(W) * 4); return; }
+		std::fill(dst, dst + W, 0u);
+		for (const gpu_op &o : m_parts->ops) {
+			if (Y < o.dy || Y >= o.dy + o.dh) continue;
+			const int x0 = std::max({ 0, o.clip_x0, int(std::ceil(o.dx)) }), x1 = std::min({ W, o.clip_x1, int(std::ceil(o.dx + o.dw)) });
+			if (x0 >= x1) continue;
+			if (o.tex < 0) { std::fill(dst + x0, dst + x1, o.colour & 0xffffff); continue; }
+			const gpu_image &im = m_parts->img[o.tex];
+			if (!im.px) continue;
+			const int v = int(std::floor(o.sy + (Y + 0.5f - o.dy) * (o.sh / o.dh)));
+			if (v < 0 || v >= im.h) continue;
+			const uint32_t *src = im.px + size_t(v) * im.stride;
+			const float k = o.sw / o.dw;
+			if (o.sw == o.dw && o.sx == std::floor(o.sx) && o.dx == std::floor(o.dx)) {   // (not scaled: texel for pixel)
+				const int du = int(o.sx) - int(o.dx), a0 = std::max(x0, -du), a1 = std::min(x1, im.w - du);
+				for (int X = a0; X < a1; X++) { const uint32_t t = src[X + du]; if (t != KEY) dst[X] = t; }
+				continue;
+			}
+			for (int X = x0; X < x1; X++) {
+				const int u = int(std::floor(o.sx + (X + 0.5f - o.dx) * k));
+				if (u < 0 || u >= im.w) continue;
+				const uint32_t t = src[u];
+				if (t != KEY) dst[X] = t;
+			}
+		}
+	};
 	parallel_rows(H, [&](int ya, int yb) {
+		std::vector<uint32_t> sky(W);
 		for (int Y = ya; Y < yb; Y++) {
 			uint32_t *row = &out->pix(Y);
 			if (Y < Y0) { if (out != &bitmap) std::fill(row, row + W, KEY); continue; }
@@ -2806,12 +2841,18 @@ void model1::chamber_floor(bitmap_rgb32 &bitmap)
 			float g[3];
 			for (int k = 0; k < 3; k++) g[k] = top[k] + t * (bot[k] - top[k]);
 			const int my = int(std::floor(2 * hy * s - Y - 1));   // (the picture's row mirrored over the horizon: d below, d above)
-			const float a = my >= 0 ? 0.22f * (1.0f - t) : 0.0f;
+			const float a = my >= 0 && my < H ? 0.22f * (1.0f - t) : 0.0f;
+			if (!(a > 0)) {
+				std::fill(row, row + W, uint32_t(std::clamp(int(g[0]), 0, 255)) << 16 | uint32_t(std::clamp(int(g[1]), 0, 255)) << 8 | uint32_t(std::clamp(int(g[2]), 0, 255)));
+				continue;
+			}
+			sky_row(my, sky.data());
+			// (the row's colour and the sky's, a of the sky: red and blue together, green apart, in 256ths)
+			const uint32_t ai = uint32_t(a * 256 + 0.5f), gi = 256 - ai;
+			const uint32_t grb = (uint32_t(std::clamp(int(g[0]), 0, 255)) << 16 | uint32_t(std::clamp(int(g[2]), 0, 255))) * gi, gg = uint32_t(std::clamp(int(g[1]), 0, 255)) * gi;
 			for (int X = 0; X < W; X++) {
-				const uint32_t c = a > 0 ? sky_at(X, my) : KEY;
-				float r = g[0], gg = g[1], b = g[2];
-				if (c != KEY) { r += a * (float((c >> 16) & 0xff) - r); gg += a * (float((c >> 8) & 0xff) - gg); b += a * (float(c & 0xff) - b); }
-				row[X] = uint32_t(std::clamp(int(r), 0, 255)) << 16 | uint32_t(std::clamp(int(gg), 0, 255)) << 8 | uint32_t(std::clamp(int(b), 0, 255));
+				const uint32_t c = sky[X];
+				row[X] = (((c & 0xff00ff) * ai + grb) >> 8 & 0xff00ff) | ((((c >> 8) & 0xff) * ai + gg) & 0xff00);
 			}
 		}
 	});

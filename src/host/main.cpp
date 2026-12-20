@@ -4093,7 +4093,7 @@ int main(int argc, char **argv)
 	// select's players in the backup RAM's 407483 (player 2's 0x80 on: 0x08 in) and their cursors' columns 40749c
 	// Practice's Hitboxes: the game's own collision spheres, read from the fighters' records each frame (display only:
 	// nothing written). VF1's collision (the fight's frame, ff9c2c): each fighter has 30 spheres, their centres made by
-	// the TGP each frame into the record's +a7c (two frames' worth, 0x294 apart, the newest the one work RAM 50130a
+	// the TGP each frame into the record's +a7c (two frames' worth, 0x294 apart, the newest the one backup RAM 4036b4
 	// names: x[30] at +0, y[30] at +0x78, z[30] at +0xf0), their radii in the fighter's body table ([[rec-0x50]+8],
 	// +0x14 + 0x1c each). ffb07e tests every pair (player 1's sphere i against player 2's j) with the TGP's cpa (the
 	// closest the two centres came, between last frame's places and this one's) against the radii's sum (ffb02b's
@@ -4101,6 +4101,11 @@ int main(int argc, char **argv)
 	// of its attack's spheres (the list at [fd933e + 4 x its record's +14a0], a count and the spheres) touches any of
 	// player 2's; player 2 when one of its attack's (the mask at fd92ca + 4 x its +14a0) touches any of player 1's.
 	// +14a0 is 0 (no spheres) but while a strike can hit
+	// The two frames' worth swap each frame (ff9c32: the bytes at -4c and -4b from the fight's base register, 403700):
+	// the one written this frame is 4036b4's. It was read from work RAM's 501309, which never changes: one of the two
+	// always, so every other frame the frame before's spheres, placed by this frame's origin: they shook, and came off
+	// the fighters by as far as player 1 had moved in a frame
+	constexpr uint32_t HIT_NEWEST = 0x4036b4;
 	constexpr int HIT_FRAME_LAG = 1;   // (a list of frame f shows the spheres first read at frame f + this)
 	struct HitSphere { float c[3], r; int p; bool attack; int i = 0; float linger = 0, struck = 0; bool guarded = false; };   // (linger, struck: the fades' alphas)
 	std::vector<HitSphere> prac_hits;
@@ -4566,7 +4571,7 @@ int main(int argc, char **argv)
 		if (wr.size() < 0x1310) return;
 		memcpy(&base, &wr[0x130c], 4);
 		if (!(base >= 0x400080 && base + 0x1800 + 0x50 - 0x400000 <= nv.size())) return;
-		const uint32_t newest = wr[0x1309] & 1;
+		const uint32_t newest = nv[HIT_NEWEST - 0x400000] & 1;
 		float origin[3]; memcpy(origin, &nv[base - 0x400000 + 0x4c], 12);
 		float scale = 0; { uint32_t k = 0x3e638e2a; memcpy(&scale, &k, 4); }
 		HitSet now;
@@ -4664,19 +4669,12 @@ int main(int argc, char **argv)
 					const float a0 = 2 * float(M_PI) * k / N, a1 = 2 * float(M_PI) * (k + 1) / N;
 					const SDL_FPoint p0{ x + rx * std::cos(a0), y + ry * std::sin(a0) }, p1{ x + rx * std::cos(a1), y + ry * std::sin(a1) };
 					fill.push_back({ { x, y }, cf, {} }); fill.push_back({ p0, cf, {} }); fill.push_back({ p1, cf, {} });
-					// (the edge: a thin band, a pixel of the window's or so)
-					const float in = 0.85f;
-					const SDL_FPoint q0{ x + rx * in * std::cos(a0), y + ry * in * std::sin(a0) }, q1{ x + rx * in * std::cos(a1), y + ry * in * std::sin(a1) };
+					// (the edge: a ring 0.9 of a logical pixel wide, as VF2's and VF3's; it was 2 wide, thick beside theirs)
+					const float bx = std::max(0.0f, 1 - 0.9f / std::max(rx, 1e-3f)), by = std::max(0.0f, 1 - 0.9f / std::max(ry, 1e-3f));
+					const SDL_FPoint r0{ x + rx * bx * std::cos(a0), y + ry * by * std::sin(a0) }, r1{ x + rx * bx * std::cos(a1), y + ry * by * std::sin(a1) };
 					SDL_FColor ce = c; ce.a = 0.9f * fa;
-					if (rx * (1 - in) > 2.5f || ry * (1 - in) > 2.5f) {   // (big: a band 2 logical pixels wide)
-						const float bx = std::max(0.0f, 1 - 2.0f / std::max(rx, 1e-3f)), by = std::max(0.0f, 1 - 2.0f / std::max(ry, 1e-3f));
-						const SDL_FPoint r0{ x + rx * bx * std::cos(a0), y + ry * by * std::sin(a0) }, r1{ x + rx * bx * std::cos(a1), y + ry * by * std::sin(a1) };
-						line.push_back({ p0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ r0, ce, {} });
-						line.push_back({ r0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ r1, ce, {} });
-					} else {
-						line.push_back({ p0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ q0, ce, {} });
-						line.push_back({ q0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ q1, ce, {} });
-					}
+					line.push_back({ p0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ r0, ce, {} });
+					line.push_back({ r0, ce, {} }); line.push_back({ p1, ce, {} }); line.push_back({ r1, ce, {} });
 				}
 				SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
 				SDL_RenderGeometry(ren, nullptr, fill.data(), int(fill.size()), nullptr, 0);
@@ -4927,7 +4925,7 @@ int main(int argc, char **argv)
 				return true;
 			};
 			auto rdf = [&](uint32_t a, float &f) { uint32_t v; if (!rd32(a, v)) return false; memcpy(&f, &v, 4); return std::isfinite(f); };
-			const uint32_t newest = wr[0x1309] & 1;   // (50130a/501309: ffaa82 writes the spheres into the latter's, after the swap)
+			const uint32_t newest = nv[HIT_NEWEST - 0x400000] & 1;   // (ffaa82 writes the spheres into this one, after the frame's swap)
 			// (the spheres' space: ffaa82's TGP matrix, (3, 3, 3) + 2/9 x (the world less player 1's place): back to the world)
 			float origin[3]; memcpy(origin, rec_at(0, 0x4c), 12);
 			float scale = 0; { uint32_t k = 0x3e638e2a; memcpy(&scale, &k, 4); }
