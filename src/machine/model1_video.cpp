@@ -2736,8 +2736,9 @@ void model1::chamber_frame()
 				float hy = 0;
 				if (N[1] > 1e-3f * len) hy = yc - (-N[2] / N[1] * zoomy + viewy);
 				// (Lau's stage: its sky's dunes are painted under the horizon (seen from the ring's height, the sand below
-				// it): the floor from under them, or it covered them and the stage alone had no scenery)
-				if (N[1] > 1e-3f * len && m_sky_now && m_sky_now->name == "desert_dunes") hy += DUNES_ROWS;
+				// it): the floor from under them, or it covered them and the stage alone had no scenery. The sky last
+				// found too: while its picture's still being made, the game's own layer shows, the dunes at the same rows)
+				if (const sky_art *sk = m_sky_now ? m_sky_now : m_sky_last; N[1] > 1e-3f * len && sk && sk->name == "desert_dunes") hy += DUNES_ROWS;
 				m_chamber_hy = std::isfinite(hy) ? std::clamp(hy, 0.0f, float(SCREEN_H - 1)) : 0.0f;
 				m_chamber_now = true;
 				return;
