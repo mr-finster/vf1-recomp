@@ -2916,7 +2916,7 @@ int main(int argc, char **argv)
 			[&] {
 				const tr::text names[] = { tr::OFF, tr::D_SCANLINES, tr::D_CRT };
 				return listed({ std::string(names[cfg.filter]), cfg.crt_colours ? std::string(tr::D_CRT_COLOURS) : std::string() });
-			}, {}, [&] { menu.push(screen_page()); } });
+			}, {}, [&] { menu.push(screen_page()); } }); p.items.back().opens = true;
 		p.items.push_back({ tr::D_SMOOTH_CAM, tr::D_SMOOTH_CAM_HELP,
 			[&] { return on_off(cfg.smooth_cam); },
 			[&](int) { cfg.smooth_cam = !cfg.smooth_cam; cfg_dirty = true; m.set_smooth_cam(cfg.smooth_cam); } });
@@ -3458,7 +3458,7 @@ int main(int argc, char **argv)
 		heading(tr::C_H_FIGHT);
 		p.items.push_back({ tr::C_FIGHT_SWITCHES, listed({ tr::C_INFINITE, tr::C_ONE_HIT, tr::C_NO_TIME, tr::C_RING }),
 			[&] { return on_off(cfg.infinite_energy || cfg.one_hit_ko || cfg.no_time_limit || cfg.ring_cheat); },
-			{}, [&] { menu.push(fight_page()); } });
+			{}, [&] { menu.push(fight_page()); } }); p.items.back().opens = true;
 		heading(tr::C_H_LOOKS);
 		p.items.push_back({ tr::C_KAGE_MASK, tr::C_KAGE_MASK_HELP,
 			[&] { return std::string(cfg.kage_unmasked ? tr::C_MASK_OFF : tr::C_MASK_ARCADE); },
@@ -3824,9 +3824,9 @@ int main(int argc, char **argv)
 	auto controls_page = [&] {
 		menu_page pg{ tr::P_CONTROLS, "", {} };
 		pg.items.push_back({ tr::P_PLAYER_1, tr::CTL_P1_HELP, [&] { return pad_name(0); }, {},
-							 [&] { menu.push(player_page(0)); } });
+							 [&] { menu.push(player_page(0)); } }); pg.items.back().opens = true;
 		pg.items.push_back({ tr::P_PLAYER_2, tr::CTL_P2_HELP, [&] { return pad_name(1); }, {},
-							 [&] { menu.push(player_page(1)); } });
+							 [&] { menu.push(player_page(1)); } }); pg.items.back().opens = true;
 		pg.items.push_back({ tr::CTL_SWAP, tr::CTL_SWAP_HELP, {}, {},
 							 [&] {
 								 auto choice = [&](int p) { return pads[p] ? guid_of(SDL_GetGamepadID(pads[p])) : std::string("none"); };
@@ -4333,6 +4333,8 @@ int main(int argc, char **argv)
 				menu.toast(tr::fill(tr::PR_RECORDING, { { "n", std::to_string(prac.rec_into + 1) } }), 3);
 			} });
 			p.items.push_back({ tr::PR_RESET, tr::PR_RESET_HELP, {}, {}, [&] { prac.reset = true; menu.close(); } });
+			// (the select again without ending Practice, to change who you play: foops' ask. It was only reached by changing a Fighters row)
+			p.items.push_back({ tr::PR_CHANGE, tr::PR_CHANGE_HELP, {}, {}, [&] { prac.redo = true; menu.close(); } });
 		}
 		p.items.push_back({ tr::PR_COUNTER_HIT, tr::PR_COUNTER_HIT_HELP,
 			[&] { return on_off(cfg.practice_counter_hit); },
@@ -4342,7 +4344,7 @@ int main(int argc, char **argv)
 			{}, [&] {
 				for (auto &st : prac_seed) st->pending = false;   // (a Seed left with none typed plays as Random: shown as Random again)
 				menu.push(prac_fighters_page());
-			} });
+			} }); p.items.back().opens = true;
 		p.items.push_back({ tr::PR_STAGE, tr::PR_STAGE_HELP,
 			[&] { return cfg.practice_stage ? tr::fill(tr::PR_STAGE_OF, { { "name", practice::FIGHTER_NAME[cfg.practice_stage - 1] } }) : std::string(tr::C_RANDOM); },   // (practice_stage: 0 the game's pick, else its owner's column + 1)
 			[&](int d) { cfg.practice_stage = wrap(cfg.practice_stage + d, vf1net::STAGES + 1); cfg_dirty = true; if (prac.phase != practice_state::OFF) prac.redo = true; } });
@@ -4832,11 +4834,17 @@ int main(int argc, char **argv)
 				// floor (its height +0x50 under 0.3: 1 standing, about 0.1 lying): a combo's over there, a hit on the fighter
 				// down or rising a new one; launched, in the air, a juggle's hits go on counting)
 				float y; memcpy(&y, rec_at(p, 0x50), 4);
-				const bool down = (w & 0x0c010000) || ((w & 0x8000) && y < 0.3f);
+				// (on the floor isn't the end of it, as VF2's: a hit on the fighter lying or not yet up (a pounce lands some
+				// 14 frames into its getting up, 0x00010000) is the combo's; it ends once it stands)
+				(void)y;
+				const bool down = false;
 				// (a standing hit's stun runs low bits 1, 5, then 4: in 4 it can act already (the Guard dummy, hit by a low
 				// kick, guards 2 frames into it), so a hit there's a new combo, not one it couldn't have stopped)
 				const bool recovering = (w & 0x0c01c00f) == 4;
-				const bool free_now = (stun_of(p) == 0 && !(w & 0x800)) || (w & 0x400f) == 0x4002 || down || recovering;
+				// (Counter hit's own 0x2000 on the dummy isn't an attack of its: its stun as the low bits say, or a pounce on
+				// it as it gets up, the bit now set there too, started a new combo)
+				const int stun = p == 1 && prac.ch_set ? int(w & 0x0f) : stun_of(p);
+				const bool free_now = (stun == 0 && !(w & 0x800)) || (w & 0x400f) == 0x4002 || down || recovering;
 				const bool guard_now = (w & 0x400f) == 0x4004;   // (Hitboxes: a strike guarded, newly)
 				if (guard_now && !hb_fades.was_guard[p]) hb_fades.landed[p] = hb_fades.landed_guard[p] = true;
 				hb_fades.was_guard[p] = guard_now;
@@ -4890,8 +4898,12 @@ int main(int argc, char **argv)
 		if (cfg.practice_counter_hit && fight && recs) {
 			uint8_t &w1 = *rec_at(1, -0x36 + 1);
 			const uint32_t d = word(1);
+			if (static uint32_t was = ~0u; getenv("VF1_TEST_PRACTICE_LOG") && d != was) { was = d; fprintf(stderr, "practice: frame %llu the dummy's word %08x (player 1's %08x)\n", (unsigned long long)prac.frame, d, word(0)); }
 			const bool own = (d & 0x2000) && !prac.ch_set;   // (the dummy's own attack out: left alone)
-			const bool reeling = d & 0x0c018000;   // (being hit, thrown or knocked down: the game's own word)
+			// (being hit, thrown or knocked down, or lying: the game's own word. Getting up (0x00010000 with them, some 60
+			// frames: logged 04010021, 0c010021, 08010024) isn't: a hit as it rises is a counter hit too, as the note
+			// above meant; with the bits all taken as reeling it was a plain hit till it stood)
+			const bool reeling = (d & 0x8000) || ((d & 0x0c000000) && !(d & 0x00010000));
 			if ((word(0) & 0x2000) && !own && !reeling) { w1 |= 0x20; prac.ch_set = true; }
 			else if (prac.ch_set) { if ((d & 0x0f) != 3) w1 = uint8_t(w1 & ~0x20); prac.ch_set = false; }
 		} else if (prac.ch_set && recs) {   // (the setting turned off, or the fight left, with the bit ours: taken off)
@@ -4904,7 +4916,7 @@ int main(int argc, char **argv)
 		for (int p = 0; p < 2; p++) {
 			int e, full;
 			if (!energy(p, e, full)) continue;
-			if (e < full && (e * 3 < full || !prac.dmg[p].shown(prac.frame))) { const int16_t f = int16_t(full); memcpy(rec_at(p, -0x2e), &f, 2); e = full; }
+			if (e < full && (e * 3 < full || (!prac.dmg[p].shown(prac.frame) && prac.dmg[p].free_for >= 2))) { const int16_t f = int16_t(full); memcpy(rec_at(p, -0x2e), &f, 2); e = full; }   // (not in a combo: a pounce comes over 2.5 s after the knockdown)
 			prac.dmg[p].refilled(e);
 		}
 		if (!(cfg.practice_hitboxes && fight && recs && !online_busy())) hit_set_n = 0;
