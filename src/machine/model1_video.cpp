@@ -2915,7 +2915,12 @@ bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, dou
 		// one over its in-betweens)
 		if (snap) { s.snap_sum[0] += turn; s.snap_sum[1] += std::fabs(step[4]) * 180 / M_PI; s.snap_sum[2] += move; s.snap_sum[3] += dd; }
 		const double *sum = s.snap_sum;
-		const bool far = snap ? sum[0] > m_sc_far || sum[1] > 8 || sum[2] > 0.25 || sum[3] > 0.25 : turn > m_sc_far || dd > 0.25 || move > 0.25;
+		// (the attract (scene 3): its intro cuts between shots of pairs of fighters, some only 40 or 80 degrees apart at the same
+		// distance (Kage and Sarah's to Jeffry and Jacky's): eased, the camera swung across the cut. Its demo fight's own
+		// snaps turn under 20 and hardly move)
+		const bool attract = m_ram_b.size() > 0x1138 && m_ram_b[0x1138] == 3;
+		const double most_turn = attract ? 20 : m_sc_far, most_move = attract ? 0.03 : 0.25;
+		const bool far = snap ? sum[0] > most_turn || sum[1] > 8 || sum[2] > most_move || sum[3] > most_move : turn > m_sc_far || dd > 0.25 || move > 0.25;
 		// (a snap, a cut, or just faster than its pace: the game's sky may be behind it a picture or two)
 		s.snap_now = snap || far || (rt > m_sc_turn && rt > 3 * std::max(s.rate_turn, 0.0) + 0.4);
 		if (s.snap_now || rt > 0.25) s.snap_last = now;   // (the sky learnt only from a camera at rest or crawling: smooth_cam_sky)
