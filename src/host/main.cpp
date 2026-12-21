@@ -1128,6 +1128,21 @@ std::string find_assets()
 
 } // namespace
 
+// log.txt kept from the last three runs, as log.1.txt (the newest) to log.3.txt, so a report's log survives the game being
+// opened again (VF4 Recomp's). A log another copy still has open stays as it is.
+static void keep_logs(const std::string &folder)
+{
+	std::error_code ec;
+	const std::filesystem::path d(folder);
+	if (!std::filesystem::exists(d / "log.txt", ec)) return;
+	for (int i = 3; i >= 1; i--) {
+		const std::filesystem::path from = d / (i == 1 ? std::string("log.txt") : "log." + std::to_string(i - 1) + ".txt"), to = d / ("log." + std::to_string(i) + ".txt");
+		if (!std::filesystem::exists(from, ec)) continue;
+		std::filesystem::remove(to, ec);
+		std::filesystem::rename(from, to, ec);
+	}
+}
+
 // settings.ini's log line, read before the settings are (the log's opened first): false for log = 0
 static bool log_wanted(const std::string &path)
 {
@@ -1246,6 +1261,7 @@ int main(int argc, char **argv)
 				if (!freopen(NULL_DEVICE, "w", stderr)) {}
 			} else if (!isatty(fileno(stderr))) {
 				std::filesystem::create_directories(dir, ec);
+				keep_logs(dir);
 				if (!freopen((dir + "/log.txt").c_str(), "w", stderr)) {}
 				setvbuf(stderr, nullptr, _IONBF, 0);
 			}
