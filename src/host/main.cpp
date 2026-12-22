@@ -1,5 +1,6 @@
 // Desktop host: SDL3 window, keyboard and gamepads, frame pacing at the Model 1's 57.52 Hz,
 // and the battery-backed RAM and EEPROM saved next to the regions.
+#include "log_thread.h"
 #include "pad_seats.h"
 #include "version.h"      // VF_VERSION, VF_DATE (made by the Makefile from git)
 #include "update_check.h"
@@ -1265,6 +1266,7 @@ int main(int argc, char **argv)
 				keep_logs(dir);
 				if (!freopen((dir + "/log.txt").c_str(), "w", stderr)) {}
 				setvbuf(stderr, nullptr, _IONBF, 0);
+				log_thread::start();
 			}
 			// the log's first line: which build (as the menu's footer), and where it runs
 			fprintf(stderr, "Virtua Fighter Recomp %s%s%s%s (%s, online %s) on %s, %d logical processors, %d MB of memory\n", VF_VERSION, *BUILD_MARK ? " (" : "", BUILD_MARK, *BUILD_MARK ? ")" : "", *VF_DATE ? VF_DATE : "no date",
