@@ -1098,7 +1098,7 @@ T(PR_ROLLED_NONE, "Rolled at the select")   // (that row before a fight: none ro
 T(PR_FIGHTERS, "Fighters")   // (Practice > Fighters: a page of its own, yours and the dummy's; its value both, "Random / Wolf")
 T(PR_FIGHTERS_HELP, "Your fighter and the dummy's. Either can be a mixed fighter, Random or a seed's, the same as online.")
 T(PR_STAGE, "Stage")
-T(PR_STAGE_HELP, "The fight's stage. Random: the game's own pick.")
+T(PR_STAGE_HELP, "The fight's stage. Random: a new one each time.")
 T(PR_STAGE_N, "Stage {n}")
 T(PR_STAGE_OF, "{name}'s stage")
 T(PR_INPUTS, "Input display")

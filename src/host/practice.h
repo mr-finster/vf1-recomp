@@ -3,6 +3,7 @@
 // fight (Cheats > Fight switches, the select); this is what practice adds: the dummy's inputs, the damage read off the
 // energies before they're refilled, and the inputs' history. No board here: the host feeds it each frame.
 #pragma once
+#include <random>
 #include <cstdio>
 #include <cstdint>
 #include <deque>
@@ -136,11 +137,23 @@ struct DummyInput {
 	}
 };
 
+// Practice's Random stage: 1 to n, never the last one's again (the game's own first stage came every time: its counter
+// starts over with each Start)
+inline int random_stage(int n)
+{
+	static int last = 0;
+	static std::mt19937 rng{ std::random_device{}() };
+	int s = std::uniform_int_distribution<int>(1, last ? n - 1 : n)(rng);
+	if (last && s >= last) s++;
+	return last = s;
+}
+
 // Each hit's damage and a combo's total, read off a fighter's energy each frame before it's refilled. Hits on one
 // fighter less than COMBO_GAP frames apart are one combo. Kept too: the damage taken since practice started, and the
 // best combo's
 struct Damage {
 	static constexpr int COMBO_GAP = 24, SHOW = 150;   // (frames: a combo's hits with the state not known, 0.4 s apart at most; shown 2.5 s after the last)
+	static constexpr int REFILL_WAIT = 60;   // (frames able to act before a bar under two thirds is put back, about a second)
 	int last = -1;              // (the energy last frame; -1 not known yet)
 	int hit = 0, hits = 0, total = 0, all = 0, best = 0;
 	uint64_t at = 0;            // (the frame of the last hit)
@@ -166,6 +179,13 @@ struct Damage {
 		last = energy;
 	}
 	void refilled(int energy) { last = energy; }   // (Infinite energy put it back: not a hit)
+	// What the energy's to be this frame, of `full` (the note at its use)
+	int bar(int e, int full, uint64_t now) const
+	{
+		const int low = (full * 2 + 4) / 5;
+		if (any && free_for < 2) return e < low ? low : e;
+		return e <= low || (e * 3 < full * 2 && free_for >= REFILL_WAIT) || !shown(now) ? full : e;
+	}
 	void reset() { *this = Damage(); }
 	bool shown(uint64_t now) const { return any && now - at <= uint64_t(SHOW); }
 	std::string text() const

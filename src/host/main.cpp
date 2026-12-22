@@ -4159,6 +4159,7 @@ int main(int argc, char **argv)
 		practice::InputLog log[2];
 		uint64_t frame = 0, phase_at = 0;
 		bool picked = false;
+		int stage = 0;                // (this fight's, as cfg.practice_stage's: Random's drawn as the select comes; 0 the game's own)
 		std::vector<uint8_t> start_state, start_stack;   // (the board as the round began, and the native code's stack: a ring out goes back to it)
 		uint64_t out_at = 0;          // (the frame the round ended, a ring out; 0 none)
 		bool ch_set = false;          // (Counter hit: the dummy's bit set by us last frame)
@@ -4740,6 +4741,7 @@ int main(int argc, char **argv)
 			fprintf(stderr, "practice: the fight's on at game frame %lld (the ring's half width %.2f, stage %d)\n", (long long)game_run, prac.ring_own, int(wr[0x1161]));
 		} else if (scene == 7 && prac.phase == practice_state::STARTING) {
 			prac.phase = practice_state::SELECT; prac.phase_at = prac.frame; prac.picked = false;
+			prac.stage = cfg.practice_stage ? cfg.practice_stage : getenv("VF_SCRIPT") ? 0 : practice::random_stage(vf1net::STAGES);
 		}
 		if (prac.phase == practice_state::STARTING && scene != 6 && scene < 7 && m.past_boot() && since % 40 < 4) {   // (player 1 in: a coin in Arcade mode, Start)
 			if (!g_pc_mode && since % 80 < 4) press(0, IN0_COIN1);
@@ -4747,9 +4749,9 @@ int main(int argc, char **argv)
 		}
 		// (and the stage loaded (501161) set to it too, as the game steps: an Akira mirror's step goes past Pai's, from 3 to
 		// 5, Wolf's (the game's own way, every other pair to 4), so Pai's stage asked for was Wolf's)
-		if (prac.phase == practice_state::SELECT && cfg.practice_stage && (scene == 7 || scene == 8)) {   // (the stage asked for, as the fight's loaded)
-			wr[vf1net::NEXT_STAGE] = uint8_t((practice::STAGE_OF[cfg.practice_stage - 1] + 7) & 7);   // (the game steps it on: the one before)
-			wr[0x1161] = uint8_t(practice::STAGE_OF[cfg.practice_stage - 1]);
+		if (prac.phase == practice_state::SELECT && prac.stage && (scene == 7 || scene == 8)) {   // (the stage asked for, as the fight's loaded)
+			wr[vf1net::NEXT_STAGE] = uint8_t((practice::STAGE_OF[prac.stage - 1] + 7) & 7);   // (the game steps it on: the one before)
+			wr[0x1161] = uint8_t(practice::STAGE_OF[prac.stage - 1]);
 		}
 		if (prac.phase == practice_state::SELECT && scene == 7 && nv.size() > 0x7600) {   // (player 2 in, steered to the dummy's fighter)
 			if (!(nv[0x7503] & 0x08)) {
@@ -4937,12 +4939,15 @@ int main(int argc, char **argv)
 			if ((word(1) & 0x0f) != 3) w1 = uint8_t(w1 & ~0x20);
 			prac.ch_set = false;
 		}
-		// (the energy bars show the damage: a fighter's refilled once not hit for SHOW frames, or at once when low, under
-		// a third, so no hit or combo ever knocks them out)
+		// (the energy bars show the damage: nothing put back while a combo's on (the fighter in it till it can act again,
+		// however long: a high pounce lands over 2.5 s after the throw before it). The bar held at two fifths instead when a hit
+		// takes it lower, more than any one hit of a combo, so none ever knocks them out. It was put back full there, in the
+		// middle: at the hit that took it under a third (foops' report). The combo over: full at once from under two fifths,
+		// from under two thirds once it's been able to act REFILL_WAIT frames, else SHOW after the last hit)
 		for (int p = 0; p < 2; p++) {
 			int e, full;
 			if (!energy(p, e, full)) continue;
-			if (e < full && (e * 3 < full || (!prac.dmg[p].shown(prac.frame) && prac.dmg[p].free_for >= 2))) { const int16_t f = int16_t(full); memcpy(rec_at(p, -0x2e), &f, 2); e = full; }   // (not in a combo: a pounce comes over 2.5 s after the knockdown)
+			if (const int to = prac.dmg[p].bar(e, full, prac.frame); to != e) { const int16_t v = int16_t(to); memcpy(rec_at(p, -0x2e), &v, 2); e = to; }
 			prac.dmg[p].refilled(e);
 		}
 		if (!(cfg.practice_hitboxes && fight && recs && !online_busy())) hit_set_n = 0;
