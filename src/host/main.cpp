@@ -1,5 +1,6 @@
 // Desktop host: SDL3 window, keyboard and gamepads, frame pacing at the Model 1's 57.52 Hz,
 // and the battery-backed RAM and EEPROM saved next to the regions.
+#include "pad_seats.h"
 #include "version.h"      // VF_VERSION, VF_DATE (made by the Makefile from git)
 #include "update_check.h"
 #include "regions.h"
@@ -2414,34 +2415,43 @@ int main(int argc, char **argv)
 	};
 	// each player's pad: the one chosen (by its GUID) if it is there, else the next free one
 	// ("auto"), or none
-	auto open_pads = [&] {
-		for (auto &pd : pads) if (pd) { SDL_CloseGamepad(pd); pd = nullptr; }
+	pad_seats seats;                     // (who holds which: pad_seats.h)
+	bool pads_looked = false;
+	auto seat_pressed = [&](const SDL_Event &e) {   // (a pad being played on is never taken for another player; a stick from where read_inputs has it moving)
+		if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) seats.pressed(e.gbutton.which);
+		else if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && std::abs(int(e.gaxis.value)) > 12000) seats.pressed(e.gaxis.which);
+	};
+	auto open_pads = [&](bool afresh = true) {   // (afresh: the player's choice in the menu, all dealt out and opened again; else pads came or went: only those)
+		if (afresh) {
+			for (auto &pd : pads) if (pd) { SDL_CloseGamepad(pd); pd = nullptr; }
+			seats.forget();
+		}
+		const uint64_t t0 = SDL_GetTicksNS();
 		give_unknown_sticks();   // (a joystick that came without its own event)
 		int n = 0;
 		SDL_JoystickID *ids = SDL_GetGamepads(&n);
-		std::vector<bool> used(n, false);
-		// first the pads chosen by name, then "auto" players take the free ones in order, then a
-		// player whose chosen pad isn't there (or shows up differently: a pad in another mode
-		// has another GUID) takes the next free one too. The free ones: the pads SDL knows first, then the joysticks
-		// given a stick's layout here (one that isn't a pad at all, as a keyboard's lights can be, doesn't take
-		// player 1 from a real pad)
-		for (int pass = 0; pass < 3; pass++)
-			for (int p = 0; p < 2; p++) {
-				const std::string &c = cfg.ctl[p].pad_choice;
-				if (pads[p] || c == "none") continue;
-				const bool chosen = c != "auto";
-				if ((pass == 0 && !chosen) || (pass == 1 && chosen)) continue;
-				for (int stick = 0; stick < (pass == 0 ? 1 : 2) && !pads[p]; stick++)
-					for (int i = 0; i < n && !pads[p]; i++)
-						if (!used[i] && (pass == 0 ? guid_of(ids[i]) == c : g_stick_guids.count(guid_of(ids[i])) == size_t(stick))) {
-							pads[p] = SDL_OpenGamepad(ids[i]);
-							used[i] = true;
-						}
-			}
+		std::vector<pad_seats::seen> there;
+		for (int i = 0; i < n; i++) there.push_back({ ids[i], guid_of(ids[i]), g_stick_guids.count(guid_of(ids[i])) != 0 });
 		SDL_free(ids);
-		if (pads_swapped && pads[0] && pads[1]) std::swap(pads[0], pads[1]);
+		const uint32_t was[2] = { seats.held[0], seats.held[1] };
+		const std::string choice[2] = { cfg.ctl[0].pad_choice, cfg.ctl[1].pad_choice };
+		seats.deal(there, choice);
+		if (afresh && pads_swapped && seats.held[0] && seats.held[1]) seats.swap();
+		SDL_Gamepad *const old[2] = { pads[0], pads[1] };
+		for (int p = 0; p < 2; p++) {   // (one still held is kept open, whoever's it is now: closing and opening it lets its buttons go)
+			pads[p] = nullptr;
+			for (int q = 0; q < 2; q++) if (old[q] && seats.held[p] && was[q] == seats.held[p]) pads[p] = old[q];
+			if (!pads[p] && seats.held[p] && !(pads[p] = SDL_OpenGamepad(seats.held[p]))) {
+				fprintf(stderr, "player %d's pad: couldn't be opened: %s\n", p + 1, SDL_GetError());
+				seats.held[p] = 0;   // (tried again as the next one comes or goes)
+			}
+		}
+		for (int q = 0; q < 2; q++) if (old[q] && old[q] != pads[0] && old[q] != pads[1]) SDL_CloseGamepad(old[q]);
 		for (int p = 0; p < 2; p++)
-			if (pads[p]) fprintf(stderr, "player %d: %s\n", p + 1, SDL_GetGamepadName(pads[p]));
+			if (pads[p] && pads[p] != old[p]) fprintf(stderr, "player %d: %s\n", p + 1, SDL_GetGamepadName(pads[p]));
+			else if (!pads[p] && old[p]) fprintf(stderr, "player %d: no pad now\n", p + 1);
+		if (const double ms = double(SDL_GetTicksNS() - t0) / 1e6; pads_looked && ms > 15) fprintf(stderr, "pads: %.0f ms to open what came\n", ms);
+		pads_looked = true;
 		if (!pads[0] && !pads[1]) {   // (said, for a log from a player whose pad does nothing)
 			int nj = 0;
 			SDL_free(SDL_GetJoysticks(&nj));
@@ -3849,7 +3859,7 @@ int main(int argc, char **argv)
 								 std::string a = choice(0), b = choice(1);
 								 if (a == b) {          // alike (same model, Steam Input): swap who holds which
 									 pads_swapped = !pads_swapped;
-									 std::swap(pads[0], pads[1]);
+									 std::swap(pads[0], pads[1]); seats.swap();
 									 return;
 								 }
 								 cfg.ctl[0].pad_choice = b;
@@ -5962,6 +5972,7 @@ int main(int argc, char **argv)
 				if (e.type == SDL_EVENT_MOUSE_MOTION && SDL_GetWindowRelativeMouseMode(win)) { fc_mouse_x += e.motion.xrel; fc_mouse_y += e.motion.yrel; }
 				else if (e.type == SDL_EVENT_MOUSE_WHEEL) fc_speed = std::clamp(fc_speed * std::pow(1.25, double(e.wheel.y)), FC_SPEED / 16, FC_SPEED * 16);
 			}
+			seat_pressed(e);
 			if (e.type == SDL_EVENT_JOYSTICK_ADDED) give_unknown_sticks();   // (a gamepad's added event follows for one given a layout)
 			else if (e.type == SDL_EVENT_RENDER_TARGETS_RESET || e.type == SDL_EVENT_RENDER_DEVICE_RESET) {
 				// Direct3D lost what render targets held (a device reset: every texture). The GPU's
@@ -5991,7 +6002,7 @@ int main(int argc, char **argv)
 					     || (e.key.scancode == SDL_SCANCODE_F && !(e.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) && !menu.typing())))
 				set_fullscreen(!is_fullscreen());
 			else if (menu.handle_event(e)) continue;
-			else if (e.type == SDL_EVENT_GAMEPAD_ADDED || e.type == SDL_EVENT_GAMEPAD_REMOVED) open_pads();
+			else if (e.type == SDL_EVENT_GAMEPAD_ADDED || e.type == SDL_EVENT_GAMEPAD_REMOVED) { open_pads(false); menu.refresh(); }
 			else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED && ASPECTS[aspect_i] <= 0) {
 				float before = m.aspect();
 				apply_aspect();
