@@ -1384,6 +1384,14 @@ int main(int argc, char **argv)
 	const std::string nv_path = dir + "/nvram.sav",
 		ee_path = dir + (m.real_ioboard() ? "/eeprom_93c46.sav" : "/eeprom.sav");
 	load_blob(nv_path, m.nvram().data(), m.nvram().size());
+	// The last fight's recording (40d000-40dfff: a header, then each frame's two bytes of inputs), which the attract plays
+	// again. v1.10.1 and before left Practice's there; one with its Unlimited ring (the half width, 40d018: 1000, which
+	// nothing else sets) played on a blank floor to the horizon: dropped, the game's own demo in its place
+	constexpr size_t FIGHT_REC = 0xd000, FIGHT_REC_SIZE = 0x1000, FIGHT_REC_RING = 0xd018;
+	if (float half = 0; memcpy(&half, &m.nvram()[FIGHT_REC_RING], 4), half == 1000.0f) {
+		std::fill_n(m.nvram().begin() + FIGHT_REC, FIGHT_REC_SIZE, uint8_t(0xff));
+		fprintf(stderr, "practice: an earlier version's recording of it dropped from the attract\n");
+	}
 	load_blob(ee_path, m.eeprom(), model1::EEPROM_SIZE);
 	// the ranking's names for random fighters and secret characters (model1::ranking_frame), beside the backup
 	const std::string rank_path = dir + "/ranking_names.txt";
@@ -2569,6 +2577,15 @@ int main(int argc, char **argv)
 	bool practice_on = false;   // (Practice: its clock held, the game's own code patched as No time limit's, at its restarts)
 	std::function<void()> practice_restarted;   // (Practice ended by a restart: set with practice_state below)
 	bool practice_starting = false;             // (Practice's own Start's restart: not one that ends it)
+	// (Practice isn't a real fight: the game records it all the same, for its attract (FIGHT_REC). So the recording as it
+	// was when Practice began is kept, put back as it ends however it does, and it's what's saved meanwhile (foops'
+	// report, 23 Dec))
+	std::vector<uint8_t> rec_before_practice;
+	auto keep_fight_rec = [&] {   // (as Practice starts; a restart into Practice keeps the first)
+		if (rec_before_practice.empty()) rec_before_practice.assign(m.nvram().begin() + FIGHT_REC, m.nvram().begin() + FIGHT_REC + FIGHT_REC_SIZE);
+	};
+	auto put_fight_rec = [&](std::vector<uint8_t> &nv) { if (!rec_before_practice.empty()) std::copy(rec_before_practice.begin(), rec_before_practice.end(), nv.begin() + FIGHT_REC); };
+	auto fight_rec_back = [&] { put_fight_rec(m.nvram()); rec_before_practice.clear(); };
 	auto reset_game = [&](bool keep_coins = true) {
 		// (never on a match's board: the host's backup booted, the same on both sides; end_match gives this player's
 		// back first)
@@ -2605,6 +2622,7 @@ int main(int argc, char **argv)
 		SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
 		SDL_RenderClear(ren);
 		SDL_RenderPresent(ren);
+		if (!practice_starting) fight_rec_back();   // (Practice over: its fight not the attract's)
 		boot();
 		if (const bool coins = settle_coins(), language = settle_language(); coins || language) boot();   // (the service menu may have set coins)
 		make_texture();
@@ -4185,6 +4203,7 @@ int main(int argc, char **argv)
 	auto practice_begin = [&](const practice::DummyInput *kept) {   // (kept: the recordings to keep, a restart in practice)
 		practice_on = true;
 		practice_starting = true;
+		keep_fight_rec();
 		reset_game();   // (closes the menu)
 		practice_starting = false;
 		prac = practice_state();
@@ -4228,6 +4247,7 @@ int main(int argc, char **argv)
 		m.set_practice_hud(false);
 		m.set_test_chamber(false);
 		m.set_track_side(false);
+		fight_rec_back();
 		practice_fighters = false;   // (the match's board sets its own fighters; this player's come back with end_match's restart)
 		fprintf(stderr, "practice: off (an online match)\n");
 	};
@@ -6829,7 +6849,9 @@ int main(int argc, char **argv)
 				next_check = SDL_GetTicksNS() + 60000000000ull;
 				const uint64_t h = backup_hash();
 				if (h != saved_hash) {
-					saver.put(nv_path, m.nvram().data(), m.nvram().size());
+					std::vector<uint8_t> nv = m.nvram();
+					put_fight_rec(nv);   // (in Practice: the last real fight's)
+					saver.put(nv_path, nv.data(), nv.size());
 					saver.put(ee_path, m.eeprom(), model1::EEPROM_SIZE);
 					saved_hash = h;
 					save_rank_names(false);
@@ -6883,6 +6905,7 @@ int main(int argc, char **argv)
 	if (quit_after >= 0 && !getenv("VF_SAVE")) { SDL_Quit(); return 0; }   // test runs leave the saves and settings alone (VF_SAVE: they save, as a player's)
 	keep_arcade_coins();
 	saver.finish();   // (an autosave still being written, done before the last save: the same files)
+	fight_rec_back();   // (quit from Practice)
 	save_blob(nv_path, m.nvram().data(), m.nvram().size());
 	save_blob(ee_path, m.eeprom(), model1::EEPROM_SIZE);
 	save_rank_names(true);
