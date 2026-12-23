@@ -127,6 +127,12 @@ void model1::record_frame()
 			if (m_random_fighter && pose_ease) pose_transition(m_logic[0], m_logic[1]);
 		}
 	}
+	// (a replay's start: the round's step, 50127b, goes to 12 as it's made ready, about 2 frames before its first list, then 13)
+	if (m_ram_b.size() > 0x127b) {
+		const int step = m_ram_b[0x127b];
+		if (step == 12 && m_round_step != 12) m_replay_frame = int(m_frame);
+		m_round_step = step;
+	}
 	// the sky's scroll, every frame, with the fractions the game dropped: the smooth sky goes by these
 	const uint16_t h = m_tiles.tile_r(0x5002), v = m_tiles.tile_r(0x5006);
 	sky_sample &sm = m_sky_hist[m_frame % SKY_HIST];
@@ -145,6 +151,8 @@ void model1::record_frame()
 	if (objects == 0) {
 		// nothing in 3D (a curtain, a 2D screen): the next scene starts afresh, not blended from this
 		m_logic[0] = m_logic[1] = m_logic_prev = logic_frame{};
+		m_sc.sky_known = false;   // (nor is its sky's place by the camera's heading: each round has its own. The last round's kept, the
+		                          // backdrop was 512 pixels off through the next one's intro, and jumped into place as the camera stopped)
 		// (when the host puts pictures together on the GPU: drawn in parts, so the 2D screens and
 		// curtains don't cost a whole picture drawn at the render scale and uploaded every frame)
 		if (m_parts_mode) render_parts(double(m_frame), m_own_parts, false);
@@ -180,6 +188,9 @@ void model1::smooth_cut()
 	m_logic_prev = logic_frame{};
 }
 
+// A held new scene shown now: its sky drawn where it lands, as after a cut (it was the old view's for two pictures)
+void model1::smooth_scene() { if (!m_logic[1].list.empty()) m_cut_frame = m_logic[1].frame; }
+
 // The picture for a moment `now`, in frames (the newest frame's number plus how far into it).
 bool model1::render_smooth(double now, bool shown)
 {
@@ -210,6 +221,7 @@ bool model1::render_smooth(double now, bool shown)
 	if (!m_redrawing) m_last_alpha = m_alpha;
 	m_replaying = true;
 	m_smooth_stats[0] = m_smooth_stats[1] = m_smooth_stats[2] = 0;
+	bool sky_set = false;
 	blend_slots(a, b, alpha);   // (Smooth motion off too: its cuts' history kept)
 	if (m_arcade_frames) {
 		// Smooth motion off: a list as the game made it, never blended: the older till the newer's own
@@ -266,7 +278,15 @@ bool model1::render_smooth(double now, bool shown)
 		m_sky_settling_now = false;
 		if (!m_replay_older && m_cut_frame >= 0 && int(m_frame) - 1 <= m_cut_frame + 4) {
 			const sky_sample &cur = m_sky_hist[(m_frame - 1) % SKY_HIST];
-			m_sky_settling_now = cur.frame == int(m_frame) - 1 && (cur.lands_h != cur.h || cur.lands_v != cur.v) && sky_reaches(cur);
+			m_sky_settling_now = cur.frame == int(m_frame) - 1 && (cur.lands_h != cur.h || cur.lands_v != cur.v);
+			// (too far to move what's drawn: the scroll itself set to where the game puts it a frame or two later,
+			// for this picture only. A K.O.'s close-up and each round's first view came up with the old view's sky,
+			// or halfway to the new one's, then jumped)
+			if (m_sky_settling_now && !sky_reaches(cur)) {
+				if (m_sky_read_h && m_sky_read_v) sky_set = true;
+				else m_sky_settling_now = false;
+				if (static const bool ls = getenv("VF_LOG_SCENE") != nullptr; ls && !m_redrawing) fprintf(stderr, "scene: sky %d,%d lands %d,%d at %.2f%s\n", cur.h & 0x1ff, cur.v & 0x3ff, cur.lands_h, cur.lands_v, now, sky_set ? "" : " (left)");
+			}
 		}
 		if (!m_redrawing) {
 			// testing: where the 3D is in this picture, on average (the trace's check that each picture
@@ -286,7 +306,21 @@ bool model1::render_smooth(double now, bool shown)
 	}
 	const auto render_done = m_render_done;     // emulation state: drawing again mustn't touch it
 	const int quads = m_last_quads;
+	uint16_t &reg_h = m_tiles.tile_ram[0x5002], &reg_v = m_tiles.tile_ram[0x5006];
+	const uint16_t game_h = reg_h, game_v = reg_v;
+	if (sky_set) {
+		const sky_sample &cur = m_sky_hist[(m_frame - 1) % SKY_HIST];
+		reg_h = uint16_t((game_h & ~0x1ff) | (cur.lands_h & 0x1ff));
+		reg_v = uint16_t((game_v & ~0x3ff) | (cur.lands_v & 0x3ff));
+	}
+	// (a layer is drawn once a game frame: one drawn in this frame by the game's own scroll isn't this picture's, nor this
+	// one the frame's later pictures')
+	auto layers_again = [&] { for (layer_cache &c : m_layer_cache) c.frame = ~uint64_t(0); m_l4_frame = ~uint64_t(0); };
+	if (sky_set) layers_again();
 	screen_update(m_bitmap, m_bitmap.cliprect());
+	reg_h = game_h;   // (emulation state: put back)
+	reg_v = game_v;
+	if (sky_set) layers_again();
 	m_render_done = render_done;
 	m_last_quads = quads;
 	m_replaying = false;
@@ -683,6 +717,13 @@ void model1::blend_slots(const logic_frame &a, const logic_frame &b, double alph
 		for (size_t i = 0; i < b.slots.size(); i++) cut_jumps += m_blend_ok[i] && m_cam_res[i] > 0.3f;
 	}
 	m_blend_cut = cut_jumps * 2 > paired || missing * 8 > paired || m_camera_cut;
+	// (a replay's start from about where the camera already was: the fighters put elsewhere at once under a camera that
+	// hardly moves, no cut by its move: the loser grew back up from the floor over four pictures. The game has just made a
+	// replay ready and nearly every part jumped: a cut)
+	if (!m_blend_cut && m_replay_frame >= 0 && b.frame >= m_replay_frame - 1 && b.frame <= m_replay_frame + 8 && jumps * 4 > paired * 3) {
+		m_blend_cut = true;
+		if (static const bool ls = getenv("VF_LOG_SCENE") != nullptr; ls && !m_redrawing) fprintf(stderr, "scene: a replay's start, a cut, list %d (%d of %d jumped)\n", b.frame, jumps, paired);
+	}
 	// Carried on past the newer list (blend_slots(older, newer, 1 to 1.5) at a cut, half a game frame
 	// on at most): each part's own blend carried on grew the fast-turning ones (a kicking leg up to
 	// twice its length) and moved each by itself, apart from the next (made rigid, a hand came off

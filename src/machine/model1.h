@@ -520,6 +520,7 @@ public:
 	bool smooth() const { return m_smooth; }
 	bool render_smooth(double now, bool shown = true);   // false: nothing new drawn (the picture before a cut stays)
 	void smooth_cut();
+	void smooth_scene();
 	// frame() holds a picture that wasn't shown (a held scene change, or a picture put together by
 	// the GPU): redraw() puts back the one that was, before a still (paused, the menu) shows frame().
 	bool frame_unshown() const { return m_unshown; }
@@ -969,6 +970,7 @@ private:
 	sky_art *m_sky_now = nullptr, *m_sky_last = nullptr;
 	bool m_sky_smooth = false;
 	bool m_blend_cut = false, m_replay_older = false;   // smooth motion at a cut: the older list shown
+	int m_round_step = -1, m_replay_frame = -1;        // the round's step (50127b), and the frame a replay was made ready
 	int m_cut_frame = -1;                              // the newest cut (its list's frame)
 	bool m_sky_settling_now = false;                   // this picture is just after a cut, the sky still moving into place
 	void init_skies();

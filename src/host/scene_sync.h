@@ -11,10 +11,12 @@
 //     its 3D, with the old stage's 3D still up in between: a sky that turns into another stage's
 //     holds too, and while the sky has changed but the polygons are still the old scene's (within
 //     an eighth of its count), the hold goes on, for up to 10 frames (the gap is 5-7);
+//   - after a black screen, a stage's sky with nothing on it yet (a round's start) isn't shown;
 //   - nothing is held past 12 frames (it was 45: 783 ms before a 2D screen).
 // It only decides which picture to show: the game runs on untouched.
 #pragma once
 #include "../machine/model1.h"
+#include <cstdio>
 #include <cstdlib>
 
 class scene_sync
@@ -22,7 +24,7 @@ class scene_sync
 public:
 	bool enabled = true;
 
-	void reset() { m_holding = false; m_held = 0; m_q1 = m_q2 = 0; m_sky = -2; m_sky_before = -2; m_q_before = m_q_shown = 0; }
+	void reset() { m_holding = false; m_held = 0; m_q1 = m_q2 = 0; m_sky = -2; m_sky_before = -2; m_q_before = m_q_shown = 0; m_black = false; m_bare = 0; }
 	// A scene is starting from nothing (after a boot or reset): hold until it is whole.
 	void start() { reset(); m_holding = true; m_held = 1; }
 
@@ -38,6 +40,22 @@ public:
 		const int sky = m.sky_identity(), sky_was = m_sky;
 		m_sky = sky;
 		auto start_hold = [&] { m_holding = true; m_held = 1; m_sky_before = sky_was; m_q_before = m_q_shown; };
+		// a round's stage coming up out of black: its sky and empty bars alone for three frames, no ring and no fighters
+		// yet: the black stays till its 3D is in (a 2D screen has no stage's sky: shown as it comes)
+		if (q == 0) {
+			const bool black = m.frame_blank();
+			if (m_black && !black && sky >= 0 && m_bare < 12) {
+				m_bare++;
+				if (static const bool ls = getenv("VF_LOG_SCENE") != nullptr; ls) fprintf(stderr, "scene: bare sky held (%d)\n", m_bare);
+				m_holding = true;
+				m_held = 1;
+				m_sky_before = sky;
+				m_q_before = 0;
+				return false;
+			}
+			m_black = black;
+			m_bare = 0;
+		} else m_black = false, m_bare = 0;
 		if (!m_holding) {
 			// (the ending's replays) a stage cut that keeps the old 3D up; or the 3D arriving after a
 			// frame with none: the new scene is built over two game frames (the floor, then the
@@ -61,11 +79,14 @@ public:
 	}
 
 	bool holding() const { return m_holding; }
+	bool dark() const { return m_black; }   // (black, the next scene awaited: the next frame with no 3D drawn to look at)
 
 private:
 	bool m_holding = false;
 	int m_held = 0, m_q1 = 0, m_q2 = 0;
 	int m_sky = -2, m_sky_before = -2;   // the stage sky last frame (-2: not seen yet), and before the hold
+	bool m_black = false;                // the last picture shown is black (a curtain)
+	int m_bare = 0;                      // a stage's bare sky after it, held this many frames
 	int m_q_shown = 0, m_q_before = 0;   // the polygons in the last frame shown, and in the one before the hold
 
 	static bool is_blank(const model1 &m) { return m.frame_blank(); }   // (drawn whole or in parts)

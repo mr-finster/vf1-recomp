@@ -5136,7 +5136,9 @@ int main(int argc, char **argv)
 				// though it isn't shown
 				// (in parts when the GPU puts the pictures together: only the 3D drawn at the render scale)
 				bool probe_parts = false;
-				if (m.smooth() && sync.holding()) {
+				// (and out of a black screen: the frame's own picture was made before the game's last writes, and a stage's
+				// bare sky passed for black)
+				if (m.smooth() && (sync.holding() || (sync.dark() && m.frame_quads() == 0))) {
 					if (on_gpu()) {
 						g3_prepare();
 						probe_parts = m.render_parts(double(m.frame_number()), parts, false) == 1;
@@ -5163,6 +5165,7 @@ int main(int argc, char **argv)
 					float sa; int older, newer;
 					m.smooth_state(sa, older, newer);
 					if (older < 0 || uint64_t(older) + 1 < hold_from) m.smooth_cut();
+					m.smooth_scene();
 				}
 				if (!m.m_audio_out.empty()) { int pk = 0; for (int16_t v : m.m_audio_out) pk = std::max(pk, std::abs(int(v))); sound_quiet = pk < 50 ? sound_quiet + 1 : 0; }
 				if (rec.wav && rec.on) {   // (recording: the sound to its file only)
