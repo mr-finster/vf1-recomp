@@ -4164,6 +4164,7 @@ int main(int argc, char **argv)
 		int stage = 0;                // (this fight's, as cfg.practice_stage's: Random's drawn as the select comes; 0 the game's own)
 		std::vector<uint8_t> start_state, start_stack;   // (the board as the round began, and the native code's stack: a ring out goes back to it)
 		uint64_t out_at = 0;          // (the frame the round ended, a ring out; 0 none)
+		bool dummy_pressing = false;  // (at the select: the dummy's P held, its pick)
 		int landing[2] = {};          // (frames left of a hit whose stun's not on yet)
 		uint32_t word_was[2] = {};    // (each fighter's move word the frame before)
 		bool ch_set = false;          // (Counter hit: the dummy's bit set by us last frame)
@@ -4742,6 +4743,8 @@ int main(int argc, char **argv)
 					const std::string n = m.random_name_of(p);
 					if (!n.empty() && seed_known(n)) { practice_rolled[p] = n; fprintf(stderr, "practice: %s Random rolled the seed %s\n", p ? "the dummy's" : "your", n.c_str()); }
 				}
+			{ uint32_t base = 0; memcpy(&base, &wr[0x130c], 4); static const bool log_char = getenv("VF1_TEST_PRACTICE_LOG") != nullptr;   // (tests: each fighter's character byte: Akira 0, his other costume 9)
+			if (log_char && base >= 0x400080 && base + 0x1850 - 0x400000 <= nv.size()) fprintf(stderr, "practice: the characters %d, the dummy's %d\n", nv[base - 0x400000 - 0x4b], nv[base - 0x400000 + 0x1800 - 0x4b]); }
 			fprintf(stderr, "practice: the fight's on at game frame %lld (the ring's half width %.2f, stage %d)\n", (long long)game_run, prac.ring_own, int(wr[0x1161]));
 		} else if (scene == 7 && prac.phase == practice_state::STARTING) {
 			prac.phase = practice_state::SELECT; prac.phase_at = prac.frame; prac.picked = false;
@@ -4758,6 +4761,15 @@ int main(int argc, char **argv)
 			wr[0x1161] = uint8_t(practice::STAGE_OF[prac.stage - 1]);
 		}
 		if (prac.phase == practice_state::SELECT && scene == 7 && nv.size() > 0x7600) {   // (player 2 in, steered to the dummy's fighter)
+			const bool was_picked = prac.picked;
+			bool p1_first = false;   // (the dummy waits for player 1)
+			static const long test_late = getenv("VF1_TEST_PRACTICE_LATE") ? atol(getenv("VF1_TEST_PRACTICE_LATE")) : 0;   // (tests: player 1 moves and picks from that frame of the select, whether or not the dummy has)
+			if (test_late && since > test_late) { const int w1 = getenv("VF1_TEST_PRACTICE_P1") ? atoi(getenv("VF1_TEST_PRACTICE_P1")) : 0, col = nv[0x749c], c = since % 12;
+				if (col != w1) { if (c < 2) press(1, col < w1 ? PL_RIGHT : PL_LEFT); } else if (since % 30 < 8) press(1, PL_PUNCH); }
+			static const bool test_first = getenv("VF1_TEST_PRACTICE_FIRST") != nullptr;   // (tests: player 1 picks before the dummy's in)
+			if (test_first && since > 60 && since < 180) { const int w1 = getenv("VF1_TEST_PRACTICE_P1") ? atoi(getenv("VF1_TEST_PRACTICE_P1")) : 0, col = nv[0x749c], c = since % 12;
+				if (col != w1) { if (c < 2) press(1, col < w1 ? PL_RIGHT : PL_LEFT); } else if (since % 30 < 8) press(1, PL_PUNCH); }
+			else
 			if (!(nv[0x7503] & 0x08)) {
 				if (!prac.picked && since % 40 < 4) { if (!g_pc_mode && since % 80 < 4) press(0, IN0_COIN2); else press(0, IN0_START2); }
 			} else if (!prac.picked && prac.dummy_random) {   // (a random fighter: the select picks it (model1's), Akira's place)
@@ -4766,11 +4778,19 @@ int main(int argc, char **argv)
 			} else if (!prac.picked) {
 				const int col = nv[0x751c], want = cfg.practice_fighter, c = since % 12;
 				if (col != want) { if (c < 2) press(2, col < want ? PL_RIGHT : PL_LEFT); }
-				else if (c >= 4) {   // (P held 8 frames: a shorter press wasn't taken)
+				// (the game marks a cursor that lands on the one the other's on (0x0200 in its word: the other outfit) and
+				// leaves it marked when the other moves off, so the dummy wore Akira's 2P outfit by how soon you'd moved
+				// (foops' report, 23 Dec). So it waits there while you're on its fighter, still choosing, and, you gone,
+				// steps off and back to be unmarked. Yours picked the same: the dummy's in the other outfit, as ever)
+				else if (nv[0x749c] == want && !(nv[0x7483] & 0x10) && !prac.dummy_pressing) p1_first = true;
+				else if (nv[0x749c] != want && (nv[0x7503] & 0x02) && !prac.dummy_pressing) { if (c < 2) press(2, want ? PL_LEFT : PL_RIGHT); }
+				else if (c == 4 || prac.dummy_pressing) {   // (P held 8 frames: a shorter press wasn't taken)
+					prac.dummy_pressing = true;
 					press(2, PL_PUNCH);
-					if (c == 11) { prac.picked = true; fprintf(stderr, "practice: the dummy's %s picked\n", practice::FIGHTER_NAME[want]); }
+					if (c == 11) { prac.picked = true; prac.dummy_pressing = false; fprintf(stderr, "practice: the dummy's %s picked\n", practice::FIGHTER_NAME[want]); }
 				}
-			} else if (test_p1) {   // (tests: player 1 picks the fighter under its cursor, or VF1_TEST_PRACTICE_P1=n's)
+			}
+			if (test_p1 && (was_picked || p1_first)) {   // (tests: player 1 picks the fighter under its cursor, or VF1_TEST_PRACTICE_P1=n's)
 				static const int want1 = getenv("VF1_TEST_PRACTICE_P1") ? atoi(getenv("VF1_TEST_PRACTICE_P1")) : -1;
 				const int col = nv[0x749c], c = since % 12;
 				if (want1 >= 0 && col != want1) { if (c < 2) press(1, col < want1 ? PL_RIGHT : PL_LEFT); }
