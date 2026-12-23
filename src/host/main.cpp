@@ -4164,6 +4164,8 @@ int main(int argc, char **argv)
 		int stage = 0;                // (this fight's, as cfg.practice_stage's: Random's drawn as the select comes; 0 the game's own)
 		std::vector<uint8_t> start_state, start_stack;   // (the board as the round began, and the native code's stack: a ring out goes back to it)
 		uint64_t out_at = 0;          // (the frame the round ended, a ring out; 0 none)
+		int landing[2] = {};          // (frames left of a hit whose stun's not on yet)
+		uint32_t word_was[2] = {};    // (each fighter's move word the frame before)
 		bool ch_set = false;          // (Counter hit: the dummy's bit set by us last frame)
 		bool was_recording = false;
 		bool recording = false;       // (Record dummy: player 1's controls on the dummy, into dummy.recs[rec_into])
@@ -4768,7 +4770,12 @@ int main(int argc, char **argv)
 					press(2, PL_PUNCH);
 					if (c == 11) { prac.picked = true; fprintf(stderr, "practice: the dummy's %s picked\n", practice::FIGHTER_NAME[want]); }
 				}
-			} else if (test_p1 && since % 30 < 8) press(1, PL_PUNCH);   // (tests: player 1 picks the fighter under its cursor)
+			} else if (test_p1) {   // (tests: player 1 picks the fighter under its cursor, or VF1_TEST_PRACTICE_P1=n's)
+				static const int want1 = getenv("VF1_TEST_PRACTICE_P1") ? atoi(getenv("VF1_TEST_PRACTICE_P1")) : -1;
+				const int col = nv[0x749c], c = since % 12;
+				if (want1 >= 0 && col != want1) { if (c < 2) press(1, col < want1 ? PL_RIGHT : PL_LEFT); }
+				else if (since % 30 < 8) press(1, PL_PUNCH);
+			}
 		}
 		if (prac.was_recording && !prac.recording) {   // (a recording over, stopped or 10 s: played back)
 			prac.dummy.kind = cfg.practice_dummy = practice::PLAYBACK; prac.dummy.restart();
@@ -4857,8 +4864,11 @@ int main(int argc, char **argv)
 				if (!energy(p, e, full)) continue;
 				const int was = prac.dmg[p].hits;
 				const uint64_t at = prac.dmg[p].at;
-				// (able to act: its stun 0 (or its own attack, 0x2000) and not being hit (0x800, the frame a hit lands), or
-				// guarding (0x4000, guard held: 2); a hit's stun, a knockdown and getting up keep the low four bits on)
+				// (able to act: its stun 0 (or its own attack, 0x2000) and not on the floor or getting up (0x8000, 0x04000000,
+				// 0x08000000, 0x00010000: lying is 04008800, its low four bits 0), or guarding (0x4000, guard held: 2); a hit's
+				// stun has the low four bits on. Not by 0x800: standing free has it for seconds on end (from the round's start
+				// too), and taken as being hit it joined one throw's combo to the next: 240 after two splash mountains and
+				// pounces of 120 (foops' report), the bar never put back between them)
 				const uint32_t w = word(p);
 				// (down: lying or getting up (0x04000000, 0x08000000, 0x00010000), or a knockdown's 0x8000 with the body on the
 				// floor (its height +0x50 under 0.3: 1 standing, about 0.1 lying): a combo's over there, a hit on the fighter
@@ -4874,12 +4884,21 @@ int main(int argc, char **argv)
 				// (Counter hit's own 0x2000 on the dummy isn't an attack of its: its stun as the low bits say, or a pounce on
 				// it as it gets up, the bit now set there too, started a new combo)
 				const int stun = p == 1 && prac.ch_set ? int(w & 0x0f) : stun_of(p);
-				const bool free_now = (stun == 0 && !(w & 0x800)) || (w & 0x400f) == 0x4002 || down || recovering;
+				// (a hit's first frames still have the word it had standing (0x800), its stun on 2 or so later: not free till
+				// the word's moved on, or 20 frames)
+				if (!(w & 0x800)) prac.landing[p] = 0;
+				const bool landing = prac.landing[p] > 0;
+				if (landing) prac.landing[p]--;
+				const bool free_now = (stun == 0 && !(w & 0x0c018000) && !landing) || (w & 0x400f) == 0x4002 || down || recovering;
 				const bool guard_now = (w & 0x400f) == 0x4004;   // (Hitboxes: a strike guarded, newly)
 				if (guard_now && !hb_fades.was_guard[p]) hb_fades.landed[p] = hb_fades.landed_guard[p] = true;
 				hb_fades.was_guard[p] = guard_now;
 				if (prac.dmg[p].last >= 0 && e < prac.dmg[p].last) { hb_fades.landed[p] = true; hb_fades.landed_guard[p] = false; }   // (Hitboxes: a hit)
+				// (thrown (0x00080000) while getting up (0x00010000): a new combo, as a throw takes a fighter up again, not one lying)
+				if ((w & 0x00080000) && !(prac.word_was[p] & 0x00080000) && (prac.word_was[p] & 0x00010000)) prac.dmg[p].free_for = 2;
+				prac.word_was[p] = w;
 				prac.dmg[p].frame(e, prac.frame, free_now ? 1 : 0);
+				if (prac.dmg[p].at == prac.frame && prac.dmg[p].any && (w & 0x800)) prac.landing[p] = 20;
 				if (prac.dmg[p].at != at || prac.dmg[p].hits != was)
 					fprintf(stderr, "practice: a hit on player %d: %d (%d of %d left; %s)\n", p + 1, prac.dmg[p].hit, e, full, prac.dmg[p].text().c_str());
 			}
