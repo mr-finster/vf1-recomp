@@ -4253,6 +4253,9 @@ void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 	// a stage's sky in its map with no camera yet (the screen before the attract's fight, its
 	// rules over the stage: 4:3 with black sides for 6 frames after the title, then wide): wide
 	else if (m_ext && !known && no_cam && !m_fight_cam && sky_identity() >= 0) m_fight_cam = true;
+	// (the select, its backdrop not in yet for its first picture or two: they were wide as a fight, its head to the side,
+	// then jumped to 4:3)
+	if (m_ram_b.size() > 0x1138 && m_ram_b[0x1138] == 7) m_fight_cam = false;
 	if (m_ext) {
 		bool wide = m_fight_cam;
 		static const bool log_wide = getenv("VF_LOG_WIDE") != nullptr;
