@@ -177,6 +177,8 @@ void model1::run_frame()
 			}
 	}
 
+	outfit_picks();
+
 	// the picture on screen was drawn from the state this frame is about to change: keep that
 	if (m_smooth && m_shown && m_shown_frame == m_frame) keep_still();
 	if (m_kage_unmasked && m_ram_a.size() > 0xe009) m_ram_a[0xe009] |= 1;
@@ -2139,6 +2141,30 @@ void model1::akira_portrait_of_head(uint32_t rec, uint32_t head)
 	wr(at + 0x3c, blink);
 	for (uint32_t k = 0; k < 0x80; k += 4) wr(list + k, head);
 	wr(rec + 0x72, at);
+}
+
+// Each player's Up at the select, before each frame: as it is until they pick, then as it was: whether the game's 1P
+// outfit is drawn as the 2P one. A player picking the fighter the other has already picked in the 2P outfit keeps the
+// game's: it's taken. (Not in the board's saved state: a frame run again online, from a state before the pick, finds it
+// again from the inputs)
+void model1::outfit_picks()
+{
+	if (m_ram_b.size() <= 0x1138 || m_ram_a.size() < 0x7600) return;
+	const int scene = m_ram_b[0x1138];
+	if (scene < 6) m_outfit_up[0] = m_outfit_up[1] = false;   // (the attract: its fights as the arcade's)
+	for (int pl = 0; pl < 2; pl++)   // (a player gone and a new match on, no rounds won yet, the computer on their side: its own outfit. Not at Continue?, theirs still)
+		if (scene > 7 && !(m_ram_a[0x7483 + 0x80 * uint32_t(pl)] & 0x08) && !m_ram_b[0x1281] && !m_ram_b[0x1282]) m_outfit_up[pl] = false;
+	if (scene != 7) return;
+	auto at = [&](int p, uint32_t o) { return m_ram_a[o + 0x80 * uint32_t(p)]; };
+	for (int pl = 0; pl < 2; pl++) {
+		if (picked_now(pl)) continue;
+		const int o = pl ^ 1;
+		// (0x0200: the game has them in the 2P outfit already, as when their cursor comes to the fighter the other's is on:
+		// nothing to change then)
+		bool up = (at(pl, 0x7483) & 0x0a) == 0x08 && !(m_inputs[1 + pl] & 0x20);   // (active low)
+		if (up && picked_now(o) && at(o, 0x749c) == at(pl, 0x749c) && bool(at(o, 0x7483) & 0x02) != m_outfit_up[o]) up = false;
+		m_outfit_up[pl] = up;
+	}
 }
 
 // (the select's word for each player, 407482 and 0x80 on: 0x8000 at the select, 0x1000 picked)

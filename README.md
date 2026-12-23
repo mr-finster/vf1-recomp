@@ -243,6 +243,7 @@ Change them in the menu (<kbd>Esc</kbd>, or View / Select on a pad).
 | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> | Player 2: move |
 | <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> | Player 2: guard, punch, kick |
 | <kbd>2</kbd> | Player 2: start |
+| Up, held as you pick | On the player select: your fighter in their 2P outfit (online too) |
 | <kbd>5</kbd> <kbd>6</kbd> | Coins (Arcade play style) |
 | <kbd>Esc</kbd> | The menu: display, sound, game, arcade settings, online, controls, cheats, quit (a pad: View, L3 + R3, or the touchpad's click) |
 | <kbd>P</kbd> / <kbd>F3</kbd> | Pause / reset (neither in an online match) |

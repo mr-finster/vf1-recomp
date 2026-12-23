@@ -1434,8 +1434,74 @@ void model1::dump_part(uint32_t tex_adr, uint32_t poly_adr, uint32_t size)
 	fflush(out);
 }
 
+// The 2P outfit (m_outfit_up): a model of a fighter's record drawn as the other outfit's. A record's models by place: its
+// parts (+0e to +4a, +16, +22 and +2e among them), its strands (+76 to +7e), its two tables of 32 hands (+5e, +62) and its
+// head list's (+72: from +40, to a 0); the other outfit's record has the same places. At the select the record is the one
+// of the fighter under the cursor (the head), then the one in the player's block. The same fighter on both sides, in one
+// outfit by a player's Up: the other side's the other one. Not Dural (one record), nor a random fighter or a look worn.
+void model1::outfit_swap(uint32_t &tex_adr, uint32_t &poly_adr, uint32_t &size)
+{
+	const auto &rom = m_regions.maincpu;
+	if (m_ram_a.size() < 0x7600 || m_ram_b.size() <= 0x1138) return;
+	auto rd = [&](uint32_t a) { return a + 4 <= rom.size() ? uint32_t(rom[a] | rom[a + 1] << 8 | rom[a + 2] << 16 | uint32_t(rom[a + 3]) << 24) : 0u; };
+	auto desc = [&](uint32_t m) { return (m >> 16) == 0x2d && m + 12 <= rom.size(); };
+	static constexpr uint32_t SLOTS = 0xfd2e8f, SIDE[2] = { 0xfd2f1b, 0xfd2f24 };   // (the records; each outfit's, by fighter)
+	const bool select = m_ram_b[0x1138] == 7;
+	std::array<uint32_t, 5> key{ select, m_outfit_up[0], m_outfit_up[1], 0, 0 };
+	for (uint32_t pl = 0; pl < 2; pl++) {
+		const uint32_t o = select ? 0x7480 + 0x80 * pl : 0x6b0 + 0x1800 * pl;
+		key[3 + pl] = select ? uint32_t(m_ram_a[o + 0x1c] | (m_ram_a[o + 3] & 0x0a) << 8) : uint32_t(m_ram_a[o] | m_ram_a[o + 1] << 8 | m_ram_a[o + 2] << 16 | uint32_t(m_ram_a[o + 3]) << 24);
+	}
+	if (key != m_outfit_key) {
+		m_outfit_key = key;
+		m_outfit_map.clear();
+		uint32_t pair[2][2] = {};
+		int ch[2] = { -1, -1 }, native[2] = { 0, 0 }, want[2];
+		for (int pl = 0; pl < 2; pl++) {
+			for (int c = 0; c < 9 && ch[pl] < 0; c++) {
+				if (SIDE[1] + 9 > rom.size()) break;
+				const uint32_t a = rd(SLOTS + 4 * rom[SIDE[0] + c]), b = rd(SLOTS + 4 * rom[SIDE[1] + c]);
+				if (a == b) continue;
+				if (select ? (key[3 + pl] & 0x800) && int(key[3 + pl] & 0xff) == c : key[3 + pl] == a || key[3 + pl] == b) {
+					ch[pl] = c; pair[pl][0] = a; pair[pl][1] = b;
+					native[pl] = select ? (key[3 + pl] & 0x200 ? 1 : 0) : key[3 + pl] == b;
+				}
+			}
+			if (ch[pl] >= 0 && (m_custom_fighter[pl] || (m_player_mode[pl] && m_random_fighter) ||
+			                    (m_random_fighter && (pair[pl][0] == 0xfd4f99 || pair[pl][1] == 0xfd4f99)))) ch[pl] = -1;
+			want[pl] = native[pl] ^ int(m_outfit_up[pl]);
+		}
+		if (ch[0] >= 0 && ch[0] == ch[1] && want[0] == want[1] && m_outfit_up[0] != m_outfit_up[1]) want[m_outfit_up[0] ? 1 : 0] ^= 1;
+		for (int pl = 0; pl < 2; pl++) {
+			if (ch[pl] < 0 || want[pl] == native[pl]) continue;
+			const uint32_t from = pair[pl][native[pl]], to = pair[pl][want[pl]];
+			auto put = [&](uint32_t a, uint32_t b) {
+				if (desc(a) && desc(b) && a != b) { const uint32_t q = rd(a + 8) & 0x7fffff; if (q != (rd(b + 8) & 0x7fffff)) m_outfit_map[q] = b; }
+			};
+			for (uint32_t k = 0x0e; k <= 0x4a; k += 4) put(rd(from + k), rd(to + k));
+			for (uint32_t k : { 0x76u, 0x7au, 0x7eu }) put(rd(from + k), rd(to + k));
+			for (uint32_t t : { 0x5eu, 0x62u }) {
+				const uint32_t ta = rd(from + t), tb = rd(to + t);
+				for (uint32_t k = 0; k < 32 && (ta >> 16) == 0xfd && (tb >> 16) == 0xfd; k++) put(rd(ta + 4 * k), rd(tb + 4 * k));
+			}
+			const uint32_t ha = rd(from + 0x72), hb = rd(to + 0x72);
+			for (uint32_t k = 0; k < 121 && (ha >> 16) == 0xfd && (hb >> 16) == 0xfd; k++) {
+				const uint32_t a = rd(ha + 0x40 + 4 * k), b = rd(hb + 0x40 + 4 * k);
+				if (!desc(a) || !desc(b)) break;
+				put(a, b);
+			}
+		}
+	}
+	const auto it = m_outfit_map.find(poly_adr & 0x7fffff);
+	if (it == m_outfit_map.end()) return;
+	tex_adr = rd(it->second + 4);
+	poly_adr = (poly_adr & ~0x7fffffu) | (rd(it->second + 8) & 0x7fffff);
+	size = rd(it->second);
+}
+
 void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, float &old_z)
 {
+	if (m_outfit_up[0] || m_outfit_up[1]) outfit_swap(tex_adr, poly_adr, size);
 	static const bool fighters_only = getenv("VF_FIGHTERS_ONLY") != nullptr;   // TESTONLY (the trailer's cut-outs: no stage)
 	if (fighters_only && stage_model(poly_adr)) return;
 	static const bool stage_only = getenv("VF_STAGE_ONLY") != nullptr;   // TESTONLY (the stage alone: a still's background)

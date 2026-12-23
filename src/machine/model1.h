@@ -121,6 +121,15 @@ public:
 	// fighter she is (both: player 1's drawn first)
 	enum { DURAL_CHROME, DURAL_GOLD_P2, DURAL_GOLD };
 	void set_dural_colour(int mode) { m_dural_colour = mode; }
+	// The 2P outfit (foops' request, issue #48): Up held as a player picks at the select, their fighter in its 2P
+	// outfit, the head there too while it's held. A fighter's two outfits are two records whose moves, size and all
+	// else are the same but for the models, so the models are swapped as they're drawn: the picture only, nothing in
+	// the game's state. Online each side sees it from the inputs both have, and an older version just doesn't draw it.
+	bool m_outfit_up[2] = { false, false };   // (each player: Up held and the game's outfit the 1P one, at the select as it is, then as they picked)
+	std::array<uint32_t, 5> m_outfit_key{};   // (what the map below was made from)
+	std::unordered_map<uint32_t, uint32_t> m_outfit_map;   // (a model's polygons -> the other outfit's, the model drawn instead)
+	void outfit_picks();
+	void outfit_swap(uint32_t &tex_adr, uint32_t &poly_adr, uint32_t &size);
 	int m_dural_colour = DURAL_CHROME;
 	bool dural_model(uint32_t poly_adr);
 	std::unordered_set<uint32_t> m_dural_models;

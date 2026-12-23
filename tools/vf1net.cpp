@@ -612,6 +612,12 @@ int main(int argc, char **argv)
 				for (int q = 0; q < 2; q++) won[q] = score_c.matches[q], by[q] = score_c.rounds[q];
 			}
 		}
+		// (the 2P outfits: drawing only, not in the state, so each side finds them from the inputs, frames run again included)
+		{
+			const auto o = [](const Board &b) { return int(b.m->m_outfit_up[0]) | int(b.m->m_outfit_up[1]) << 1; };
+			printf("the 2P outfits: host %d, guest %d, straight %d\n", o(A), o(B), o(C));
+			if (o(A) != o(C) || o(B) != o(C)) { printf("the 2P outfits differ\n"); failed = true; }
+		}
 		printf("the score: host %d-%d, guest %d-%d, straight %d-%d (rounds %d-%d)\n", score_a.matches[0], score_a.matches[1], score_b.matches[0],
 		       score_b.matches[1], score_c.matches[0], score_c.matches[1], score_c.rounds[0], score_c.rounds[1]);
 		for (int q = 0; q < 2; q++)
