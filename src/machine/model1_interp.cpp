@@ -216,6 +216,10 @@ bool model1::render_smooth(double now, bool shown)
 		// heads 211 after the last list), each new head grew out of the last over that time, and the first
 		// took 3.5 s to come in)
 		if (span > 4) alpha = 1;
+		// (and on the select always: its heads never move, they're only swapped, but with both cursors moving within 4
+		// frames of each other (Practice's dummy steering its own as you move yours) a new head swung in from the old
+		// one's place and turn (foops' report, 23 Dec))
+		if (m_ram_b.size() > 0x1138 && m_ram_b[0x1138] == 7) alpha = 1;
 	}
 	m_alpha = float(alpha);
 	if (!m_redrawing) m_last_alpha = m_alpha;
