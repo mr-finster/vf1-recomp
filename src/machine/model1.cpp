@@ -2156,13 +2156,16 @@ void model1::outfit_picks()
 		if (scene > 7 && !(m_ram_a[0x7483 + 0x80 * uint32_t(pl)] & 0x08) && !m_ram_b[0x1281] && !m_ram_b[0x1282]) m_outfit_up[pl] = false;
 	if (scene != 7) return;
 	auto at = [&](int p, uint32_t o) { return m_ram_a[o + 0x80 * uint32_t(p)]; };
+	// (0x2000: choosing, until they pick. The game leaves 0x1000, picked, from their last game over a Game Over: gone
+	// by alone, Up did nothing from the second game on)
+	auto picked = [&](int p) { return picked_now(p) && !(at(p, 0x7483) & 0x20); };
 	for (int pl = 0; pl < 2; pl++) {
-		if (picked_now(pl)) continue;
+		if (picked(pl)) continue;
 		const int o = pl ^ 1;
 		// (0x0200: the game has them in the 2P outfit already, as when their cursor comes to the fighter the other's is on:
 		// nothing to change then)
 		bool up = (at(pl, 0x7483) & 0x0a) == 0x08 && !(m_inputs[1 + pl] & 0x20);   // (active low)
-		if (up && picked_now(o) && at(o, 0x749c) == at(pl, 0x749c) && bool(at(o, 0x7483) & 0x02) != m_outfit_up[o]) up = false;
+		if (up && picked(o) && at(o, 0x749c) == at(pl, 0x749c) && bool(at(o, 0x7483) & 0x02) != m_outfit_up[o]) up = false;
 		m_outfit_up[pl] = up;
 	}
 }
