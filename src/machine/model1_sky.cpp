@@ -486,8 +486,8 @@ void model1::draw_sky(bitmap_rgb32 &bitmap, float sdx, float sdy)
 	static const bool log = getenv("VF_LOG_SKY") != nullptr;
 	if (log && !m_redrawing) {
 		const sky_sample &cs = m_sky_hist[(m_frame - 1) % SKY_HIST];
-		fprintf(stderr, "K %.3f base %d dx %.3f x %.3f dy %.3f h %d v %d read %d%d hx %.3f vy %.3f next %d f %llu\n", m_draw_time, m_sky_base, sdx, m_sky_base + sdx, sdy,
-				m_tiles.tile_r(0x5002) & 0x1ff, m_tiles.tile_r(0x5006) & 0x3ff, int(m_sky_read_h), int(m_sky_read_v), cs.hx, cs.vy, int(cs.next), (unsigned long long)m_frame);
+		fprintf(stderr, "K %.3f base %d dx %.3f x %.3f dy %.3f h %d v %d read %d%d hx %.3f vy %.3f next %d H %d set %d f %llu\n", m_draw_time, m_sky_base, sdx, m_sky_base + sdx, sdy,
+				m_tiles.tile_r(0x5002) & 0x1ff, m_tiles.tile_r(0x5006) & 0x3ff, int(m_sky_read_h), int(m_sky_read_v), cs.hx, cs.vy, int(cs.next), cs.heading, int(m_sky_settling_now), (unsigned long long)m_frame);
 	}
 	const int y_base = (ref_ty - ref_y) * s + oy;
 	// Above and below the panorama (the camera looking up or down past it): its plain top and

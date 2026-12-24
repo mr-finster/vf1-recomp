@@ -141,6 +141,7 @@ void model1::record_frame()
 	sky_sample &sm = m_sky_hist[m_frame % SKY_HIST];
 	sm = { int(m_frame), h, v, float(h & 0x1ff) + m_sky_frac_h, float(v & 0x3ff) + m_sky_frac_v };
 	sky_settled(sm.lands_h, sm.lands_v);
+	sm.heading = (m_ram_b[0x8004] | m_ram_b[0x8005] << 8) >> 5;
 	// and the next frame's, when the game's routine wrote this one: it runs again at the next vblank
 	// from what is in its RAM now (the game moves the camera just after the routine, not before)
 	if (m_sky_written == m_frame && m_sky_read_h && m_sky_read_v) {
@@ -287,7 +288,9 @@ bool model1::render_smooth(double now, bool shown)
 		m_sky_settling_now = false;
 		if (!m_replay_older && m_cut_frame >= 0 && int(m_frame) - 1 <= m_cut_frame + 4) {
 			const sky_sample &cur = m_sky_hist[(m_frame - 1) % SKY_HIST];
-			m_sky_settling_now = cur.frame == int(m_frame) - 1 && (cur.lands_h != cur.h || cur.lands_v != cur.v);
+			sky_landing(m_draw_time, m_sky_land_h, m_sky_land_v);
+			m_sky_settling_now = cur.frame == int(m_frame) - 1 && (cur.lands_h != cur.h || cur.lands_v != cur.v ||
+																   m_sky_land_h != float(cur.lands_h) || m_sky_land_v != float(cur.lands_v));
 			// (too far to move what's drawn: the scroll itself set to where the game puts it a frame or two later,
 			// for this picture only. A K.O.'s close-up and each round's first view came up with the old view's sky,
 			// or halfway to the new one's, then jumped)
@@ -318,9 +321,8 @@ bool model1::render_smooth(double now, bool shown)
 	uint16_t &reg_h = m_tiles.tile_ram[0x5002], &reg_v = m_tiles.tile_ram[0x5006];
 	const uint16_t game_h = reg_h, game_v = reg_v;
 	if (sky_set) {
-		const sky_sample &cur = m_sky_hist[(m_frame - 1) % SKY_HIST];
-		reg_h = uint16_t((game_h & ~0x1ff) | (cur.lands_h & 0x1ff));
-		reg_v = uint16_t((game_v & ~0x3ff) | (cur.lands_v & 0x3ff));
+		reg_h = uint16_t((game_h & ~0x1ff) | (int(std::lround(m_sky_land_h)) & 0x1ff));   // (smooth_sky_shift moves it the rest)
+		reg_v = uint16_t((game_v & ~0x3ff) | (int(std::lround(m_sky_land_v)) & 0x3ff));
 	}
 	// (a layer is drawn once a game frame: one drawn in this frame by the game's own scroll isn't this picture's, nor this
 	// one the frame's later pictures')
@@ -914,6 +916,40 @@ void model1::sky_settled(int &h, int &v) const
 	v = (rd(0x508006) + 0x21) & 0x3ff;
 }
 
+// Just after a cut: where the sky goes for the 3D drawn at moment t, from each frame's camera kept (lands_h, lands_v).
+// The newest camera is two frames ahead of the 3D shown: gone by alone, a round's first view that sets off moving had
+// its sky run ahead of it and wait, two hops. The camera moves every second frame: averaged over two, and as late
+// after it as the game's own mix comes (a half frame later up and down: smooth_sky_shift carries on from here), from
+// the new view's first frame on: where the camera jumped, a frame or two after the cut's own (a K.O.'s) or before it
+// (a round's, under the black: the cut's own then).
+void model1::sky_landing(double t, float &h, float &v) const
+{
+	const int newest = int(m_frame) - 1;
+	const sky_sample &cur = m_sky_hist[newest % SKY_HIST];
+	auto step = [&](int f) {
+		const sky_sample &p = m_sky_hist[(f - 1) % SKY_HIST], &q = m_sky_hist[f % SKY_HIST];
+		const double dh = q.lands_h - p.lands_h, dv = q.lands_v - p.lands_v;
+		return std::max(std::fabs(dh - 512 * std::round(dh / 512)), std::fabs(dv - 1024 * std::round(dv / 1024)));
+	};
+	const int cut = std::clamp(m_cut_frame, std::max(newest - 6, 4), std::max(newest, 4));
+	int first = cut - 3;
+	for (int f = first + 1; f <= newest; f++) if (step(f) > step(first)) first = f;
+	first = std::max(first, cut);
+	auto mean = [&](double from, bool horizontal) {
+		const double w = horizontal ? 512 : 1024;
+		double sum = 0;
+		for (int f = int(std::floor(from)); f < from + 2; f++) {
+			const double part = std::min(from + 2, f + 1.0) - std::max(from, double(f));
+			const sky_sample &s = m_sky_hist[std::clamp(f, std::min(first, newest), newest) % SKY_HIST];
+			const double d = horizontal ? s.lands_h - cur.lands_h : s.lands_v - cur.lands_v;
+			sum += part * (d - w * std::round(d / w));
+		}
+		return sum / 2;
+	};
+	h = float(cur.lands_h + mean(t, true));
+	v = float(cur.lands_v + mean(t - 0.5, false));
+}
+
 // Whether the sky can be drawn where it lands from where the game has it in a frame (the tile
 // layer moves 24 pixels at most; a hi-res sky further)
 bool model1::sky_reaches(const sky_sample &s) const
@@ -997,8 +1033,8 @@ void model1::smooth_sky_shift(float &dx, float &dy) const
 	if (m_sky_settling_now) {
 		// just after a cut, while the game's mix with the old view's camera moves the sky into
 		// place: where it lands
-		h_t = cur.lands_h;
-		v_t = cur.lands_v;
+		h_t = m_sky_land_h;
+		v_t = m_sky_land_v;
 	}
 	dx = float(wrapped(h_now - h_t, 512));               // sample at x + (h_now - h_t)
 	dy = float(wrapped(v_t - v_now, 1024));              // and y + (v_t - v_now)

@@ -929,7 +929,7 @@ private:
 	// the sky's scroll each frame, as the tile chip has it (h, v) and with the fractions the game
 	// dropped (hx, vy: h & 0x1ff and v & 0x3ff plus those); nx, ny: the next frame's, worked out as
 	// this one ends (next: when it could be)
-	struct sky_sample { int frame = -1; uint16_t h = 0, v = 0; float hx = 0, vy = 0, nx = 0, ny = 0; bool next = false; int lands_h = 0, lands_v = 0; };
+	struct sky_sample { int frame = -1; uint16_t h = 0, v = 0; float hx = 0, vy = 0, nx = 0, ny = 0; bool next = false; int lands_h = 0, lands_v = 0, heading = 0; };   // (heading: the camera's whole turn, 2048 pixels; lands_h its last 512)
 	sky_sample m_sky_hist[SKY_HIST];
 	struct sky_scroll { uint16_t h = 0, v = 0; float hx = 0, vy = 0; };
 	sky_scroll sky_scroll_from_ram(bool between) const;   // what the game's routine writes, from what it reads
@@ -984,6 +984,8 @@ private:
 	bool m_blend_cut = false, m_replay_older = false;   // smooth motion at a cut: the older list shown
 	int m_round_step = -1, m_replay_frame = -1;        // the round's step (50127b), and the frame a replay was made ready
 	int m_cut_frame = -1;                              // the newest cut (its list's frame)
+	void sky_landing(double t, float &h, float &v) const;
+	float m_sky_land_h = 0, m_sky_land_v = 0;       // (settling: where the sky goes in this picture)
 	bool m_sky_settling_now = false;                   // this picture is just after a cut, the sky still moving into place
 	void init_skies();
 	bool prepare_sky(sky_art &a);
