@@ -154,6 +154,7 @@ void model1::record_frame()
 	if (objects == 0) {
 		// nothing in 3D (a curtain, a 2D screen): the next scene starts afresh, not blended from this
 		m_logic[0] = m_logic[1] = m_logic_prev = logic_frame{};
+		m_sc.sky_left = m_sc.sky_lag = 0;
 		m_sc.sky_known = false;   // (nor is its sky's place by the camera's heading: each round has its own. The last round's kept, the
 		                          // backdrop was 512 pixels off through the next one's intro, and jumped into place as the camera stopped)
 		// (when the host puts pictures together on the GPU: drawn in parts, so the 2D screens and

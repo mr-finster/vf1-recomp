@@ -3077,7 +3077,7 @@ bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, dou
 // nothing to place it by) or before one's learnt, nothing.
 float model1::smooth_cam_sky(float sdx)
 {
-	if ((!m_sc_on && !m_fc_on) || !m_sc.have || !m_sky_now) { m_sc.sky_known = false; return 0; }
+	if ((!m_sc_on && !m_fc_on) || !m_sc.have || !m_sky_now) { m_sc.sky_known = false; m_sc.sky_left = m_sc.sky_lag = 0; return 0; }
 	constexpr double PX = 2048 / (2 * M_PI), W = 2048;
 	const double side = m_fc_mirror ? -1 : 1;
 	auto wrap = [&](double d) { return d - W * std::round(d / W); };
@@ -3087,6 +3087,12 @@ float model1::smooth_cam_sky(float sdx)
 	double lag = 0;   // (the game's sky behind its heading)
 	if (calm) { if (!m_redrawing) { m_sc.sky_at = std::fmod(drawn - side * m_sc.game[3] * PX + 4 * W, W); m_sc.sky_known = true; } }
 	else if (m_sc.sky_known) lag = wrap(m_sc.sky_at + side * m_sc.game[3] * PX - drawn);
+	// (the camera settled: the last few pixels of it eased out, not dropped at once: the backdrop hopped a pixel or three)
+	double left = m_sc.sky_left;
+	if (calm && std::fabs(m_sc.sky_lag - left) > 0.01) left = std::fabs(m_sc.sky_lag) < 8 ? m_sc.sky_lag : 0;
+	left *= std::exp(-std::clamp(now - m_sc.sky_t, 0.0, 100.0) / 8);
+	lag += left;
+	if (!m_redrawing) { m_sc.sky_left = left; m_sc.sky_lag = lag; m_sc.sky_t = now; }
 	static const bool log = getenv("VF_LOG_SMOOTHCAM") != nullptr;
 	if (log && !m_redrawing)
 		fprintf(stderr, "smoothsky: t %.2f base %d sdx %.2f drawn %.2f at %.2f gyaw %.3f shown %.3f lag %.2f live %d settling %d\n", now,

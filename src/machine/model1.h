@@ -1156,6 +1156,7 @@ private:
 		double snap_t0 = -1;                 // (the snap going on: when it started)
 		int snap_dir = 0;                    // (which way it turns)
 		double snap_step = 0;                // (its last picture's turn, radians)
+		double sky_left = 0, sky_lag = 0, sky_t = 0;   // (what was left of the sky's lag as the camera settled, eased out; the last returned, and when)
 		double snap_sum[4] = {};             // (and how far it's gone: turn, tilt (degrees), move, depth (of the depth))
 		double ease = 24;                    // the ease's length (video frames), from its size
 		bool snap_now = false;               // (this picture's camera snapped or cut)
