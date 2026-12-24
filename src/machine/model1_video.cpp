@@ -3013,11 +3013,10 @@ bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, dou
 		const bool attract = m_ram_b.size() > 0x1138 && m_ram_b[0x1138] == 3;
 		const double most_turn = attract ? 20 : m_sc_far, most_move = attract ? 0.03 : 0.25;
 		const bool far = snap ? sum[0] > most_turn || sum[1] > 8 || sum[2] > most_move || sum[3] > most_move : turn > m_sc_far || dd > 0.25 || move > 0.25;
-		// (the camera's own shows, not the fight's: the round's intro swinging in (the round's phase, 50127c, 2), the replay (15),
-		// the win pose (7, 8). They set off at full speed and go on: taken for a snap, the picture was held 3 frames, then went
-		// at up to three times the pace, held again and again (a round's sideways swing 16 degrees behind, up and down 3))
-		const int phase = m_ram_b.size() > 0x127c && m_ram_b[0x1138] == 9 ? m_ram_b[0x127c] : 5;
-		if (phase == 2 || phase == 15 || phase == 7 || phase == 8) snap = false;
+		// (the round's intro swinging in (the round's phase, 50127c, 2) is no snap: it sets off at full speed and goes on. Taken
+		// for one, the picture was held 3 frames, then went at up to three times the pace, held again and again (a round's
+		// sideways swing 16 degrees behind, up and down 3). The win pose's nudge as it starts is one: eased)
+		if (m_ram_b.size() > 0x127c && m_ram_b[0x1138] == 9 && m_ram_b[0x127c] == 2) snap = false;
 		// (a snap, a cut, or just faster than its pace: the game's sky may be behind it a picture or two)
 		s.snap_now = snap || far || (rt > m_sc_turn && rt > 3 * std::max(s.rate_turn, 0.0) + 0.4);
 		if (s.snap_now || rt > 0.25) s.snap_last = now;   // (the sky learnt only from a camera at rest or crawling: smooth_cam_sky)
