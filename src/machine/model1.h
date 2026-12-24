@@ -884,7 +884,7 @@ private:
 	};
 	// Random fighter: a random fighter's change of move, its old pose eased into the new one (each
 	// part's turn and place about the hips, the difference fading out): pose_offsets
-	static double list_move(const logic_frame &a, const logic_frame &b);
+	static double list_move(const logic_frame &a, const logic_frame &b, double *most = nullptr);
 	struct pose_offset {
 		std::vector<std::array<float, 7>> o;          // a turn (quaternion) and a move per slot, about the hips
 		std::vector<uint64_t> key;                   // each one's part: its first model, and which of that model's (the order the game draws them in can change)

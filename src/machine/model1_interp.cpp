@@ -116,10 +116,12 @@ void model1::record_frame()
 			// list catching up two lists' move. Blended, the picture stood a game frame (4 refreshes
 			// at 120 Hz) then went on at twice the speed: a judder at the close-ups (render_smooth).
 			const logic_frame &z = m_logic[0], &a = m_logic[1];
-			lf.move = list_move(a, lf);
+			double most = 0;
+			lf.move = list_move(a, lf, &most);
 			// (nearly nothing moved, the skips 1-3% of the move before: an ordinary move, not a cut's
-			// or a fast swing's, after which the camera often stands)
-			lf.still = lf.move >= 0 && a.move > 0.01 && a.move < 0.3 && lf.move < 0.05 * a.move && !z.list.empty() && lf.frame - a.frame == a.frame - z.frame;
+			// or a fast swing's, after which the camera often stands. Nobody moved: the camera stopped over one lying still,
+			// half the parts, was taken for a skip while the other came down on them (a pounce): held in the air, then dropped)
+			lf.still = lf.move >= 0 && a.move > 0.01 && a.move < 0.3 && lf.move < 0.05 * a.move && most < 0.15 * a.move && !z.list.empty() && lf.frame - a.frame == a.frame - z.frame;
 			lf.carried = lf.still ? a.move : 0;
 			m_logic_prev = std::move(m_logic[0]);
 			m_logic[0] = std::move(m_logic[1]);
@@ -165,8 +167,8 @@ void model1::record_frame()
 }
 
 // How far the parts moved between two lists of the same parts (each slot's first model the same,
-// in order): the median of their moves (a fast limb or two don't count), else -1.
-double model1::list_move(const logic_frame &a, const logic_frame &b)
+// in order): the median of their moves (a fast limb or two don't count), else -1. most: what nine in ten don't pass.
+double model1::list_move(const logic_frame &a, const logic_frame &b, double *most)
 {
 	if (a.slots.size() != b.slots.size() || a.slots.empty()) return -1;
 	std::vector<double> d;
@@ -178,6 +180,7 @@ double model1::list_move(const logic_frame &a, const logic_frame &b)
 		d.push_back(std::sqrt(dx * dx + dy * dy + dz * dz));
 	}
 	if (d.empty()) return -1;
+	if (most) { std::nth_element(d.begin(), d.begin() + d.size() * 9 / 10, d.end()); *most = d[d.size() * 9 / 10]; }
 	std::nth_element(d.begin(), d.begin() + d.size() / 2, d.end());
 	return d[d.size() / 2];
 }
