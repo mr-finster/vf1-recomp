@@ -561,6 +561,7 @@ int model1::repair_by_camera(const logic_frame &a, const logic_frame &b, std::ve
 // straight from one to the other shrink towards nothing (half way between two turned 90 degrees
 // apart, 0.71 of their length; 180 apart, none), the strand drawn a pixel wide. Turned past 25
 // degrees on any axis, its turn is blended as a turn and its axes' lengths as lengths.
+constexpr double WHIP_LEAST = 5;   // (under it, blended in the view: the same to a pixel or so)
 constexpr double WHIP_MOST = 60;   // (degrees: a fight's camera whipping round; further is a cut)
 static bool swung(const float *pa, const float *pb)
 {
@@ -722,13 +723,15 @@ void model1::blend_slots(const logic_frame &a, const logic_frame &b, double alph
 	// A fight's camera whipped round the fighters in one update (15 to 48 degrees as a pounce lands, and again as the
 	// attacker rolls off): over 15 degrees it was taken for a cut, the picture still an update and then lurching. The
 	// round going on, the camera at the same height, tilt and distance: no new shot. Its parts are blended where they are in
-	// the ring, and the camera turned round the fighters (blended in the view, as they mostly are, the fighters slid)
+	// the ring, and the camera turned round the fighters (blended in the view, as they mostly are, the fighters slid).
+	// Asked of the stage every time: close in on a pounce landing the fighters' own parts are most of the list, the fit above
+	// didn't see the camera's turn (46 degrees), and the smooth camera took the wandering view between for a new shot
 	float whip[12];
 	m_camera_whip = false;
 	rigid cam{}, back{};
 	glm::vec3 mid_a(0), mid_b(0);
 	glm::quat turn_q(1, 0, 0, 0);
-	if (m_camera_cut && m_ram_b.size() > 0x1138 && m_ram_b[0x1138] == 9 && !(m_replay_frame >= 0 && b.frame >= m_replay_frame - 1 && b.frame <= m_replay_frame + 8) &&
+	if (m_ram_b.size() > 0x1138 && m_ram_b[0x1138] == 9 && !(m_replay_frame >= 0 && b.frame >= m_replay_frame - 1 && b.frame <= m_replay_frame + 8) &&
 	    camera_by_stage(a, b, pair, whip)) {
 		cam = rigid_of(whip); back = inverse(cam);
 		int n = 0;
@@ -743,9 +746,9 @@ void model1::blend_slots(const logic_frame &a, const logic_frame &b, double alph
 			if (turn_q.w < 0) turn_q = -turn_q;
 			const double deg = 2 * std::acos(std::clamp(double(turn_q.w), -1.0, 1.0)) * 180 / M_PI;
 			const float da = std::max(glm::length(mid_a), 1.0f), db = std::max(glm::length(mid_b), 1.0f);
-			m_camera_whip = deg <= WHIP_MOST && std::fabs(da - db) < 0.25f * std::min(da, db) && glm::length(mid_b - mid_a) < 0.25f * std::min(da, db);
+			m_camera_whip = (m_camera_cut || deg > WHIP_LEAST) && deg <= WHIP_MOST && std::fabs(da - db) < 0.25f * std::min(da, db) && glm::length(mid_b - mid_a) < 0.25f * std::min(da, db);
 			static const bool lw = getenv("VF_LOG_WHIP") != nullptr;
-			if (lw && !m_redrawing) fprintf(stderr, "whip: list %d turn %.1f away %.2f to %.2f middle moved %.2f: %s\n", b.frame, deg, da, db, glm::length(mid_b - mid_a), m_camera_whip ? "blended" : "a cut");
+			if (lw && !m_redrawing && (m_camera_cut || deg > WHIP_LEAST)) fprintf(stderr, "whip: list %d turn %.1f away %.2f to %.2f middle moved %.2f: %s\n", b.frame, deg, da, db, glm::length(mid_b - mid_a), m_camera_whip ? "blended" : "a cut");
 		}
 	}
 	if (m_camera_whip) {
