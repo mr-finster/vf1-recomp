@@ -4891,7 +4891,9 @@ int main(int argc, char **argv)
 				const bool hurt = energy(1, e, full) && prac.dmg[1].last >= 0 && e < prac.dmg[1].last;
 				prac.dummy.counter = cfg.practice_counter;
 				const int cs = (word(1) & 0x400f) == 0x4004 ? practice::GUARDED : stun_of(1);   // (0x4004: a strike guarded (guard held, 4); 0x4002 is guard held alone)
-				const uint8_t in = prac.dummy.next(cs, hurt, prac.dummy_left);
+				int16_t left = 0;
+				if (recs) memcpy(&left, rec_at(1, -0x20), 2);
+				const uint8_t in = prac.dummy.next(cs, hurt, prac.dummy_left, recs && (word(0) & 0x2000), left, uint8_t(~m.m_inputs[1]));
 				if (static const bool pl = getenv("VF1_TEST_PRACTICE_LOG") != nullptr; pl && prac.dummy.kind == practice::PLAYBACK && prac.dummy.playing >= 0 && prac.dummy.at == 1)
 					fprintf(stderr, "practice: frame %llu playing recording %d (%zu frames)\n", (unsigned long long)prac.frame, prac.dummy.playing + 1, prac.dummy.recs[prac.dummy.playing].size());
 				if (prac.dummy.kind == practice::COUNTER && prac.dummy.fire == 3) fprintf(stderr, "practice: the dummy guarded, counters with %s\n", practice::COUNTERS[prac.dummy.counter].name);
@@ -4970,7 +4972,7 @@ int main(int argc, char **argv)
 			m.smooth_cut();
 			prac.out_at = 0;
 			for (auto &d : prac.dmg) d.reset();
-			prac.dummy.stunned = prac.dummy.guarded = prac.dummy.hit = false; prac.dummy.fire = prac.dummy.rest = 0;
+			prac.dummy.guarded = prac.dummy.hit = false; prac.dummy.fire = prac.dummy.rest = 0;
 			prac.dummy.restart();   // (Playback from a recording's top again)
 			prac.recording = false;   // (a recording stops at the round's end: played back from here)
 			prac.ch_set = false;

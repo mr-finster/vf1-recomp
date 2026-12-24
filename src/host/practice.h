@@ -65,22 +65,36 @@ struct DummyInput {
 	size_t at = 0;
 	int hold = 0;               // (GUARD_RANDOM: frames left before it may switch)
 	int counter = 3;            // (COUNTER: its move, COUNTERS')
-	bool stunned = false, guarded = false, hit = false;
+	bool guarded = false, hit = false;   // (COUNTER: a strike guarded and not answered yet; hit or thrown, not over it yet)
+	int last = 0, since = 0;    // (COUNTER: the stun a frame ago; frames since the guard)
+	uint8_t p1_last = 0;        // (COUNTER: player 1's buttons a frame ago)
+	int coming = 0;             // (COUNTER: frames left of waiting for the strike player 1 pressed)
 	int rest = 0;               // (COUNTER: frames left with nothing held after its move)
 	int fire = 0;               // (COUNTER: frames left of the move held)
 	// The dummy's input for the next frame (pressed = 1). COUNTER's, from the game: stun, the dummy's stun now (its
 	// record's move word, -0x36's low four bits with its attack bit 0x2000 clear: 0 free, 4 then 2 a guard's, 1, 5 and 4
-	// a hit's); hurt, it lost energy this frame; facing_right, which way it faces
-	uint8_t next(int stun = 0, bool hurt = false, bool facing_right = false)
+	// a hit's); hurt, it lost energy this frame; facing_right, which way it faces; attacked, player 1's strike is on its
+	// way; left, its stun's own countdown (its record's -0x20, 2 frames a step). The move is pressed as that runs out, down
+	// as it gets to 0, so it starts the first frame the game lets it (free again and then pressed, it came up to 19 frames
+	// late). While player 1's next strike is coming (a string) it guards on, from its button's press (p1, player 1's
+	// buttons now: the strike itself shows a frame or two later), the counter let go if it hasn't started
+	uint8_t next(int stun = 0, bool hurt = false, bool facing_right = false, bool attacked = false, int left = 0, uint8_t p1 = 0)
 	{
 		switch (kind) {
 		case COUNTER: {
-			if (fire == 0 && stunned && stun == 0) {   // (free again: after a guard, the counter at once, the first frame it can; after a hit, guard on)
-				if (guarded && !hit) fire = 4;   // (only after a guard (its 2 seen, no energy lost): a throw, a hit, guard on)
-				stunned = guarded = hit = false;
-			}
+			// (only a strike guarded: holding guard (2), a hit, a throw, its own move's recovery never)
+			if (stun == GUARDED && last != GUARDED && !hit) { guarded = true; since = fire = rest = 0; } else since++;
+			last = stun;
+			const bool pressed = p1 & ~p1_last & 0x03;   // (P or K)
+			p1_last = p1;
+			if (pressed) coming = 6; else if (coming > 0) coming--;
+			const bool string = attacked || coming > 0;
+			if (string && fire > 0 && stun == GUARDED) { fire = 0; guarded = true; }
+			if (hurt) { hit = true; guarded = false; fire = rest = 0; }   // (a hit, a throw: guard on)
+			if (hit && stun == 0) hit = false;
 			if (rest > 0) { rest--; return 0; }   // (after the move: no guard till it's over, else G cancels it)
-			if (fire > 0) {   // (the move, held a few frames: the first frame it's free)
+			if (guarded && !string && since >= 3 && left <= 1) { fire = 4; guarded = false; }
+			if (fire > 0) {   // (the move, held a few frames)
 				if (--fire == 0) rest = 40;
 				const CounterMove &c = COUNTERS[counter];
 				const uint8_t f = facing_right ? RIGHT : LEFT, b = facing_right ? LEFT : RIGHT;
@@ -89,8 +103,6 @@ struct DummyInput {
 				const uint8_t d = uint8_t(v | h);
 				return uint8_t(c.buttons | d);
 			}
-			if (stun == GUARDED) stunned = guarded = true;   // (only a strike guarded: holding guard (2), a hit, a throw, its own move's recovery never)
-			if (stunned && hurt) hit = true;
 			return G;
 		}
 		case CROUCH: return DOWN;
