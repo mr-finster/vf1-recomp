@@ -330,7 +330,9 @@ void model1::parts_sky(const sky_art &a, int x_off, int y_base, int oy)
 	gpu_parts &p = *m_parts;
 	const int s = m_scale, tw = m_tile_tmp.width(), out_w = tw * s;
 	const int W = 2048 * s, H = a.rows * 8 * s;
-	p.img[TEX_SKY] = { m_sky_scaled.data(), W, H, size_t(W), m_sky_gen };
+	const float k = m_sky_quick ? float(s) : 1.0f;    // (the stand-in, at the arcade's size: quick_sky)
+	if (m_sky_quick) p.img[TEX_SKY] = { m_sky_quick_px.data(), 2048, a.rows * 8, size_t(2048), m_sky_quick_gen };
+	else p.img[TEX_SKY] = { m_sky_scaled.data(), W, H, size_t(W), m_sky_gen };
 	auto flush = [&](int kind, int y0, int y1) {
 		if (kind == 0 || y1 <= y0) return;
 		if (kind != 1) {
@@ -344,7 +346,7 @@ void model1::parts_sky(const sky_art &a, int x_off, int y_base, int oy)
 			const int n = std::min(out_w - X, W - x);
 			gpu_op o;
 			o.tex = TEX_SKY;
-			o.sx = float(x); o.sy = float(y_base + y0); o.sw = float(n); o.sh = float(y1 - y0);
+			o.sx = float(x) / k; o.sy = float(y_base + y0) / k; o.sw = float(n) / k; o.sh = float(y1 - y0) / k;
 			o.dx = float(X); o.dy = float(y0); o.dw = float(n); o.dh = float(y1 - y0);
 			p.ops.push_back(o);
 			X += n;

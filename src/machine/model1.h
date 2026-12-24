@@ -987,6 +987,11 @@ private:
 	bool m_sky_settling_now = false;                   // this picture is just after a cut, the sky still moving into place
 	void init_skies();
 	bool prepare_sky(sky_art &a);
+	void quick_sky(const sky_art &a);
+	bool m_sky_quick = false;                       // m_sky_now drawn from the stand-in (quick_sky)
+	std::vector<uint32_t> m_sky_quick_px;           // it: 2048 x rows * 8, for that sky and those colours
+	const sky_art *m_sky_quick_for = nullptr;
+	uint64_t m_sky_quick_sig = 0, m_sky_quick_gen = 0, m_sky_edges_gen = 0;
 	using rows_fn = std::function<void(int, const std::function<void(int, int)> &)>;
 	static std::vector<uint32_t> soften(const std::vector<uint32_t> &px, int w, int h, const rows_fn &rows);
 	static void scale_sky_px(const sky_art &a, int s, bool smooth, std::vector<uint32_t> &out, const rows_fn &rows);

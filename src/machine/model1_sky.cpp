@@ -124,8 +124,7 @@ bool model1::load_sky(const std::string &name, std::vector<uint32_t> px, int w, 
 }
 
 // A stage's own sky is drawn from its record with the game's palette and tiles as they are now.
-// While either is changing (a fade, a stage loading its tiles) the tile layer is drawn as it is;
-// once they have held still for a few frames the panorama is built again.
+// While either is changing (a fade, a stage loading its tiles) quick_sky stands in; once they have held still for a few frames the panorama is built again.
 bool model1::prepare_sky(sky_art &a)
 {
 	if (!a.original) return true;
@@ -148,6 +147,28 @@ bool model1::prepare_sky(sky_art &a)
 	m_work.sky_build++;
 	m_work.sky_build_ns += trace_ns() - t0;
 	return true;
+}
+
+// The sky while its panorama isn't ready (a fade, a stage's first frames): the same panorama from the
+// record at the arcade's own size, with the colours and tiles of this moment, enlarged as it's drawn.
+// The tile layer stood in before: it holds only the 4:3 picture's part, so widescreen stretched it
+// across the width and the sky jumped to its own shape when the panorama came.
+void model1::quick_sky(const sky_art &a)
+{
+	uint64_t sig = 1469598103934665603ull;
+	for (int line : a.lines)
+		for (int i = 0; i < 16; i++) sig = (sig ^ m_pens[(line * 16 + i) & 0x1fff]) * 1099511628211ull;
+	for (uint32_t code : a.codes)
+		for (int i = 0; i < 16; i++) sig = (sig ^ m_tiles.char_r(code * 16 + i)) * 1099511628211ull;
+	if (m_sky_quick_for == &a && m_sky_quick_sig == sig) return;
+	const uint64_t t0 = trace_ns();
+	m_sky_quick_px.assign(size_t(2048) * a.rows * 8, 0);
+	m_tiles.render_entries(a.entries.data(), 256, a.rows, m_sky_quick_px.data());
+	m_sky_quick_for = &a;
+	m_sky_quick_sig = sig;
+	m_sky_quick_gen = ++m_sky_gen_next;
+	m_work.sky_build++;
+	m_work.sky_build_ns += trace_ns() - t0;
 }
 
 void model1::set_sky_filter(bool smooth)
@@ -183,7 +204,8 @@ void model1::find_sky()
 	if (best_votes >= 2) {
 		m_sky_now = m_sky_last = best;
 		m_sky_base = best_base;
-		if (!prepare_sky(*m_sky_now) || !sky_ready(*m_sky_now)) m_sky_now = nullptr;
+		m_sky_quick = !prepare_sky(*m_sky_now) || !sky_ready(*m_sky_now);
+		if (m_sky_quick) quick_sky(*m_sky_now);
 		m_sky_last_tx0 = tx0;
 		return;
 	}
@@ -193,7 +215,9 @@ void model1::find_sky()
 		const int d = ((tx0 - m_sky_last_tx0 + 256) & 511) - 256;
 		const int base = (m_sky_base + d) & 2047;
 		if (!sky_agrees(*m_sky_last, tx0, base)) { m_sky_last = nullptr; return; }
-		m_sky_now = prepare_sky(*m_sky_last) && sky_ready(*m_sky_last) ? m_sky_last : nullptr;
+		m_sky_now = m_sky_last;
+		m_sky_quick = !prepare_sky(*m_sky_now) || !sky_ready(*m_sky_now);
+		if (m_sky_quick) quick_sky(*m_sky_now);
 		m_sky_base = base;
 		m_sky_last_tx0 = tx0;
 	}
@@ -435,13 +459,16 @@ void model1::draw_sky(bitmap_rgb32 &bitmap, float sdx, float sdy)
 {
 	const sky_art &a = *m_sky_now;
 	const int s = m_scale, out_w = bitmap.width(), tw = m_tile_tmp.width();
-	if (m_sky_scaled_for != &a || m_sky_scaled_s != s) {   // (not ready: sky_ready said so first)
+	if (!m_sky_quick && (m_sky_scaled_for != &a || m_sky_scaled_s != s)) {   // (not ready: sky_ready said so first)
 		const uint64_t t0 = trace_ns();
 		scale_sky(a);
 		m_work.sky_scale_sync++;
 		m_work.sky_scale_ns += trace_ns() - t0;
 	}
-	const int W = 2048 * s, H = a.rows * 8 * s;
+	const int W = 2048 * s, H = a.rows * 8 * s;       // (at the render scale)
+	const std::vector<uint32_t> &px = m_sky_quick ? m_sky_quick_px : m_sky_scaled;
+	const int k = m_sky_quick ? s : 1, pw = W / k;   // (the stand-in's pixels are k x k of the picture's)
+	const uint64_t gen = m_sky_quick ? m_sky_quick_gen : m_sky_gen;
 	// the rows: the panorama's row for one line drawn from it, and the rest by the vertical scroll,
 	// so the picture's top and bottom carry on over the plain sky and ground around it
 	int ref_y = -1, ref_ty = 0;
@@ -466,18 +493,18 @@ void model1::draw_sky(bitmap_rgb32 &bitmap, float sdx, float sdy)
 	// Above and below the panorama (the camera looking up or down past it): its plain top and
 	// bottom colours, the commonest along its first and last rows. Repeating those rows instead
 	// drew a vertical streak wherever a cloud touched the edge.
-	if (m_sky_edges_for != &m_sky_scaled || m_sky_edges_s != s || m_sky_edges_art != &a) {
+	if (m_sky_edges_for != &px || m_sky_edges_s != s || m_sky_edges_art != &a || m_sky_edges_gen != gen) {
 		auto commonest = [&](int row) {
 			std::unordered_map<uint32_t, int> n;
-			const uint32_t *r = &m_sky_scaled[size_t(row) * W];
-			for (int x = 0; x < W; x += 4) n[r[x]]++;
+			const uint32_t *r = &px[size_t(row) * pw];
+			for (int x = 0; x < pw; x += 4) n[r[x]]++;
 			uint32_t best = r[0]; int bn = 0;
 			for (auto &[c, k] : n) if (k > bn) { bn = k; best = c; }
 			return best;
 		};
 		m_sky_top_colour = commonest(0);
-		m_sky_bottom_colour = commonest(H - 1);
-		m_sky_edges_for = &m_sky_scaled; m_sky_edges_s = s; m_sky_edges_art = &a;
+		m_sky_bottom_colour = commonest(H / k - 1);
+		m_sky_edges_for = &px; m_sky_edges_gen = gen; m_sky_edges_s = s; m_sky_edges_art = &a;
 	}
 	if (m_parts) { parts_sky(a, x_off, y_base, oy); return; }   // the GPU copies the rows
 	parallel_rows(SCREEN_H * s, [&](int Y0, int Y1) {
@@ -490,7 +517,11 @@ void model1::draw_sky(bitmap_rgb32 &bitmap, float sdx, float sdy)
 				std::fill(d, d + out_w, Y < 0 ? m_sky_top_colour : m_sky_bottom_colour);
 				continue;
 			}
-			const uint32_t *src = &m_sky_scaled[size_t(Y) * W];
+			const uint32_t *src = &px[size_t(Y / k) * pw];
+			if (k > 1) {
+				for (int X = 0, x = x_off; X < out_w; X++) { d[X] = src[x / k]; if (++x == W) x = 0; }
+				continue;
+			}
 			for (int X = 0, x = x_off; X < out_w;) {
 				const int n = std::min(out_w - X, W - x);
 				memcpy(d + X, src + x, size_t(n) * 4);

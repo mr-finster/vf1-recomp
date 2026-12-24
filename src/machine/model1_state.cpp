@@ -274,6 +274,7 @@ bool model1::load_state(const uint8_t *p, size_t n)
 	// what's made from the board: the pens from the palette, and the 2D decoded again
 	for (int i = 0; i < 0x2000; i++) model1_paletteram_w(offs_t(i), m_paletteram16[i], 0xffff);
 	for (auto &c : m_layer_cache) c.frame = ~0ull;
+	m_l4_frame = ~0ull;                             // (the sky's layer too: the state's frame number may be the last one drawn's)
 	m_tiles_updated = ~0ull;
 	return true;
 }
