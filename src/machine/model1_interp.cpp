@@ -120,8 +120,9 @@ void model1::record_frame()
 			lf.move = list_move(a, lf, &most);
 			// (nearly nothing moved, the skips 1-3% of the move before: an ordinary move, not a cut's
 			// or a fast swing's, after which the camera often stands. Nobody moved: the camera stopped over one lying still,
-			// half the parts, was taken for a skip while the other came down on them (a pounce): held in the air, then dropped)
-			lf.still = lf.move >= 0 && a.move > 0.01 && a.move < 0.3 && lf.move < 0.05 * a.move && most < 0.15 * a.move && !z.list.empty() && lf.frame - a.frame == a.frame - z.frame;
+			// half the parts, was taken for a skip while the other came down on them (a pounce): held in the air, then dropped.
+			// After steady movement: the camera whipped round in one update and stood was taken for one too, and carried on past)
+			lf.still = lf.move >= 0 && a.move > 0.01 && a.move < 0.3 && lf.move < 0.05 * a.move && most < 0.15 * a.move && (z.still || a.move < 4 * z.move) && !z.list.empty() && lf.frame - a.frame == a.frame - z.frame;
 			lf.carried = lf.still ? a.move : 0;
 			m_logic_prev = std::move(m_logic[0]);
 			m_logic[0] = std::move(m_logic[1]);
