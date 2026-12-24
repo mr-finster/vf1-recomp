@@ -561,6 +561,7 @@ int model1::repair_by_camera(const logic_frame &a, const logic_frame &b, std::ve
 // straight from one to the other shrink towards nothing (half way between two turned 90 degrees
 // apart, 0.71 of their length; 180 apart, none), the strand drawn a pixel wide. Turned past 25
 // degrees on any axis, its turn is blended as a turn and its axes' lengths as lengths.
+constexpr double WHIP_MOST = 60;   // (degrees: a fight's camera whipping round; further is a cut)
 static bool swung(const float *pa, const float *pb)
 {
 	for (int r = 0; r < 9; r += 3) {
@@ -608,6 +609,47 @@ static void turn_blend(const float *pa, const float *pb, double alpha, float *ou
 	const glm::quat qa = glm::normalize(glm::quat_cast(ra)), qb = glm::normalize(glm::quat_cast(rb));
 	const glm::mat3 m = glm::mat3_cast(glm::slerp(qa, qb, float(alpha))) * (sa + (sb - sa) * float(alpha));
 	for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) out[3 * c + r] = m[c][r];
+}
+
+namespace {
+struct rigid { glm::mat3 r; glm::vec3 t; };
+rigid rigid_of(const float *m) { return { glm::mat3(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]), glm::vec3(m[9], m[10], m[11]) }; }
+void store(const rigid &x, float *m)
+{
+	for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) m[c * 3 + r] = x.r[c][r];
+	m[9] = x.t.x; m[10] = x.t.y; m[11] = x.t.z;
+}
+rigid operator*(const rigid &a, const rigid &b) { return { a.r * b.r, a.r * b.t + a.t }; }
+rigid inverse(const rigid &a) { const glm::mat3 ri = glm::inverse(a.r); return { ri, -(ri * a.t) }; }
+}
+
+// The camera's move between two lists from the stage itself: its models stand still in the ring, so any one's matrix in
+// the newer list over its matrix in the older is that move, exactly (a turn and a shift, as a matrix: what takes a
+// place in the older view to its place in the newer). The one most of the others agree with; false: none such
+bool model1::camera_by_stage(const logic_frame &a, const logic_frame &b, const std::vector<int> &pair, float *move) const
+{
+	std::vector<size_t> st;
+	for (size_t k = 0; k < pair.size(); k++)
+		if (pair[k] >= 0 && !b.slots[k].polys.empty() && !a.slots[pair[k]].polys.empty() && stage_model(b.slots[k].polys[0]) &&
+		    a.slots[pair[k]].polys[0] == b.slots[k].polys[0]) st.push_back(k);
+	if (st.size() < 2) return false;
+	int best = 0;
+	for (size_t c = 0; c < st.size() && c < 12; c++) {
+		const rigid ma = rigid_of(a.slots[pair[st[c]]].mat), mb = rigid_of(b.slots[st[c]].mat);
+		if (std::fabs(glm::determinant(ma.r)) < 1e-6f) continue;
+		const rigid m = mb * inverse(ma);
+		const glm::mat3 o = glm::transpose(m.r) * m.r;   // (a turn alone: its axes units, square)
+		bool turn = glm::determinant(m.r) > 0;
+		for (int x = 0; x < 3; x++) for (int y = 0; y < 3; y++) turn &= std::fabs(o[x][y] - (x == y)) < 0.02f;
+		if (!turn) continue;
+		int with = 0;
+		for (size_t k : st) {
+			const rigid pa = rigid_of(a.slots[pair[k]].mat), pb = rigid_of(b.slots[k].mat);
+			with += glm::length(m.r * pa.t + m.t - pb.t) < 0.02f * std::max({ std::fabs(pa.t.z), std::fabs(pb.t.z), 1.0f });
+		}
+		if (with > best) { best = with; store(m, move); }
+	}
+	return best * 2 > int(st.size());
 }
 
 void model1::blend_slots(const logic_frame &a, const logic_frame &b, double alpha)
@@ -677,11 +719,49 @@ void model1::blend_slots(const logic_frame &a, const logic_frame &b, double alph
 	repaired += repair_by_camera(a, b, pair, changed_run);
 	static const bool logp = getenv("VF_LOG_SMOOTH") != nullptr;
 	if (logp && repaired && !m_redrawing) fprintf(stderr, "P frame %d repaired %d\n", b.frame, repaired);
+	// A fight's camera whipped round the fighters in one update (15 to 48 degrees as a pounce lands, and again as the
+	// attacker rolls off): over 15 degrees it was taken for a cut, the picture still an update and then lurching. The
+	// round going on, the camera at the same height, tilt and distance: no new shot. Its parts are blended where they are in
+	// the ring, and the camera turned round the fighters (blended in the view, as they mostly are, the fighters slid)
+	float whip[12];
+	m_camera_whip = false;
+	rigid cam{}, back{};
+	glm::vec3 mid_a(0), mid_b(0);
+	glm::quat turn_q(1, 0, 0, 0);
+	if (m_camera_cut && m_ram_b.size() > 0x1138 && m_ram_b[0x1138] == 9 && !(m_replay_frame >= 0 && b.frame >= m_replay_frame - 1 && b.frame <= m_replay_frame + 8) &&
+	    camera_by_stage(a, b, pair, whip)) {
+		cam = rigid_of(whip); back = inverse(cam);
+		int n = 0;
+		for (size_t i = 0; i < nb; i++)   // (the fighters' middle, in each view)
+			if (pair[i] >= 0 && !b.slots[i].polys.empty() && !stage_model(b.slots[i].polys[0])) {
+				const float *pa = a.slots[pair[i]].mat, *pb = b.slots[i].mat;
+				mid_a += glm::vec3(pa[9], pa[10], pa[11]); mid_b += glm::vec3(pb[9], pb[10], pb[11]); n++;
+			}
+		if (n >= 8) {
+			mid_a /= float(n); mid_b /= float(n);
+			turn_q = glm::normalize(glm::quat_cast(polar_turn(cam.r)));
+			if (turn_q.w < 0) turn_q = -turn_q;
+			const double deg = 2 * std::acos(std::clamp(double(turn_q.w), -1.0, 1.0)) * 180 / M_PI;
+			const float da = std::max(glm::length(mid_a), 1.0f), db = std::max(glm::length(mid_b), 1.0f);
+			m_camera_whip = deg <= WHIP_MOST && std::fabs(da - db) < 0.25f * std::min(da, db) && glm::length(mid_b - mid_a) < 0.25f * std::min(da, db);
+			static const bool lw = getenv("VF_LOG_WHIP") != nullptr;
+			if (lw && !m_redrawing) fprintf(stderr, "whip: list %d turn %.1f away %.2f to %.2f middle moved %.2f: %s\n", b.frame, deg, da, db, glm::length(mid_b - mid_a), m_camera_whip ? "blended" : "a cut");
+		}
+	}
+	if (m_camera_whip) {
+		m_camera_cut = false; m_camera_sure = true;
+		for (size_t i = 0; i < nb; i++) {
+			if (pair[i] < 0 || b.slots[i].polys.empty()) continue;
+			const float *pa = a.slots[pair[i]].mat, *pb = b.slots[i].mat;
+			const glm::vec3 off = cam.r * glm::vec3(pa[9], pa[10], pa[11]) + cam.t - glm::vec3(pb[9], pb[10], pb[11]);
+			m_cam_res[i] = glm::length(off) / std::max({ std::fabs(pa[11]), std::fabs(pb[11]), 1.0f });
+		}
+	}
 	int jumps = 0, paired = 0, missing = 0;
 	std::vector<char> jumped(b.slots.size(), 0);
 	for (size_t i = 0; i < b.slots.size(); i++) {
 		if (pair[i] == -2) continue;                       // (scenery that came into the list: at the newer place)
-		if (pair[i] < 0 && !b.slots[i].polys.empty()) missing++;
+		if (pair[i] < 0 && !b.slots[i].polys.empty() && !(m_camera_whip && stage_model(b.slots[i].polys[0]))) missing++;   // (a whip brings stage into view)
 		if (pair[i] < 0 || b.slots[i].polys.empty()) continue;
 		const float *pa = a.slots[pair[i]].mat, *pb = b.slots[i].mat;
 		const float dx = pb[9] - pa[9], dy = pb[10] - pa[10], dz = pb[11] - pa[11];
@@ -747,6 +827,30 @@ void model1::blend_slots(const logic_frame &a, const logic_frame &b, double alph
 				memcpy(m_blend[i].data(), m_blend_to[i].data(), 12 * sizeof(float));
 				for (int k = 0; k < 3; k++) m_blend[i][9 + k] += float((alpha - 1) * mv[k] / std::max(n, 1));
 			}
+	}
+	if (m_camera_whip && !m_blend_cut && alpha > 0 && alpha < 1) {
+		// (the view part way: the turn part way, about the fighters' middle going straight from its place to the next)
+		const float t = float(alpha);
+		const glm::mat3 r = glm::mat3_cast(glm::slerp(glm::quat(1, 0, 0, 0), turn_q, t));
+		const rigid view{ r, mid_a + (mid_b - mid_a) * t - r * mid_a };
+		for (size_t i = 0; i < b.slots.size(); i++) {
+			if (b.slots[i].polys.empty()) continue;
+			float to[12], at[12];
+			store(back * rigid_of(b.slots[i].mat), to);   // (the newer list's place, in the older view: the ring stands still between them)
+			if (pair[i] >= 0) {
+				const float *pa = a.slots[pair[i]].mat;
+				for (int k = 0; k < 12; k++) at[k] = pa[k] + (to[k] - pa[k]) * t;
+				if (swung(pa, to)) turn_blend(pa, to, alpha, at);
+			} else {
+				memcpy(at, to, sizeof at);
+				memcpy(m_blend_from[i].data(), b.slots[i].mat, sizeof at);
+				memcpy(m_blend_to[i].data(), b.slots[i].mat, sizeof at);
+				const slot &sb = b.slots[i];
+				m_blend_light[i] = { sb.light[0], sb.light[1], sb.light[2], sb.has_light ? 1.0f : 0.0f };
+				m_blend_ok[i] = 1;
+			}
+			store(view * rigid_of(at), m_blend[i].data());
+		}
 	}
 	if (m_blend_cut) std::fill(m_blend_ok.begin(), m_blend_ok.end(), 0);
 	m_smooth_stats[1] = jumps;
@@ -911,15 +1015,6 @@ namespace {
 
 constexpr double POSE_EASE = 12;   // video frames (6 of the game's)
 
-struct rigid { glm::mat3 r; glm::vec3 t; };
-rigid rigid_of(const float *m) { return { glm::mat3(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]), glm::vec3(m[9], m[10], m[11]) }; }
-void store(const rigid &x, float *m)
-{
-	for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) m[c * 3 + r] = x.r[c][r];
-	m[9] = x.t.x; m[10] = x.t.y; m[11] = x.t.z;
-}
-rigid operator*(const rigid &a, const rigid &b) { return { a.r * b.r, a.r * b.t + a.t }; }
-rigid inverse(const rigid &a) { const glm::mat3 ri = glm::inverse(a.r); return { ri, -(ri * a.t) }; }
 // an offset (a turn and a move) as far as w of the way from none
 rigid offset_at(const std::array<float, 7> &o, float w)
 {

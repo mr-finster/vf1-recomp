@@ -2992,7 +2992,7 @@ bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, dou
 		// (one straight back the other way, as a pounce's attacker rolls off, is a new snap: it jumped, the first's time up)
 		const int dir = turn > 1 ? (step[3] > 0 ? 1 : -1) : 0;
 		if (!snap) s.snap_t0 = -1;
-		else if (s.snap_t0 < 0) { s.snap_t0 = s.last_t; for (double &v : s.snap_sum) v = 0; }
+		else if (s.snap_t0 < 0 || (dir && s.snap_dir && dir != s.snap_dir)) { s.snap_t0 = s.last_t; s.snap_dir = dir; for (double &v : s.snap_sum) v = 0; }
 		else if (now - s.snap_t0 > 3) snap = false;
 		// A cut that stays a cut: a new shot, not the fight's camera turning round the fighters (the most a fight's makes,
 		// as one is knocked down: 90 degrees, its place and depth within 15%; a K.O.'s and a replay's close-ups move

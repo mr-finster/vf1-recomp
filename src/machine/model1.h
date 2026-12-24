@@ -945,6 +945,8 @@ private:
 	bool m_camera_cut = false;    // (repair_by_camera: the camera's move between the two lists is a cut)
 	int m_still_carried = -1;            // (the skipped update carried through, render_smooth: the next list catches up)
 	bool m_camera_sure = false;          // (the camera's move known from the pair before and no cut: a part jumped only off it)
+	bool m_camera_whip = false;          // (a fight's camera whipping round in one update, no cut: blended as a turn)
+	bool camera_by_stage(const logic_frame &a, const logic_frame &b, const std::vector<int> &pair, float *move) const;
 	std::vector<float> m_cam_res;        // (each slot's move off the camera's, over its depth; -1 none)
 	struct cam_move { int from = -1, to = -1; double d[3] = {}; double turn = 0, ratio = 0; };   // (between two lists: the scenery's mean shift, the turn, the shift over the depth)
 	cam_move m_cam_move[16];       // (the last few pairs', by the newer list's frame: a shift like the last pair's is a swing, not a cut)
@@ -1152,6 +1154,7 @@ private:
 		double off[6] = {}, vel[6] = {};     // the ease: the picture's offset from it, and how fast that's changing
 		double rate_turn = 0, rate_move = 0; // its usual turn and move a frame, lately (degrees, of the depth; -1 not known)
 		double snap_t0 = -1;                 // (the snap going on: when it started)
+		int snap_dir = 0;                    // (which way it turns)
 		double snap_sum[4] = {};             // (and how far it's gone: turn, tilt (degrees), move, depth (of the depth))
 		double ease = 24;                    // the ease's length (video frames), from its size
 		bool snap_now = false;               // (this picture's camera snapped or cut)
