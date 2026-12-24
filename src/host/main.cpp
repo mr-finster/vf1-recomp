@@ -4186,6 +4186,7 @@ int main(int argc, char **argv)
 		int landing[2] = {};          // (frames left of a hit whose stun's not on yet)
 		uint32_t word_was[2] = {};    // (each fighter's move word the frame before)
 		bool ch_set = false;          // (Counter hit: the dummy's bit set by us last frame)
+		uint8_t ch_strikes = 0;       // (and what its last move strikes with, taken away meanwhile)
 		bool was_recording = false;
 		bool recording = false;       // (Record dummy: player 1's controls on the dummy, into dummy.recs[rec_into])
 		bool rec_wait = false;        // (Record dummy from the menu: nothing recorded, the dummy still, until the controls are let go once: the button that chose the row isn't the recording's first move)
@@ -4975,7 +4976,7 @@ int main(int argc, char **argv)
 			prac.dummy.guarded = prac.dummy.hit = false; prac.dummy.fire = prac.dummy.rest = 0;
 			prac.dummy.restart();   // (Playback from a recording's top again)
 			prac.recording = false;   // (a recording stops at the round's end: played back from here)
-			prac.ch_set = false;
+			prac.ch_set = false; prac.ch_strikes = 0;
 			prac.dummy_left = false;
 			fprintf(stderr, "practice: %s: back to its start%s (board frame %llu, game frame %lld)\n", prac.reset ? "Reset position" : "the round over", ok ? "" : " (failed)", (unsigned long long)m.frame_number(), (long long)game_run);
 			prac.reset = false;
@@ -4990,17 +4991,33 @@ int main(int argc, char **argv)
 			uint8_t &w1 = *rec_at(1, -0x36 + 1);
 			const uint32_t d = word(1);
 			if (static uint32_t was = ~0u; getenv("VF1_TEST_PRACTICE_LOG") && d != was) { was = d; fprintf(stderr, "practice: frame %llu the dummy's word %08x (player 1's %08x)\n", (unsigned long long)prac.frame, d, word(0)); }
-			const bool own = (d & 0x2000) && !prac.ch_set;   // (the dummy's own attack out: left alone)
+			// (The bit arms the game's hit test too: a fighter with it on, neither winding up nor recovering (bits 1 and 2),
+			// strikes with its last move's spheres (+65c, set as a move starts and never cleared: ff ad88), so a dummy just
+			// guarding or standing close hit player 1 with no move of its own out (Gazuaaa's ghost punch, 15 damage: its
+			// last punch's 10 x1.5). Those spheres are taken away while the bit's ours, and put back after)
+			uint8_t &strikes = *rec_at(1, 0x65c);
+			auto bit_off = [&] { w1 = uint8_t(w1 & ~0x20); if (!strikes) strikes = prac.ch_strikes; prac.ch_set = false; prac.ch_strikes = 0; };
 			// (being hit, thrown or knocked down, or lying: the game's own word. Getting up (0x00010000 with them, some 60
 			// frames: logged 04010021, 0c010021, 08010024) isn't: a hit as it rises is a counter hit too, as the note
 			// above meant; with the bits all taken as reeling it was a plain hit till it stood)
 			const bool reeling = (d & 0x8000) || ((d & 0x0c000000) && !(d & 0x00010000));
-			if ((word(0) & 0x2000) && !own && !reeling) { w1 |= 0x20; prac.ch_set = true; }
-			else if (prac.ch_set) { if ((d & 0x0f) != 3) w1 = uint8_t(w1 & ~0x20); prac.ch_set = false; }
+			// (a move of its own started with our bit on: the bit's the game's from there, and the spheres its new move's)
+			if (prac.ch_set && !reeling && (d & 0x2000) && (d & 0x0f) == 3) { prac.ch_set = false; prac.ch_strikes = 0; }
+			const bool own = (d & 0x2000) && !prac.ch_set;   // (the dummy's own attack out: left alone)
+			if ((word(0) & 0x2000) && !own && !reeling) {
+				w1 |= 0x20; prac.ch_set = true;
+				if (strikes) { prac.ch_strikes = strikes; strikes = 0; }
+			} else if (prac.ch_set) {
+				if ((d & 0x0f) != 3) bit_off();
+				else { prac.ch_set = false; prac.ch_strikes = 0; }
+			}
 		} else if (prac.ch_set && recs) {   // (the setting turned off, or the fight left, with the bit ours: taken off)
 			uint8_t &w1 = *rec_at(1, -0x36 + 1);
-			if ((word(1) & 0x0f) != 3) w1 = uint8_t(w1 & ~0x20);
-			prac.ch_set = false;
+			if ((word(1) & 0x0f) != 3) {
+				w1 = uint8_t(w1 & ~0x20);
+				if (uint8_t &strikes = *rec_at(1, 0x65c); !strikes) strikes = prac.ch_strikes;
+			}
+			prac.ch_set = false; prac.ch_strikes = 0;
 		}
 		// (the energy bars show the damage: nothing put back while a combo's on (the fighter in it till it can act again,
 		// however long: a high pounce lands over 2.5 s after the throw before it). The bar held at two fifths instead when a hit
