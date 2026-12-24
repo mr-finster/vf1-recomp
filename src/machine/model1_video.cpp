@@ -1435,17 +1435,25 @@ void model1::dump_part(uint32_t tex_adr, uint32_t poly_adr, uint32_t size)
 }
 
 // The 2P outfit (m_outfit_up): a model of a fighter's record drawn as the other outfit's. A record's models by place: its
-// parts (+0e to +4a, +16, +22 and +2e among them), its strands (+76 to +7e), its two tables of 32 hands (+5e, +62) and its
+// parts (+0e to +4a, +16, +22 and +2e among them), what's knocked off it (+76 to +7e: Pai's hat, Kage's hood; its strands,
+// Kage's belt and headband ends, are in a list by slot: STRANDS below), its two tables of 32 hands (+5e, +62) and its
 // head list's (+72: from +40, to a 0); the other outfit's record has the same places. At the select the record is the one
 // of the fighter under the cursor (the head), then the one in the player's block. The same fighter on both sides, in one
 // outfit by a player's Up: the other side's the other one. Not Dural (one record), nor a random fighter or a look worn.
-void model1::outfit_swap(uint32_t &tex_adr, uint32_t &poly_adr, uint32_t &size)
+// 1P Pai's hat and 2P Kage's hood are made ten times smaller than the other outfit's, and the game draws those two ten
+// times bigger as they fly (ffda6c, ffda99). Returned: what the model's matrix is to be scaled by, so a hat drawn for
+// one of them isn't ten times too big, nor one of them drawn for a hat a speck (issue #53)
+float model1::outfit_swap(uint32_t &tex_adr, uint32_t &poly_adr, uint32_t &size)
 {
 	const auto &rom = m_regions.maincpu;
-	if (m_ram_a.size() < 0x7600 || m_ram_b.size() <= 0x1138) return;
+	if (m_ram_a.size() < 0x7600 || m_ram_b.size() <= 0x1138) return 1;
 	auto rd = [&](uint32_t a) { return a + 4 <= rom.size() ? uint32_t(rom[a] | rom[a + 1] << 8 | rom[a + 2] << 16 | uint32_t(rom[a + 3]) << 24) : 0u; };
 	auto desc = [&](uint32_t m) { return (m >> 16) == 0x2d && m + 12 <= rom.size(); };
 	static constexpr uint32_t SLOTS = 0xfd2e8f, SIDE[2] = { 0xfd2f1b, 0xfd2f24 };   // (the records; each outfit's, by fighter)
+	// (the size the game draws a model at: ten times for the two made small; a tenth for 1P Kage's 2d04f8, made ten times
+	// bigger than 2P's (ffc7e6: by his strands' data))
+	auto drawn_at = [](uint32_t m) { return m == 0x2d09d8 || m == 0x2d0fcc ? 10.0f : m == 0x2d04f8 ? 0.1f : 1.0f; };
+	static constexpr uint32_t STRANDS[5][2] = { { 0x2d0528, 0x2d1098 }, { 0x2d0534, 0x2d10a4 }, { 0x2d0540, 0x2d10b0 }, { 0x2d054c, 0x2d10bc }, { 0x2d04f8, 0x2d1080 } };   // (Kage's, 1P's and 2P's: the lists at fdac50 and fdaee2; everyone else's are one list for both)
 	const bool select = m_ram_b[0x1138] == 7;
 	std::array<uint32_t, 5> key{ select, m_outfit_up[0], m_outfit_up[1], 0, 0 };
 	for (uint32_t pl = 0; pl < 2; pl++) {
@@ -1476,10 +1484,11 @@ void model1::outfit_swap(uint32_t &tex_adr, uint32_t &poly_adr, uint32_t &size)
 			if (ch[pl] < 0 || want[pl] == native[pl]) continue;
 			const uint32_t from = pair[pl][native[pl]], to = pair[pl][want[pl]];
 			auto put = [&](uint32_t a, uint32_t b) {
-				if (desc(a) && desc(b) && a != b) { const uint32_t q = rd(a + 8) & 0x7fffff; if (q != (rd(b + 8) & 0x7fffff)) m_outfit_map[q] = b; }
+				if (desc(a) && desc(b) && a != b) { const uint32_t q = rd(a + 8) & 0x7fffff; if (q != (rd(b + 8) & 0x7fffff)) m_outfit_map[q] = { b, drawn_at(b) / drawn_at(a) }; }
 			};
 			for (uint32_t k = 0x0e; k <= 0x4a; k += 4) put(rd(from + k), rd(to + k));
 			for (uint32_t k : { 0x76u, 0x7au, 0x7eu }) put(rd(from + k), rd(to + k));
+			if (ch[pl] == 5) for (const auto &st : STRANDS) put(st[native[pl]], st[want[pl]]);
 			for (uint32_t t : { 0x5eu, 0x62u }) {
 				const uint32_t ta = rd(from + t), tb = rd(to + t);
 				for (uint32_t k = 0; k < 32 && (ta >> 16) == 0xfd && (tb >> 16) == 0xfd; k++) put(rd(ta + 4 * k), rd(tb + 4 * k));
@@ -1493,15 +1502,23 @@ void model1::outfit_swap(uint32_t &tex_adr, uint32_t &poly_adr, uint32_t &size)
 		}
 	}
 	const auto it = m_outfit_map.find(poly_adr & 0x7fffff);
-	if (it == m_outfit_map.end()) return;
-	tex_adr = rd(it->second + 4);
-	poly_adr = (poly_adr & ~0x7fffffu) | (rd(it->second + 8) & 0x7fffff);
-	size = rd(it->second);
+	if (it == m_outfit_map.end()) return 1;
+	const uint32_t to = it->second.model;
+	tex_adr = rd(to + 4);
+	poly_adr = (poly_adr & ~0x7fffffu) | (rd(to + 8) & 0x7fffff);
+	size = rd(to);
+	return it->second.scale;
 }
 
 void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, float &old_z)
 {
-	if (m_outfit_up[0] || m_outfit_up[1]) outfit_swap(tex_adr, poly_adr, size);
+	struct sized { float *T; float kept[9]; ~sized() { if (T) memcpy(T, kept, sizeof kept); } } sized_{ nullptr, {} };
+	if (m_outfit_up[0] || m_outfit_up[1])
+		if (const float s = outfit_swap(tex_adr, poly_adr, size); s != 1) {   // (drawn at that size: its matrix's axes, put back after)
+			sized_.T = m_view->translation;
+			memcpy(sized_.kept, m_view->translation, sizeof sized_.kept);
+			for (int k = 0; k < 9; k++) m_view->translation[k] *= s;
+		}
 	static const bool fighters_only = getenv("VF_FIGHTERS_ONLY") != nullptr;   // TESTONLY (the trailer's cut-outs: no stage)
 	if (fighters_only && stage_model(poly_adr)) return;
 	static const bool stage_only = getenv("VF_STAGE_ONLY") != nullptr;   // TESTONLY (the stage alone: a still's background)
@@ -2972,6 +2989,8 @@ bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, dou
 		const double rt = turn / std::max(dt, 1.0), rm = std::max(move, dd) / std::max(dt, 1.0);
 		bool snap = s.rate_turn >= 0 && ((rt > m_sc_turn && rt > 3 * s.rate_turn + 0.4) || (rm > m_sc_move && rm > 3 * s.rate_move + 0.01));
 		// (a snap is the game's step of a game frame or so: faster for longer, it's a swing the game makes, eased into)
+		// (one straight back the other way, as a pounce's attacker rolls off, is a new snap: it jumped, the first's time up)
+		const int dir = turn > 1 ? (step[3] > 0 ? 1 : -1) : 0;
 		if (!snap) s.snap_t0 = -1;
 		else if (s.snap_t0 < 0) { s.snap_t0 = s.last_t; for (double &v : s.snap_sum) v = 0; }
 		else if (now - s.snap_t0 > 3) snap = false;

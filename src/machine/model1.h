@@ -127,9 +127,10 @@ public:
 	// the game's state. Online each side sees it from the inputs both have, and an older version just doesn't draw it.
 	bool m_outfit_up[2] = { false, false };   // (each player: Up held and the game's outfit the 1P one, at the select as it is, then as they picked)
 	std::array<uint32_t, 5> m_outfit_key{};   // (what the map below was made from)
-	std::unordered_map<uint32_t, uint32_t> m_outfit_map;   // (a model's polygons -> the other outfit's, the model drawn instead)
+	struct outfit_model { uint32_t model; float scale; };   // (the other outfit's, and its size against the one it's drawn for)
+	std::unordered_map<uint32_t, outfit_model> m_outfit_map;   // (a model's polygons -> the other outfit's, the model drawn instead)
 	void outfit_picks();
-	void outfit_swap(uint32_t &tex_adr, uint32_t &poly_adr, uint32_t &size);
+	float outfit_swap(uint32_t &tex_adr, uint32_t &poly_adr, uint32_t &size);
 	int m_dural_colour = DURAL_CHROME;
 	bool dural_model(uint32_t poly_adr);
 	std::unordered_set<uint32_t> m_dural_models;
