@@ -4073,7 +4073,11 @@ void model1::draw_tiles(bitmap_rgb32 &bitmap, const rectangle &cliprect, int lay
 		if (m_fc_live) { sdx += m_fc_sky_dx; sdy += m_fc_sky_dy; }   // (the free camera's turn from the game's)
 	}
 	// a hi-res sky draws over every row of this layer: nothing to draw beneath it
-	if (sky && m_sky_now) { draw_sky(bitmap, sdx, sdy); return; }
+	if (sky && m_sky_now) {
+		if (m_sky_settling_now) sdx += sky_quarter(sdx);
+		draw_sky(bitmap, sdx, sdy);
+		return;
+	}
 	// the tile layer itself moves no more than 24 pixels (its padding is 32: more showed its clamped
 	// edge); a panorama wraps round, so it takes the whole move
 	if (std::fabs(sdx) > 24 || std::fabs(sdy) > 24) sdx = sdy = 0;

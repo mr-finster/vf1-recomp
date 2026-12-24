@@ -985,6 +985,7 @@ private:
 	int m_round_step = -1, m_replay_frame = -1;        // the round's step (50127b), and the frame a replay was made ready
 	int m_cut_frame = -1;                              // the newest cut (its list's frame)
 	void sky_landing(double t, float &h, float &v) const;
+	float sky_quarter(float sdx) const;
 	float m_sky_land_h = 0, m_sky_land_v = 0;       // (settling: where the sky goes in this picture)
 	bool m_sky_settling_now = false;                   // this picture is just after a cut, the sky still moving into place
 	void init_skies();

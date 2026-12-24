@@ -950,6 +950,18 @@ void model1::sky_landing(double t, float &h, float &v) const
 	v = float(cur.lands_v + mean(t - 0.5, false));
 }
 
+// Just after a cut the tile map can still hold the old view's part of the panorama (a frame or two, until the game has
+// written the new one's): the sky found by it is then a quarter turn or more off, at the right place in the map's own 512
+// pixels. How much further to go (0, 512 or so) for the way the camera looks: the panorama's left edge is its turn, back.
+float model1::sky_quarter(float sdx) const
+{
+	const sky_sample &cur = m_sky_hist[(m_frame - 1) % SKY_HIST];
+	const double turn = cur.heading + (m_sky_land_h - cur.lands_h), period = m_sky_now->period * 8;
+	double d = -turn - (m_sky_base + sdx);
+	d -= period * std::round(d / period);
+	return float(512 * std::round(d / 512));
+}
+
 // Whether the sky can be drawn where it lands from where the game has it in a frame (the tile
 // layer moves 24 pixels at most; a hi-res sky further)
 bool model1::sky_reaches(const sky_sample &s) const
