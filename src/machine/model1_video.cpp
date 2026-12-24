@@ -2988,6 +2988,13 @@ bool model1::smooth_cam_frame(const double eye[3], double yaw, double pitch, dou
 		// (as a rate, a video frame's: Smooth motion off moves it a game frame's step every other refresh)
 		const double rt = turn / std::max(dt, 1.0), rm = std::max(move, dd) / std::max(dt, 1.0);
 		bool snap = s.rate_turn >= 0 && ((rt > m_sc_turn && rt > 3 * s.rate_turn + 0.4) || (rm > m_sc_move && rm > 3 * s.rate_move + 0.01));
+		// (the ends of one: Smooth motion spreads it over its in-betweens, and its first or last bit in a picture, too little to be one by
+		// itself, went by uneased: up to a degree in a picture as the camera set off or stopped)
+		if (!snap && s.rate_turn >= 0 && rt > 2 * s.rate_turn + 0.05) {
+			if (s.snap_t0 >= 0) snap = now - s.snap_t0 <= 3 && step[3] * s.snap_step > 0;
+			else snap = m_replaying && m_camera_whip;
+		}
+		if (snap) s.snap_step = step[3];
 		// (a snap is the game's step of a game frame or so: faster for longer, it's a swing the game makes, eased into)
 		// (one straight back the other way, as a pounce's attacker rolls off, is a new snap: it jumped, the first's time up)
 		const int dir = turn > 1 ? (step[3] > 0 ? 1 : -1) : 0;

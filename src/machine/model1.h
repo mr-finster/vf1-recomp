@@ -1155,6 +1155,7 @@ private:
 		double rate_turn = 0, rate_move = 0; // its usual turn and move a frame, lately (degrees, of the depth; -1 not known)
 		double snap_t0 = -1;                 // (the snap going on: when it started)
 		int snap_dir = 0;                    // (which way it turns)
+		double snap_step = 0;                // (its last picture's turn, radians)
 		double snap_sum[4] = {};             // (and how far it's gone: turn, tilt (degrees), move, depth (of the depth))
 		double ease = 24;                    // the ease's length (video frames), from its size
 		bool snap_now = false;               // (this picture's camera snapped or cut)
